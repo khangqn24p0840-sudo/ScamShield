@@ -198,10 +198,11 @@ def self_check(blob, w, bias, X):
         base, _ = vec(t, slot)
         return table.Table(blob, t.Indirect(base + 4 * i))
 
-    code_vec = sub_table(root, 1, 0)
-    code_off = code_vec.Offset(10)
-    codes = [code_vec.Get(N.Int32Flags, code_off + code_vec.Pos + 4 * i)
-             for i in range(vec(root, 1)[1])]
+    codes = []
+    for i in range(vec(root, 1)[1]):
+        code_table = sub_table(root, 1, i)
+        code_off = code_table.Offset(10)
+        codes.append(code_table.Get(N.Int32Flags, code_off + code_table.Pos))
     assert codes == [FULLY_CONNECTED, LOGISTIC], codes
     wbuf = sub_table(root, 4, 1)
     base, n = vec(wbuf, 0)
