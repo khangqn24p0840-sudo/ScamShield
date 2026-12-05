@@ -35,7 +35,7 @@ Không còn lớp other_scam. Giá trị nguồn source_category=other_scam ch�
 ## Kiểm tra các mẫu chưa xác định
 
 - 100 mẫu pending: 78 mẫu là đòi nợ cần xác minh khoản nợ/người gửi; 22 mẫu là chào mời đầu tư chưa đủ bằng chứng.
-- 535 mẫu uncertain: 278 mẫu nguồn ghi phishing nhưng văn bản chưa thể hiện việc lấy OTP/đăng nhập/quyền truy cập; các nhóm còn lại gồm vay/nợ, nhãn nhị phân chưa phân biệt legitimate/spam và thiếu ngữ cảnh.
+- 954 mẫu uncertain: 278 mẫu nguồn ghi phishing nhưng văn bản chưa thể hiện việc lấy OTP/đăng nhập/quyền truy cập; các nhóm còn lại gồm vay/nợ, nhãn nhị phân chưa phân biệt legitimate/spam và thiếu ngữ cảnh.
 - Không tự đổi những mẫu này thành confirmed. audit_hierarchical_labels.py sinh hàng đợi rà soát có cột required_evidence; không sửa nhãn.
 
 ## External test – giữ riêng hoàn toàn
@@ -60,3 +60,8 @@ Pipeline áp dụng cổng cứng:
 - End-to-end exact subtype recall ≥ 0,80.
 
 Nếu bất kỳ điều kiện nào không đạt, --export-tflite bị chặn. Đây là chủ ý để không đưa mô hình có lớp hiếm thiếu kiểm chứng lên điện thoại. Android chưa được thay đổi cho đến khi cổng này đạt và có bài test thiết bị thực tế.
+
+
+## Rà soát bổ sung ngày 2026-12-05
+
+Đã phát hiện 419 dòng được gán spam chỉ vì nội dung có quảng cáo/khuyến mãi, trong khi dữ liệu không có thông tin người nhận đã đồng ý nhận quảng cáo hay chưa. Vì định nghĩa spam phụ thuộc tính không mong muốn, các mẫu này được chuyển về uncertain (xóa nhãn cuối, không tham gia train). Không tự suy diễn sự đồng ý hoặc không đồng ý từ nội dung. Sau rà soát: confirmed 1.221; pending_review 100; uncertain 954. Stage 1 confirmed: legitimate 901, spam 175, scam 145. Stage 2 confirmed giữ nguyên 93 financial_scam, 33 phishing, 12 job_scam, 7 impersonation_scam.
