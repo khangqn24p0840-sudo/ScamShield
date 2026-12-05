@@ -26,7 +26,7 @@ QUEUE = DATA_DIR / "user_contribution_review_queue.csv"
 TRAIN_FILE = DATA_DIR / "hierarchical_label_review_autolabeled.csv"
 
 STAGE1 = {"legitimate", "spam", "scam"}
-STAGE2 = {"phishing", "financial_scam", "job_scam", "impersonation_scam", "other_scam"}
+STAGE2 = {"phishing", "financial_scam", "job_scam", "impersonation_scam"}
 SUSPECTED = STAGE2 | {"unsure"}
 
 REQUIRED_SUBMISSION_COLUMNS = {
