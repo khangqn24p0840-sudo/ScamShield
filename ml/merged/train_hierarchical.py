@@ -32,7 +32,7 @@ from features import DIM, featurize_many, norm  # noqa: E402
 REVIEW_FILE = DATA_DIR / "hierarchical_label_review_autolabeled.csv"
 EXTERNAL_REVIEW_FILE = DATA_DIR / "hierarchical_external_test_review.csv"
 STAGE1_LABELS = {"legitimate", "spam", "scam"}
-STAGE2_LABELS = {"phishing", "financial_scam", "job_scam", "impersonation_scam", "other_scam"}
+STAGE2_LABELS = {"phishing", "financial_scam", "job_scam", "impersonation_scam"}
 
 
 def normalized_key(value: str) -> str:
