@@ -64,3 +64,13 @@ python ml\merged\train_hierarchical.py --export-tflite
 ```
 
 File huấn luyện hiện đọc `hierarchical_label_review_autolabeled.csv` và chỉ dùng các dòng có `review_status=confirmed`.
+
+
+## Nguồn bổ sung từ người dùng
+
+Có thể bổ sung dữ liệu cộng đồng cho `other_scam` và các lớp scam còn lại. Bản báo cáo người dùng chỉ là ứng viên; phải ẩn danh, có consent, được người rà soát xác minh rồi mới nhập vào tập huấn luyện. File mẫu và script nằm trong:
+- `user_contributed_scam_template.csv`
+- `user_contribution_guidelines.md`
+- `prepare_user_contributions.py`
+
+Hiện chưa có mẫu cộng đồng nào được xác nhận hoặc nhập vào tập huấn luyện.
