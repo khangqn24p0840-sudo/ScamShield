@@ -1,3 +1,7 @@
+> **Historical baseline note (2026-12-05):** This report describes the original pre-supplement dataset (1,693 training rows) and its first baseline. It is not the current training-set size. The current branch has since added a filtered source training split, a new independent external test, and controlled robustness variants. For current file counts, attribution, exclusions and leakage/privacy checks, see [supplemental_source_report.md](supplemental_source_report.md). For the current original-vs-expanded model comparison and error-analysis outputs, run the updated [train_merged.py](train_merged.py) as described in [README.md](README.md).
+
+---
+
 # ScamShield data merge and baseline evaluation
 
 Prepared 2026-12-05 on branch `ml-data-merge-2026-12-05`.
