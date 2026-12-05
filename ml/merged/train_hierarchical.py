@@ -168,14 +168,33 @@ def make_split(data):
     )
     frame["_group"] = near_duplicate_groups(frame)
     group_rows = []
+    conflict_details = []
     for group_id, group in frame.groupby("_group"):
         leaves = set(group["_leaf"])
         if len(leaves) != 1:
-            raise ValueError(
-                "Near-duplicate messages have conflicting final labels. "
-                "Review these messages together before training."
+            sample_rows = []
+            for _, row in group.head(8).iterrows():
+                review_id = str(row.get("review_id", "unknown"))
+                stage1 = str(row.get("final_stage1_label", ""))
+                stage2 = str(row.get("final_stage2_label", ""))
+                content = " ".join(str(row.get("content", "")).split())[:220]
+                sample_rows.append(
+                    f"    - {review_id}: {stage1}/{stage2 or '-'} | {content}"
+                )
+            conflict_details.append(
+                f"Group {int(group_id)}; labels={sorted(leaves)}; rows={len(group)}\\n"
+                + "\\n".join(sample_rows)
             )
+            continue
         group_rows.append({"group_id": int(group_id), "leaf": next(iter(leaves))})
+    if conflict_details:
+        preview = "\\n".join(conflict_details[:30])
+        remaining = len(conflict_details) - min(len(conflict_details), 30)
+        suffix = f"\\n... and {remaining} more conflicting groups." if remaining else ""
+        raise ValueError(
+            f"Found {len(conflict_details)} near-duplicate groups with conflicting labels. "
+            "Review the listed records together before training:\\n" + preview + suffix
+        )
     groups = pd.DataFrame(group_rows)
     counts = groups["leaf"].value_counts()
     small = counts[counts < 5]
