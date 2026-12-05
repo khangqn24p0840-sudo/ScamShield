@@ -260,10 +260,31 @@ def main():
     data, summary = load_confirmed()
     print("Confirmed label summary:")
     print(json.dumps(summary, ensure_ascii=False, indent=2))
+
+    # --check-only must validate the actual grouped split, not just CSV columns.
+    # This catches missing classes, near-duplicate label conflicts, and rare
+    # classes that cannot support the requested train/validation/test split.
+    train, val, test = make_split(data)
     if args.check_only:
+        def split_summary(frame):
+            stage1_counts = frame["final_stage1_label"].value_counts().to_dict()
+            scam_rows = frame.loc[frame["final_stage1_label"].eq("scam")]
+            stage2_counts = scam_rows["final_stage2_label"].value_counts().to_dict()
+            return {
+                "rows": int(len(frame)),
+                "stage1": stage1_counts,
+                "stage2_among_scams": stage2_counts,
+            }
+
+        print("\\nGrouped split preflight (near-duplicates stay together):")
+        print(json.dumps({
+            "train": split_summary(train),
+            "validation": split_summary(val),
+            "test": split_summary(test),
+            "note": "This checks split feasibility only; it does not train a model or export TFLite.",
+        }, ensure_ascii=False, indent=2))
         return
 
-    train, val, test = make_split(data)
     stage1 = fit_model(train, "final_stage1_label")
     train_scam = train.loc[train["final_stage1_label"].eq("scam")]
     val_scam = val.loc[val["final_stage1_label"].eq("scam")]
