@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -88,33 +89,102 @@ def load_confirmed():
     return data, summary
 
 
+def near_duplicate_groups(data: pd.DataFrame, threshold: float = 0.90) -> list[int]:
+    """Join normalized-text rows whose token-set Jaccard similarity is >= threshold."""
+    texts = data["content"].astype(str).tolist()
+    token_sets = [set(re.findall(r"[a-z0-9]+", norm(t)[:2000])) for t in texts]
+    parent = list(range(len(token_sets)))
+    rank = [0] * len(token_sets)
+
+    def find(x: int) -> int:
+        while parent[x] != x:
+            parent[x] = parent[parent[x]]
+            x = parent[x]
+        return x
+
+    def union(a: int, b: int) -> None:
+        ra, rb = find(a), find(b)
+        if ra == rb:
+            return
+        if rank[ra] < rank[rb]:
+            ra, rb = rb, ra
+        parent[rb] = ra
+        if rank[ra] == rank[rb]:
+            rank[ra] += 1
+
+    inverted: dict[str, list[int]] = {}
+    for i, tokens in enumerate(token_sets):
+        if not tokens:
+            continue
+        candidates: set[int] = set()
+        for token in tokens:
+            candidates.update(inverted.get(token, ()))
+        for j in candidates:
+            other = token_sets[j]
+            if not other:
+                continue
+            if min(len(tokens), len(other)) / max(len(tokens), len(other)) < threshold:
+                continue
+            if len(tokens & other) / len(tokens | other) >= threshold:
+                union(i, j)
+        for token in tokens:
+            inverted.setdefault(token, []).append(i)
+
+    roots: dict[int, int] = {}
+    ids = []
+    for i in range(len(token_sets)):
+        root = find(i)
+        if root not in roots:
+            roots[root] = len(roots)
+        ids.append(roots[root])
+    return ids
+
+
 def make_split(data):
-    leaf = data.apply(
+    """Create a 70/10/20 split by leaf class, keeping near-duplicate groups together."""
+    frame = data.copy().reset_index(drop=True)
+    frame["_leaf"] = frame.apply(
         lambda r: "scam::" + r["final_stage2_label"]
         if r["final_stage1_label"] == "scam" else r["final_stage1_label"],
         axis=1,
     )
-    counts = leaf.value_counts()
+    frame["_group"] = near_duplicate_groups(frame)
+    group_rows = []
+    for group_id, group in frame.groupby("_group"):
+        leaves = set(group["_leaf"])
+        if len(leaves) != 1:
+            raise ValueError(
+                "Near-duplicate messages have conflicting final labels. "
+                "Review these messages together before training."
+            )
+        group_rows.append({"group_id": int(group_id), "leaf": next(iter(leaves))})
+    groups = pd.DataFrame(group_rows)
+    counts = groups["leaf"].value_counts()
     small = counts[counts < 5]
     if not small.empty:
         raise ValueError(
-            "Need at least 5 confirmed rows in every leaf class for a 70/10/20 split:\n"
+            "Need at least 5 independent near-duplicate groups in every leaf class "
+            "for a 70/10/20 split:\n"
             + small.to_string()
-            + "\nReview/add data for rare classes before training."
+            + "\nCollect/review more examples for rare classes before training."
         )
-    train_val, test = train_test_split(
-        data, test_size=0.20, random_state=42, stratify=leaf
+    train_val_groups, test_groups = train_test_split(
+        groups, test_size=0.20, random_state=42, stratify=groups["leaf"]
     )
-    train_leaf = train_val.apply(
-        lambda r: "scam::" + r["final_stage2_label"]
-        if r["final_stage1_label"] == "scam" else r["final_stage1_label"],
-        axis=1,
+    train_groups, val_groups = train_test_split(
+        train_val_groups,
+        test_size=0.125,
+        random_state=43,
+        stratify=train_val_groups["leaf"],
     )
-    train, val = train_test_split(
-        train_val, test_size=0.125, random_state=43, stratify=train_leaf
-    )
-    return train.copy(), val.copy(), test.copy()
 
+    def select(group_frame: pd.DataFrame) -> pd.DataFrame:
+        selected = set(group_frame["group_id"].astype(int))
+        return frame.loc[frame["_group"].isin(selected)].drop(
+            columns=["_leaf", "_group"]
+        ).copy()
+
+    return select(train_groups), select(val_groups), select(test_groups)
 
 def fit_model(frame, target):
     X = featurize_many(frame["content"].tolist())
@@ -153,8 +223,8 @@ def export_tflite(model, destination):
     coef = model.coef_.astype(np.float32)
     bias = model.intercept_.astype(np.float32)
     if n_classes == 2 and coef.shape[0] == 1:
-        weights = np.concatenate([-coef.T, coef.T], axis=1)
-        bias = np.concatenate([-bias, bias])
+        weights = np.concatenate([np.zeros_like(coef.T), coef.T], axis=1)
+        bias = np.concatenate([np.zeros_like(bias), bias])
     else:
         weights = coef.T
     keras_model.layers[-1].set_weights([weights, bias])
