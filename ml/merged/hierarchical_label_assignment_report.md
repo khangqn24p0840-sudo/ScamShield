@@ -9,8 +9,8 @@ Bảng có nhãn cuối sơ bộ: `ml/merged/hierarchical_label_review_autolabel
 
 | Trạng thái | Số dòng | Cách sử dụng |
 |---|---:|---|
-| `confirmed` | 1.645 | Được phép dùng cho lần huấn luyện thử, nhưng vẫn cần kiểm tra chất lượng |
-| `pending_review` | 100 | Có nhãn đề xuất nhưng phải rà soát thêm; script không dùng |
+| `confirmed` | 1.645 | Có thể dùng cho huấn luyện thử sau khi kiểm tra điều kiện dữ liệu |
+| `pending_review` | 100 | Cần rà soát thêm; script không dùng |
 | `uncertain` | 530 | Chưa đủ căn cứ; script không dùng |
 | **Tổng** | **2.275** | |
 
@@ -30,47 +30,36 @@ Bảng có nhãn cuối sơ bộ: `ml/merged/hierarchical_label_review_autolabel
 | `financial_scam` | 93 | 46 |
 | `job_scam` | 12 | 12 |
 | `impersonation_scam` | 7 | 7 |
-| `other_scam` | 0 | 0 |
+
+Không còn lớp `other_scam`. Mười hai dòng thuộc source_category cũ `other_scam` đã được xét theo nội dung; không tạo một lớp tầng 2 riêng.
 
 Số nhóm độc lập là kiểm tra sơ bộ theo độ tương đồng văn bản, không phải xác nhận chất lượng nhãn.
 
 ## Các giới hạn cần hiểu
 
 1. Đây là đợt gắn nhãn có hỗ trợ bằng quy tắc nội dung và nhãn nguồn hiện có, không phải xác minh pháp chứng người gửi, tên miền hoặc giao dịch thực tế.
-2. Với các mẫu âm tính thuộc nguồn `normal`/`legitimate`, giữ phân biệt không-lừa-đảo từ nhãn nguồn; các mẫu quảng cáo có dấu hiệu quảng bá rõ được chuyển sang `spam`. Mức độ người nhận có đồng ý nhận quảng cáo vẫn không có trong dữ liệu.
+2. Với các mẫu âm tính thuộc nguồn `normal`/`legitimate`, giữ phân biệt không-lừa-đảo từ nhãn nguồn; các mẫu quảng cáo có dấu hiệu quảng bá rõ được chuyển sang `spam`. Mức độ người nhận có đồng ý nhận quảng cáo không có trong dữ liệu.
 3. Mẫu đòi nợ, quảng cáo vay không rõ mục đích, tin nhắn chỉ có URL hoặc thiếu ngữ cảnh được để `uncertain` hoặc `pending_review`.
 4. Tập external test 227 dòng vẫn được giữ riêng tại `hierarchical_external_test_review.csv`; không được dùng để huấn luyện.
-5. Không có mẫu nào được gán `other_scam` với đủ độ tin cậy trong tập huấn luyện hiện tại.
+5. Nếu một mẫu scam không phù hợp rõ với bốn nhóm tầng 2 hiện tại, để `uncertain` thay vì ép vào một lớp.
 
 ## Trạng thái sẵn sàng huấn luyện
 
-**Chưa sẵn sàng huấn luyện mô hình hai tầng 5 nhóm scam.**
+**Chưa sẵn sàng huấn luyện mô hình hai tầng.**
 
-Lý do chính: lớp `other_scam` hiện có 0 mẫu confirmed. Script `train_hierarchical.py` được cấu hình kiểm tra đủ 3 lớp tầng 1 và 5 lớp tầng 2, đồng thời giữ các nhóm văn bản gần trùng nhau trong cùng split. Script sẽ dừng với thông báo lớp còn thiếu, thay vì huấn luyện một mô hình thiếu lớp.
+Các lớp tầng 2 hiện có số lượng còn thấp, đặc biệt `impersonation_scam` (7 nhóm độc lập ước tính). Script vẫn kiểm tra đủ ba lớp tầng 1, đủ bốn lớp tầng 2 và tối thiểu 5 nhóm văn bản gần-trùng độc lập cho mỗi lớp lá. Đạt ngưỡng kỹ thuật này không đồng nghĩa dữ liệu đã đủ đa dạng hoặc mô hình đáng tin cậy.
 
-Cần bổ sung và xác minh dữ liệu thật sự thuộc `other_scam` (và thêm ví dụ đa dạng hơn cho các lớp ít mẫu) trước khi chạy huấn luyện. Không nên tự gán một mẫu vào `other_scam` chỉ để làm đủ lớp.
-
-## Lệnh sau khi bổ sung và rà soát xong
+## Lệnh kiểm tra
 
 ```powershell
 python ml\merged\train_hierarchical.py --check-only
 python ml\merged\train_hierarchical.py
 ```
 
-Chỉ xuất hai file TFLite sau khi kết quả validation/test đạt tiêu chí. Lệnh export khi sẵn sàng:
+Chỉ xuất hai file TFLite sau khi kết quả validation/test đạt tiêu chí:
 
 ```powershell
 python ml\merged\train_hierarchical.py --export-tflite
 ```
 
-File huấn luyện hiện đọc `hierarchical_label_review_autolabeled.csv` và chỉ dùng các dòng có `review_status=confirmed`.
-
-
-## Nguồn bổ sung từ người dùng
-
-Có thể bổ sung dữ liệu cộng đồng cho `other_scam` và các lớp scam còn lại. Bản báo cáo người dùng chỉ là ứng viên; phải ẩn danh, có consent, được người rà soát xác minh rồi mới nhập vào tập huấn luyện. File mẫu và script nằm trong:
-- `user_contributed_scam_template.csv`
-- `user_contribution_guidelines.md`
-- `prepare_user_contributions.py`
-
-Hiện chưa có mẫu cộng đồng nào được xác nhận hoặc nhập vào tập huấn luyện.
+File huấn luyện đọc `hierarchical_label_review_autolabeled.csv` và chỉ dùng các dòng có `review_status=confirmed`. Tập external test vẫn độc lập.
