@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Train ScamShield's two-stage hierarchical SMS classifier.
 
-1. Review hierarchical_label_review.csv.
+1. Review hierarchical_label_review_autolabeled.csv.
 2. Fill final_stage1_label/final_stage2_label and set review_status=confirmed.
 3. Run: python ml/merged/train_hierarchical.py
 4. Optional TFLite export: add --export-tflite
@@ -29,7 +29,7 @@ ML_DIR = ROOT / "ml"
 sys.path.insert(0, str(ML_DIR))
 from features import DIM, featurize_many, norm  # noqa: E402
 
-REVIEW_FILE = DATA_DIR / "hierarchical_label_review.csv"
+REVIEW_FILE = DATA_DIR / "hierarchical_label_review_autolabeled.csv"
 EXTERNAL_REVIEW_FILE = DATA_DIR / "hierarchical_external_test_review.csv"
 STAGE1_LABELS = {"legitimate", "spam", "scam"}
 STAGE2_LABELS = {"phishing", "financial_scam", "job_scam", "impersonation_scam", "other_scam"}
