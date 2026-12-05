@@ -1,0 +1,64 @@
+name: Train ScamShield hierarchical ML
+
+on:
+  push:
+    branches:
+      - ml-data-merge-2026-12-05
+    paths:
+      - "ml/merged/**"
+      - ".github/workflows/train-hierarchical.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  train:
+    name: Preflight, train and evaluate
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout experimental branch
+        uses: actions/checkout@v4
+        with:
+          ref: ml-data-merge-2026-12-05
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Install ML dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install numpy pandas scikit-learn joblib
+
+      - name: Check Python syntax
+        run: |
+          python -m py_compile ml/features.py ml/merged/train_hierarchical.py
+
+      - name: Validate labels and grouped split
+        shell: bash
+        run: |
+          set -o pipefail
+          python ml/merged/train_hierarchical.py --check-only 2>&1 | tee ml/merged/preflight.log
+
+      - name: Train and evaluate two-stage models
+        shell: bash
+        run: |
+          set -o pipefail
+          python ml/merged/train_hierarchical.py 2>&1 | tee ml/merged/training.log
+
+      - name: Upload experimental models and evaluation
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: scamshield-hierarchical-ml-${{ github.run_number }}
+          path: |
+            ml/merged/hierarchical_evaluation.json
+            ml/merged/stage1_logreg.joblib
+            ml/merged/stage2_logreg.joblib
+            ml/merged/preflight.log
+            ml/merged/training.log
+          if-no-files-found: ignore
+          retention-days: 14
