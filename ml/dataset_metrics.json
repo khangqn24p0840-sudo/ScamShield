@@ -1,0 +1,49 @@
+{
+  "source": {
+    "name": "Vietnamese Quality-Assured SMS Scam Dataset",
+    "url": "https://github.com/trannguyenthaituan251209/vietnamese_sms_dataset",
+    "license": "CC BY 4.0",
+    "attribution_required": true
+  },
+  "label_definition": {
+    "0": "legitimate",
+    "1": "spam_or_scam"
+  },
+  "split": {
+    "train_samples": 2394,
+    "test_samples": 597,
+    "train_label_counts": {
+      "0_legitimate": 1754,
+      "1_spam_or_scam": 640
+    },
+    "test_label_counts": {
+      "0_legitimate": 439,
+      "1_spam_or_scam": 158
+    }
+  },
+  "evaluation": {
+    "method": "independent_holdout_test",
+    "threshold": 0.5,
+    "test_samples": 597,
+    "tp": 150,
+    "fp": 40,
+    "fn": 8,
+    "tn": 399,
+    "accuracy": 0.9196,
+    "precision": 0.7895,
+    "recall": 0.9494,
+    "f1": 0.8621,
+    "fpr": 0.0911,
+    "test_policy": "The model was fitted on train.csv only. test.csv was used only for evaluation."
+  },
+  "model": {
+    "path": "app/src/main/assets/scam_text.tflite",
+    "size_bytes": 17028,
+    "sha256": "d39ddf0ad57f9cd0ae7b48b3f0740de0f127bc1d1d5a39db1b0c801055f6b08f",
+    "tflite_identifier": "TFL3"
+  },
+  "limitations": [
+    "Metrics describe this 597-message held-out test set, not guaranteed performance in real-world deployment.",
+    "False positives and false negatives should be reviewed with additional validation data before changing the model threshold."
+  ]
+}
