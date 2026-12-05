@@ -4,7 +4,7 @@
 1. Review hierarchical_label_review_autolabeled.csv.
 2. Fill final_stage1_label/final_stage2_label and set review_status=confirmed.
 3. Run: python ml/merged/train_hierarchical.py
-4. Optional TFLite export: add --export-tflite
+4. TFLite export is hard-gated on held-out macro-F1, class recall and minimum independent test support.
 
 Only confirmed rows are used. Pending and uncertain rows are excluded.
 """
@@ -270,6 +270,132 @@ def export_tflite(model, destination):
     destination.write_bytes(converter.convert())
 
 
+
+def evaluate_external_source_labels(stage1):
+    """Evaluate untouched source-test labels; never fit or tune on external rows."""
+    if not EXTERNAL_REVIEW_FILE.exists():
+        return {"status": "external review file missing"}
+    external = pd.read_csv(EXTERNAL_REVIEW_FILE, dtype=str, keep_default_na=False, encoding="utf-8-sig")
+    required = {"content", "current_binary_label", "source_category"}
+    missing = required - set(external.columns)
+    if missing:
+        return {"status": "skipped", "reason": f"missing columns: {sorted(missing)}"}
+
+    # Upstream source definition: 0=legitimate, 1=spam/scam.
+    # Collapse our spam and scam predictions to compare like-for-like.
+    binary = external.loc[external["current_binary_label"].str.strip().isin({"0", "1"})].copy()
+    if not binary.empty:
+        y_true = binary["current_binary_label"].astype(int).to_numpy()
+        predicted_stage1 = stage1.predict(featurize_many(binary["content"].tolist()))
+        y_pred = np.isin(predicted_stage1, ["spam", "scam"]).astype(int)
+        binary_result = {
+            "n": int(len(binary)),
+            "source_definition": "0=legitimate; 1=spam/scam",
+            "model_definition": "legitimate=0; predicted spam or scam=1",
+            "accuracy": float(accuracy_score(y_true, y_pred)),
+            "macro_f1": float(f1_score(y_true, y_pred, average="macro", zero_division=0)),
+            "positive_spam_or_scam_recall": float(
+                classification_report(y_true, y_pred, labels=[0, 1], output_dict=True, zero_division=0)["1"]["recall"]
+            ),
+            "confusion_matrix_labels_0_legitimate_1_spam_or_scam": confusion_matrix(y_true, y_pred, labels=[0, 1]).tolist(),
+            "classification_report": classification_report(
+                y_true, y_pred, labels=[0, 1],
+                target_names=["legitimate", "spam_or_scam"],
+                output_dict=True, zero_division=0
+            ),
+            "source_category_counts": binary["source_category"].value_counts().to_dict(),
+            "note": "This is recall for the combined spam/scam class, not scam-only recall. External rows are not used for training or threshold selection.",
+        }
+    else:
+        binary_result = {"status": "skipped", "reason": "no valid source binary labels"}
+
+    # Independent three-class reference evaluation for source categories that
+    # map to the Stage-1 taxonomy. uncertain_spam is intentionally excluded.
+    category_to_stage1 = {
+        "normal": "legitimate",
+        "promotion_spam": "spam",
+        "scam_loan": "scam",
+        "other_scam": "scam",  # Stage 1 only; no Stage-2 other_scam class.
+        "phishing": "scam",
+    }
+    multi = external.loc[external["source_category"].isin(category_to_stage1)].copy()
+    if not multi.empty:
+        y_true_multi = multi["source_category"].map(category_to_stage1).to_numpy()
+        y_pred_multi = stage1.predict(featurize_many(multi["content"].tolist()))
+        ordered_labels = ["legitimate", "spam", "scam"]
+        multi_result = {
+            "n": int(len(multi)),
+            "excluded_ambiguous_rows": int(len(external) - len(multi)),
+            "source_category_to_stage1_mapping": category_to_stage1,
+            "accuracy": float(accuracy_score(y_true_multi, y_pred_multi)),
+            "macro_f1": float(f1_score(
+                y_true_multi, y_pred_multi, labels=ordered_labels,
+                average="macro", zero_division=0
+            )),
+            "confusion_matrix_labels_legitimate_spam_scam": confusion_matrix(
+                y_true_multi, y_pred_multi, labels=ordered_labels
+            ).tolist(),
+            "classification_report": classification_report(
+                y_true_multi, y_pred_multi, labels=ordered_labels,
+                output_dict=True, zero_division=0
+            ),
+            "note": "The 17 uncertain_spam rows remain in the binary test but are excluded from the three-class mapping.",
+        }
+    else:
+        multi_result = {"status": "skipped", "reason": "no unambiguous source categories"}
+    return {
+        "source_binary_external_test": binary_result,
+        "source_category_stage1_external_test": multi_result,
+    }
+
+
+def build_export_gate(results):
+    """Only export to TFLite after every quality and support condition passes."""
+    stage1_report = results["stage1_test"]["classification_report"]
+    stage2_result = results["stage2_test_true_scams"]
+    stage2_report = stage2_result["classification_report"]
+    stage2_support = {
+        label: int(stage2_report.get(label, {}).get("support", 0))
+        for label in sorted(STAGE2_LABELS)
+    }
+    stage2_recall = {
+        label: float(stage2_report.get(label, {}).get("recall", 0.0))
+        for label in sorted(STAGE2_LABELS)
+    }
+    thresholds = {
+        "stage1_test_macro_f1_min": 0.90,
+        "stage1_scam_recall_min": 0.90,
+        "stage2_test_macro_f1_min": 0.80,
+        "stage2_each_class_recall_min": 0.70,
+        "stage2_each_class_independent_test_support_min": 20,
+        "end_to_end_exact_subtype_recall_min": 0.80,
+    }
+    checks = {
+        "stage1_macro_f1": float(results["stage1_test"]["macro_f1"]) >= thresholds["stage1_test_macro_f1_min"],
+        "stage1_scam_recall": float(stage1_report.get("scam", {}).get("recall", 0.0)) >= thresholds["stage1_scam_recall_min"],
+        "stage2_macro_f1": float(stage2_result["macro_f1"]) >= thresholds["stage2_test_macro_f1_min"],
+        "stage2_each_class_recall": all(
+            stage2_recall[label] >= thresholds["stage2_each_class_recall_min"]
+            for label in STAGE2_LABELS
+        ),
+        "stage2_each_class_test_support": all(
+            stage2_support[label] >= thresholds["stage2_each_class_independent_test_support_min"]
+            for label in STAGE2_LABELS
+        ),
+        "end_to_end_exact_subtype_recall": float(results["end_to_end_test"]["end_to_end_exact_subtype_recall"]) >= thresholds["end_to_end_exact_subtype_recall_min"],
+    }
+    failures = [name for name, passed in checks.items() if not passed]
+    return {
+        "ready_for_tflite_export": not failures,
+        "thresholds": thresholds,
+        "checks": checks,
+        "stage2_test_support": stage2_support,
+        "stage2_test_recall": stage2_recall,
+        "failed_conditions": failures,
+        "note": "Failing this gate blocks TFLite export and Android rollout. Aggregate accuracy alone is insufficient for rare subtypes.",
+    }
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--check-only", action="store_true")
@@ -338,6 +464,9 @@ def main():
     }
 
 
+    results["external_source_label_evaluation"] = evaluate_external_source_labels(stage1)
+    results["tflite_export_gate"] = build_export_gate(results)
+
     # A separate review file keeps the independent source test out of training.
     if EXTERNAL_REVIEW_FILE.exists():
         external, external_summary = load_confirmed(EXTERNAL_REVIEW_FILE, allow_empty=True)
@@ -390,6 +519,13 @@ def main():
     print("\nSaved hierarchical_evaluation.json and two joblib models.")
 
     if args.export_tflite:
+        gate = results["tflite_export_gate"]
+        if not gate["ready_for_tflite_export"]:
+            raise RuntimeError(
+                "TFLite export BLOCKED. Evaluation did not meet the quality gate: "
+                + ", ".join(gate["failed_conditions"])
+                + ". Review hierarchical_evaluation.json and collect independent samples."
+            )
         assets = ROOT / "app" / "src" / "main" / "assets"
         export_tflite(stage1, assets / "scam_stage1.tflite")
         export_tflite(stage2, assets / "scam_stage2.tflite")

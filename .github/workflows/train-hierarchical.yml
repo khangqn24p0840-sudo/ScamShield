@@ -42,6 +42,9 @@ jobs:
           set -o pipefail
           python ml/merged/train_hierarchical.py --check-only 2>&1 | tee ml/merged/preflight.log
 
+      - name: Audit pending and uncertain labels
+        run: python ml/merged/audit_hierarchical_labels.py
+
       - name: Train and evaluate two-stage models
         shell: bash
         run: |
@@ -59,5 +62,7 @@ jobs:
             ml/merged/stage2_logreg.joblib
             ml/merged/preflight.log
             ml/merged/training.log
+            ml/merged/hierarchical_review_audit.md
+            ml/merged/hierarchical_manual_review_queue.csv
           if-no-files-found: ignore
           retention-days: 14
