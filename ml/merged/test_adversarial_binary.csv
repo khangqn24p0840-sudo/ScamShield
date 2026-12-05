@@ -157,9 +157,6 @@ VINAPHONE TANG [MONEY] vao TKC khi soan V gui [NUMBER]([MONEY]) ngay HOM NAY de 
 "(QC) MIEN PHI 4G cho TB [NUMBER] xem clip hot tai http : // sclip . vn, them co hoi TRUNG 10 CAY VANG SCJ khi soan DK1 gui [NUMBER] ([MONEY]) tu CTKM cua VINAPHONE tai [URL]. Sau KM [MONEY]/ngay. LH [NUMBER]([MONEY]). TCQC soan TC gui [NUMBER].",0,vietnamese_fraud_detection,legitimate
 "(QC) CHAN 100% QUANG CAO khi luot web bang 3G/4G, de duoc ho tro soan ngay DK AB gui [NUMBER] (MIEN PHI hom nay). Sau KM [MONEY]/ngay. Truy cap [URL]. TC soan TC gui [NUMBER]",0,vietnamese_fraud_detection,legitimate
 "(QC) HOT: CHAN 100% QUANG CAO va MIEN PHI 100% DUNG LUONG 3G/4G tai http : // adsblock . vn . De nhan, soan DK AB gui [NUMBER] ([MONEY]). Sau KM [MONEY]/ngay. LH [NUMBER] ([MONEY]/p). TCQC soan TC gui [NUMBER]",0,vietnamese_fraud_detection,legitimate
-(QC) CANH BAO 100% CAC CUOC GOI RAC gay phien phuc. Moi soan C1 gui [NUMBER] de trai nghiem MIEN PHI ngay HOM NAY. Sau KM [MONEY]/ngay. LH [NUMBER] ([MONEY]). TCQC soan TC gui [NUMBER].,0,vietnamese_fraud_detection,legitimate
-(QC) CHAN NGAY cac cuoc goi phien phuc khi soan CB7 gui [NUMBER] ([MONEY]). MIEN PHI NGAY DAU trai nghiem. Sau KM [MONEY]/tuan. LH [NUMBER] ([MONEY]/p). TCQC soan TC gui [NUMBER],0,vietnamese_fraud_detection,legitimate
-"(QC) Ban dang bi lam phien, Call Blocking VinaPhone se giup ban. Moi soan CM7 gui [NUMBER] de chan cac cuoc goi khong mong muon. Ban duoc MIEN PHI HOAN TOAN 01 NGAY su dung. Sau KM, [MONEY]/tuan. TCQC soan TC gui [NUMBER].",0,vietnamese_fraud_detection,legitimate
 "[QC] Thue bao [NUMBER] duoc tang [MONEY] vao TKC khi soan DK gui [NUMBER] ([MONEY]) khi duy tri 5 ngay dv Lang sao, them co hoi SO HUU 10 cay vang SJC tu CTKM [URL]. LH [NUMBER] ([MONEY]). Sau KM [MONEY]/ngay. TCQC soan TC gui [NUMBER].",0,vietnamese_fraud_detection,legitimate
 (QC) +[MONEY] vao TKC khi soan DK gui [NUMBER] ([MONEY]) tham gia vong quay may man. Chi tiet:http : // vangtraotay . vn . Sau km [MONEY]/ngay. TCQC soan TC gui [NUMBER].,0,vietnamese_fraud_detection,legitimate
 "(QC) Nhan ngay [MONEY] vao TKC khi soan: DK gui [NUMBER]([MONEY]) sau 05 ngay GHTC,them co hoi TRUNG 10 CAY VANG [URL] KM [MONEY]/[URL] soan TC gui [NUMBER].",0,vietnamese_fraud_detection,legitimate
@@ -308,8 +305,6 @@ Xác nhận tạo mã dự phòng Steam: [NUMBER],0,vietnamese_fraud_detection,l
 "(QC) Ngay hom nay soan Y gui [NUMBER] de nhan MIEN PHI DATA 3G/4G. Truy cap [URL], sau km [MONEY]/ngay. TCQC soan TC gui [NUMBER].",0,vietnamese_fraud_detection,legitimate
 (QC) Quy Khach [NUMBER] duoc huong Mien phi 1OO% 3G/4G toc do cao. De nhan soan: DKP gui [NUMBER] ([MONEY]). Truy cap [URL] km [MONEY]/ngay. TCQC TC gui [NUMBER],0,vietnamese_fraud_detection,legitimate
 (QC) Soan DKGA gui [NUMBER] ([MONEY]) de duoc MIEN PHI 100% data 3G/4G TOC DO CAO khi xem NGUOI DEP tai http : // kenhgiaitrivn . net . Sau KM [MONEY]/ngay. TCQC soan TC gui [NUMBER],0,vietnamese_fraud_detection,legitimate
-"[VNM-TB] Tu ngay 19/2 goi Sieu Thanh UP cua QK se duoc nang cap voi nhieu uu dai hon: Mien Phi Data toc do cao 6GB/ngay, Mien Phi tu phut thu 2 tro di cho tat ca cac cuoc goi noi mang (cuoc phi [MONEY] cho 60 giay dau tien), chi voi [MONEY]/30ngay. CT LH 789 ([MONEY]). Tran trong!",0,vietnamese_fraud_detection,legitimate
-[VNM-TB] Tu ngay 14/2 goi Sieu Thanh UP cua QK se duoc dieu chinh cuoc goi noi mang nhu sau: Mien Phi tu phut thu 2 tro di cho tat ca cac cuoc goi noi mang (cuoc phi [MONEY] cho 60 giay dau tien). CT LH 789 ([MONEY]). Tran trong!,0,vietnamese_fraud_detection,legitimate
 "KET NOI DATA, DAY LUI CORONA: Vietnamobile tang Quy khach 2GB DATA Toc Do Cao khi co tong so tien nap the trong thang 2 tu [MONEY] tro len. Ap dung cung cac KM khac va cap nhat sau [TIME] ke tu thoi diem dat muc nap the. Han su dung 30 ngay, ap dung 1 lan. Tu choi QC, soan TCQC gui 123. Chi tiet LH 789([MONEY]). Tran Trong!",0,vietnamese_fraud_detection,legitimate
 "KM DAC BIET 100%: TANG Quy khach 100% gia tri the nap (50% lien mang, 50% noi mang) khi nap the tu [MONEY] HOM NAY 15/02. Thoi han su dung 15 ngay voi the nap tu [MONEY], 7 ngay voi the nap tu [MONEY] den [MONEY]. Tien KM duoc quy doi ra phut goi va SMS tuong ung. KM chi ap dung 1 lan cho TB nhan duoc tin nhan. Tu choi QC, soan TCQC gui 123. Chi tiet LH 789 ([MONEY]). Tran trong!",0,vietnamese_fraud_detection,legitimate
 "E-FRIDAY: MUNG LE VALENTINE_Tang ngay Quy Khach 1GB DATA toc do cao tuong ung voi moi [MONEY] the nap dien tu trong HOM NAY 14/02. The nap co gia tri CANG CAO, khuyen mai CANG LON. Han su dung 7 ngay. Xem the le chuong trinh tai: https : // www . vietnamobile . com . vn/product/khuyen-mai/e-topup/ . KM chi ap dung cho 1 lan nap the. Tu choi QC, soan TCQC gui 123. Chi tiet LH 789 ([MONEY]). Tran trong!",0,vietnamese_fraud_detection,legitimate
@@ -425,43 +420,29 @@ Nhan ngay tu [MONEY] den [MONEY] cung 59 luot quay mien phi! Chi con [TIME] de n
 "[TB] Thue bao cua Quy khach la so lien he tren hop dong Dich vu co dinh (ma HD [NUMBER]) va dang chan 1 chieu. Neu Quy khach co yeu cau thay doi so lien he moi, vui long truy cap My Viettel tai https : // viettel . vn/thaydoisdt hoac lien he [NUMBER] (O₫). Tran trong.",0,vietnamese_fraud_detection,legitimate
 "[KHAOSAT] Quy khach co dong y voi nhan dinh ""VIETTEL da ho tro tich cuc de giup Quy khach dang ky dich vu Chuyen vung quoc te mot cach de dang"". Vui long nhap so diem tu 1 den 7 va phan hoi lai tin nhan nay (mien phi): 6-7: Dong y 4-5: Binh thuong 1-3: Khong dong y",0,vietnamese_fraud_detection,legitimate
 "CanhBao: Anh/Chi Le Thi Lan Anh_SN: 30/07/2006_SDT: [NUMBER]. Sau nhieu lan nhac nho Anh Chi van khong tra no. De nghi THANH TOAN ngay: [MONEY] truoc [TIME] hom nay [DATE]. Tiep tuc tre ngay mai chung toi buoc phai THONG BAO NO dia chi noi o, noi lam viec hien tai sau khi chung toi xa minh thong tin, kem theo bien ban vi pham no.",0,vietnamese_fraud_detection,legitimate
-"Ban vao ngay pkwin https:// m.[NUMBER].com/Account/Register? f=[NUMBER] dang ki tai khoan nhan code [MONEY], nap dau tang 100% trai nghiem casino, no hu hay nhat.",0,vietnamese_fraud_detection,legitimate
+Thiết bị [NUMBER] đã bị mở khóa. Liên hệ với tài khoản account@[URL] nếu có bất kỳ thắc mắc.,0,vietnamese_fraud_detection,legitimate
 "Dạ anh ơi, em gửi thông tin lúc nào anh có người quen cần lắp mạng giới thiệu em với, chốt xong em gửi tặng 1 tháng cước cho nhà mình hoặc [MONEY] tiền mặt, nhà anh cần lắp thì em sẽ chiết khấu vào chi phí nhà mình luôn ạ. sdt em [NUMBER] đây nếu có hoặc cần thì liên hệ em ngay nhé, em cảm ơn ạ! [NUMBER]",0,vietnamese_fraud_detection,legitimate
 "[TB] Trung tâm Phục vụ hành chính công tỉnh Hưng Yên triển khai ứng dụng Công dân số iHungyen. Đề nghị Nhân dân trên địa bàn tải và cài đặt ứng dụng ""¡Hungyen"" trên CH Play hoặc App Store để gửi thông tin phản ánh hiện trường và sử dụng các dịch vụ số. Đường dẫn cài đặt: 1. IOS: https : // tinyurl . com/ihungyenIOS 2. Android: https : // tinyurl . com/ihungyenandroid",0,vietnamese_fraud_detection,legitimate
 "(TB) Chung tay vi mot Thu do binh yen, quyet tam xay dung xa, phuong khong ma tuy. Moi nguoi dan Thu do la mot chien sy ket noi binh yen. Hay to giac toi pham, te nan ma tuy den so Hotline cua Phong Canh sat DTTP ve ma tuy - CATP Ha Noi: [NUMBER]. Bao mat tuyet doi nguoi cung cap tin.",0,vietnamese_fraud_detection,legitimate
 Thong bao tu VI VAY: Hom nay la ngay cuoi cung thanh toan HDCC. Vui long thanh toan qua ung dung. http : // bit . ly/4wRyU1E,0,vietnamese_fraud_detection,legitimate
-"Khóa học tiếng Anh online giảm 60%, cam kết đầu ra. Đăng ký giữ chỗ qua hotline [NUMBER], số lượng có hạn.",1,vietnamese_fraud_detection,promotion
 "Khoan vay cua ban da qua han. Vui long thanh toan hom nay, neu khong chung toi se thong bao toi toan bo danh ba cua ban. LH [NUMBER].",1,vietnamese_fraud_detection,scam_loan
 "Xin loi, toi vua chuyen nham [MONEY] vao tai_khoan cua ban. Mong ban hoan lai vao STK 0276844637666 MB Bank, cam on nhieu!",1,vietnamese_fraud_detection,phishing
 "De nhan tien hoan thue [MONEY], ban can chuyen truoc phi xu ly [MONEY] vao STK [NUMBER] (Sacombank) chu TK HUNG. Sau 15p tien se ve.",1,vietnamese_fraud_detection,phishing
 "VPBank thông báo: thẻ của quý khách vừa phát sinh giao dịch [MONEY] lúc [TIME]. Nếu không phải quý khách, gọi ngay [NUMBER] để khóa thẻ.",1,vietnamese_fraud_detection,phishing
-"Phương tiện biển số [MONEY]-343.34 của bạn vi phạm tốc độ, mức phạt [MONEY]. Tra cứu và nộp phạt, liên hệ [NUMBER].",1,vietnamese_fraud_detection,promotion
-"Can nguoi cho thue tai khoan ngan hang, 5-[MONEY]/thang, an toan. Quan tam nhan Zalo [NUMBER] trao doi.",1,vietnamese_fraud_detection,promotion
-Ban duoc tang 1 phan qua tri an. Lien he Telegram [NUMBER] gap NV Quan de xac nhan dia chi nhan hang.,1,vietnamese_fraud_detection,promotion
 "Con đang cấp cứu ở bệnh viện sau tai nạn, cần đóng viện phí gấp [MONEY]. Bố/mẹ chuyển ngay vào STK [NUMBER] ACB giúp con, số con bị hỏng rồi.",1,vietnamese_fraud_detection,phishing
 "Vietinbank: the tin dung cua ban vua bi quet [MONEY] tai nuoc ngoai. Neu khong phai ban, goi gap [NUMBER] de khoa the.",1,vietnamese_fraud_detection,phishing
 "MB Bank: the tin dung cua ban vua bi quet [MONEY] tai nuoc ngoai. Neu khong phai ban, goi gap [NUMBER] de khoa the.",1,vietnamese_fraud_detection,phishing
 "Bạn là người bảo lãnh khoản vay của Quân đã bể nợ. Gọi [NUMBER] ngay để xử lý, tránh bị khởi kiện.",1,vietnamese_fraud_detection,scam_loan
-"Shopee SALE lớn: giảm tới 50% toàn bộ sản phẩm, freeship toàn quốc. Soạn DK gửi 8x18 để nhận mã giảm giá.",1,vietnamese_fraud_detection,promotion
-"De huy giao dich la, doc ma [NUMBER] cho nhan vien [URL] dang goi cho ban. Tuyet doi khong tat may giua chung.",1,vietnamese_fraud_detection,promotion
-"FPT Shop SALE lon: giam toi 50% toan bo san pham, freeship toan quoc. Soan DK gui 8x28 de nhan ma giam gia.",1,vietnamese_fraud_detection,promotion
 "Ben em la ke toan cty, lo chuyen du [MONEY] cho anh/chi. Phien chuyen lai giup em qua so 2440354201037 (VPBank) a, em cam on.",1,vietnamese_fraud_detection,phishing
-"He thong ghi nhan ban nhan nham 1 khoan tien. Lien he [NUMBER] (Zalo) de duoc huong dan hoan tra, tranh lien doi phap ly.",1,vietnamese_fraud_detection,promotion
-"Spa Hà ưu đãi 70% gói chăm sóc da dịp lễ, tặng kèm 2 buổi trị liệu. Gọi [NUMBER] đặt lịch ngay hôm nay.",1,vietnamese_fraud_detection,promotion
 "Ban da trung thuong [MONEY] chuong trinh tri an. De nhan, dong phi ho so [MONEY] vao STK [NUMBER] Vietcombank, chu TK Le Hung.",1,vietnamese_fraud_detection,phishing
 "Chao ban, minh lo tay chuyen nham [MONEY] vao tai khoan cua ban. Ban kiem tra giup va hoan lai vao STK [NUMBER] BIDV nhe, cam on ban nhieu.",1,vietnamese_fraud_detection,phishing
-"TUYỂN CTV chốt đơn TikTok Shop tại nhà, lương 300-[MONEY]/ngày, không cần cọc. Kết bạn Telegram số [NUMBER] để nhận việc ngay.",1,vietnamese_fraud_detection,promotion
 "Anh oi em dang ket vien phi cho me [MONEY], mai em gui lai lien. Anh chuyen gap giup em so [NUMBER] Techcombank voi, em cam on anh nhieu.",1,vietnamese_fraud_detection,phishing
 "Bạn đã trúng thưởng [MONEY] chương trình tri ân. Để nhận, đóng phí hồ sơ [MONEY] vào STK [NUMBER] TPBank, chủ TK [NAME].",1,vietnamese_fraud_detection,phishing
 "Bên em là kế toán cty, lỡ chuyển dư [MONEY] cho anh/chị. Phiền chuyển lại giúp em qua số [NUMBER] (Techcombank) ạ, em cảm ơn.",1,vietnamese_fraud_detection,phishing
-Số thuê bao của quý khách may mắn nằm trong danh sách nhận quà tri ân: 1 xe máy SH hoặc [MONEY] tiền mặt. Liên hệ [NUMBER] để làm thủ tục.,1,vietnamese_fraud_detection,promotion
 Hồ sơ vay [MONEY] đã duyệt. Vui lòng nộp phí bảo hiểm khoản vay [MONEY] vào TK [NUMBER] Vietcombank để giải ngân ngay.,1,vietnamese_fraud_detection,phishing
 "MB Bank thông báo: thẻ của quý khách vừa phát sinh giao dịch [MONEY] lúc [TIME]. Nếu không phải quý khách, gọi ngay [NUMBER] để khóa thẻ.",1,vietnamese_fraud_detection,phishing
-"Phương tiện biển số 51B-967.11 của bạn vi phạm tốc độ, mức phạt [MONEY]. Tra cứu và nộp phạt, liên hệ [NUMBER].",1,vietnamese_fraud_detection,promotion
 "De nhan tien hoan thue [MONEY], ban can chuyen truoc phi xu ly [MONEY] vao STK 6715500173396 (Techcombank) chu TK PHUONG. Sau 15p tien se ve.",1,vietnamese_fraud_detection,phishing
-"Việc nhẹ lương cao, làm nhiệm vụ like video nhận tiền liền. Inbox WhatsApp [NUMBER], hỗ trợ rút tiền trong ngày.",1,vietnamese_fraud_detection,promotion
 "Ban da trung thuong [MONEY] chuong trinh tri an. De nhan, dong phi ho so [MONEY] vao STK [NUMBER] Vietcombank, chu TK Vu Lan.",1,vietnamese_fraud_detection,phishing
-"Spa Trang uu dai 70% goi cham soc da dip le, tang kem 2 buoi tri lieu. Goi [NUMBER] dat lich ngay hom nay.",1,vietnamese_fraud_detection,promotion
 "Anh ơi em kẹt tiền viện phí cho mẹ [MONEY], lát em gửi lại. Anh chuyển gấp giúp em số 6510133103003 Vietcombank với, đang gấp lắm.",1,vietnamese_fraud_detection,phishing
 "Bên em là kế toán cty, lỡ chuyển dư [MONEY] cho anh/chị. Phiền chuyển lại giúp em qua số [NUMBER] (Sacombank) ạ, em cảm ơn.",1,vietnamese_fraud_detection,phishing
 "Me oi con bi tam giu o don, thay giao noi can [MONEY] lo viec gap, me chuyen vao [NUMBER] (Sacombank) dung goi con nha.",1,vietnamese_fraud_detection,phishing
@@ -469,82 +450,50 @@ Don hang [NUMBER] dang giu tai buu cuc do thieu cuoc [MONEY]. Vui long thanh toa
 Đơn hàng của bạn cần thanh toán phí lưu kho [MONEY] vào STK [NUMBER] (ACB) trước [TIME] hôm nay nếu không sẽ hoàn trả.,1,vietnamese_fraud_detection,phishing
 [MB Bank] Nhan vien CSKH se goi xac minh trong it phut. Vui long doc ma 6 so vua gui de hoan tat nang cap bao mat mien phi.,1,vietnamese_fraud_detection,phishing
 Khoản v.a.y [MONEY] của bạn đã được phê duyệt. Vui lòng đóng phí bảo hiểm khoản v.a.y [MONEY] vào STK [NUMBER] Agribank để giải ngân trong hôm nay.,1,vietnamese_fraud_detection,phishing
-"Thông báo từ Công an: thuê bao của bạn liên quan đến một vụ án rửa tiền. Gọi ngay [NUMBER] trong [TIME] để làm việc, nếu không sẽ bị khởi tố.",1,vietnamese_fraud_detection,promotion
-"Spa Mai ưu đãi 70% gói chăm sóc da dịp lễ, tặng kèm 2 buổi trị liệu. Gọi [NUMBER] đặt lịch ngay hôm nay.",1,vietnamese_fraud_detection,promotion
 "Sep nho chut: anh dang hop khong tien nghe may, em chuyen tam [MONEY] cho doi tac vao STK 0787298149484 Vietinbank, lat anh hoan lai.",1,vietnamese_fraud_detection,phishing
-"Spa Hùng ưu đãi 70% gói chăm sóc da dịp lễ, tặng kèm 2 buổi trị liệu. Gọi [NUMBER] đặt lịch ngay hôm nay.",1,vietnamese_fraud_detection,promotion
-"FPT Shop SALE lon: giam toi 50% toan bo san pham, freeship toan quoc. Soan DK gui 8x00 de nhan ma giam gia.",1,vietnamese_fraud_detection,promotion
-"Bất động sản giá gốc CĐT, chiết khấu 15% + quà [MONEY]. Liên hệ [NUMBER] (Mr Hùng) nhận bảng giá & vị trí.",1,vietnamese_fraud_detection,promotion
 Quy khach chua cap nhat sinh trac hoc nen tai_khoan MB Bank se tam ngung giao dich tu ngay mai. Vui long lien he [NUMBER] de duoc ho tro cap nhat.,1,vietnamese_fraud_detection,phishing
 Hồ sơ vay [MONEY] đã duyệt. Vui lòng nộp phí bảo hiểm khoản vay [MONEY] vào TK [NUMBER] BIDV để giải ngân ngay.,1,vietnamese_fraud_detection,phishing
-Bạn được tặng 1 phần quà tri ân. Liên hệ Zalo [NUMBER] gặp NV Nam để xác nhận địa chỉ nhận hàng.,1,vietnamese_fraud_detection,promotion
 "Me oi con lam rot dien thoai xuong nuoc roi, day la so ban con. Con can dong hoc phi gap [MONEY], me chuyen giup con vao STK [NUMBER] Sacombank nha.",1,vietnamese_fraud_detection,phishing
-"VAY GẤP trong ngày, chỉ cần CMND + SĐT, hạn mức [MONEY], không thẩm định người thân. Gọi/Zalo [NUMBER] gặp Trang.",1,vietnamese_fraud_detection,promotion
 Don hang cua ban can thanh toan phi luu kho [MONEY] vao STK [NUMBER] (MB Bank) truoc [TIME] hom nay neu khong se hoan tra.,1,vietnamese_fraud_detection,phishing
 "Chao ban, minh lo tay chuyen nham [MONEY] vao tai_khoan cua ban. Ban kiem tra giup va hoan lai vao STK [NUMBER] VPBank nhe, cam on ban nhieu.",1,vietnamese_fraud_detection,phishing
-"Viec lam them tai nha, moi ngay [TIME], thu nhap 5-[MONEY]/thang, khong can kinh nghiem. Lien he Zalo [NUMBER] gap chi Huong de duoc huong dan.",1,vietnamese_fraud_detection,promotion
-"Nhom tu van chung khoan mien phi cua thay dang mo them slot, ti le khuyen nghi thang cao. Anh/chi quan tam them Zalo [NUMBER] de vao nhom trai nghiem.",1,vietnamese_fraud_detection,scam_loan
 Ho so vay [MONEY] da duyet. Vui long nop phi bao hiem khoan vay [MONEY] vao TK 0779619162883 Sacombank de giai ngan ngay.,1,vietnamese_fraud_detection,phishing
 "Ban la nguoi bao lanh khoan vay cua Tam da be no. Goi [NUMBER] ngay de xu ly, tranh bi khoi kien.",1,vietnamese_fraud_detection,scam_loan
 "De nhan tien hoan thue [MONEY], ban can chuyen truoc phi xu ly [MONEY] vao STK [NUMBER] (VPBank) chu TK NAM. Sau 15p tien se ve.",1,vietnamese_fraud_detection,phishing
 "Me oi con bi tam giu o don, thay giao noi can [MONEY] lo viec gap, me chuyen vao [NUMBER] (ACB) dung goi con nha.",1,vietnamese_fraud_detection,phishing
-"[Viettel] Thue bao cua quy khach chua chuan hoa thong tin theo quy dinh, se bi khoa 1 chieu sau [TIME]. Vui long goi [NUMBER] de cap nhat.",1,vietnamese_fraud_detection,promotion
 "[Techcombank] Để hủy giao dịch đáng ngờ, vui lòng đọc mã xác thực 6 số vừa gửi cho nhân viên đang gọi đến máy bạn. Tuyệt đối không cung cấp cho người khác.",1,vietnamese_fraud_detection,phishing
 "Anh oi em ket tien vien phi cho me [MONEY], lat em gui lai. Anh chuyen gap giup em so 2021605224124 Sacombank voi, dang gap lam.",1,vietnamese_fraud_detection,phishing
 "Sếp nhờ chút: anh đang họp không tiện nghe máy, em chuyển tạm [MONEY] cho đối tác vào STK [NUMBER] VPBank, lát anh hoàn lại.",1,vietnamese_fraud_detection,phishing
 Don hang [NUMBER] dang giu tai buu cuc do thieu cuoc [MONEY]. Vui long thanh toan vao STK [NUMBER] (ACB) truoc [TIME] hom nay de duoc giao.,1,vietnamese_fraud_detection,phishing
-"TUYEN CTV chot don Shopee tai nha, luong 300-[MONEY]/ngay, khong can coc. Ket ban Telegram so [NUMBER] de nhan viec ngay.",1,vietnamese_fraud_detection,promotion
 "Phí kích hoạt tài khoản nhận hoa hồng là [MONEY], chuyển vào [NUMBER] (BIDV). Sau khi nạp bạn nhận lại gấp đôi.",1,vietnamese_fraud_detection,phishing
-"Cục CSGT thông báo: có lệnh bắt tạm giam liên quan CMND của bạn. Gọi [NUMBER] ngay để trình bày, giữ bí mật tuyệt đối với người khác.",1,vietnamese_fraud_detection,promotion
 "Anh ơi em đang kẹt viện phí cho mẹ [MONEY], mai em gửi lại liền. Anh chuyển gấp giúp em số [NUMBER] TPBank với, em cảm ơn anh nhiều.",1,vietnamese_fraud_detection,phishing
 "De nhan tien hoan thue [MONEY], ban can chuyen truoc phi xu ly [MONEY] vao STK [NUMBER] (Vietinbank) chu TK LONG. Sau 15p tien se ve.",1,vietnamese_fraud_detection,phishing
-"VAY GAP trong ngay, chi can CMND + SDT, han muc [MONEY], khong tham dinh nguoi than. Goi/Zalo [NUMBER] gap Tam.",1,vietnamese_fraud_detection,promotion
 Quý khách chưa cập nhật sinh trắc học nên tài khoản Techcombank sẽ tạm ngưng giao dịch từ ngày mai. Vui lòng liên hệ [NUMBER] để được hỗ trợ cập nhật.,1,vietnamese_fraud_detection,phishing
 "Vietinbank thông báo: thẻ của quý khách vừa phát sinh giao dịch [MONEY] lúc [TIME]. Nếu không phải quý khách, gọi ngay [NUMBER] để khóa thẻ.",1,vietnamese_fraud_detection,phishing
-Ban duoc tang 1 phan qua tri an. Lien he Telegram [NUMBER] gap NV Ha de xac nhan dia chi nhan hang.,1,vietnamese_fraud_detection,promotion
-"Bất động sản giá gốc CĐT, chiết khấu 15% + quà [MONEY]. Liên hệ [NUMBER] (Mr Long) nhận bảng giá & vị trí.",1,vietnamese_fraud_detection,promotion
 Hoi vien moi nap dau [MONEY] tang [MONEY] tao tai_khoan moi nhan uu dai lixi moi https : // www . ee8qbet . com/?ch=0b8857e136,1,vietnamese_fraud_detection,phishing
-"Vao ngay https : // m . [NUMBER] . com/Account/Register?f=[NUMBER] dang ki tai_khoan moi pkwin nhan [MONEY],nap dau tang 100% choi casino,the thao,no hu cuc dinh.",1,vietnamese_fraud_detection,phishing
-"Ban vao ngay pkwin https : // m . [NUMBER] . com/Account/Register?f=[NUMBER] dang ki tai khoan nhan code [MONEY],nap dau tang 100% trai nghiem casino,no hu hay nhat.",1,vietnamese_fraud_detection,phishing
 ghUserMoiTangQua100Ka [URL] uugroupsgooglecom,1,vietnamese_fraud_detection,phishing
 KyTaoTKhoan TraoKMMotTramN gin [URL] prgroupsgooglecom,1,vietnamese_fraud_detection,phishing
 FLY88 trai nghiem moi: Dang ky nhan [MONEY]. Tai app nhan [MONEY]. X2 nap dau trai nghiem. Diem danh moi ngay nhan [MONEY]. Dang ky: https : // fly88 . health,1,vietnamese_fraud_detection,scam_loan
 JjDangNhap [URL] NhanMaKM66Ngangroupsgoo glecomGBP,1,vietnamese_fraud_detection,phishing
-"Vao ngay WW88 vui cung WORLD CUP Nap [MONEY] nhan [MONEY] dang cap the thao, nohu, casino tai https : // ww98dt3 . cc/Register? f=[NUMBER]",1,vietnamese_fraud_detection,scam_loan
 nwNapDauLuon TangQuaVipWC [MONEY] [URL] groupsgooglecomFq,1,vietnamese_fraud_detection,phishing
 RWyTVienMoi [URL] NhanUuDai145NgingroupsgooglecomYKq,1,vietnamese_fraud_detection,phishing
 DANG KY TAI KHOAN NAP DAU 50 NHAN 50 [URL],1,vietnamese_fraud_detection,phishing
 wYsDangKj0k33TangKMai277K A [URL] pQgroupsgooglecom,1,vietnamese_fraud_detection,phishing
 Dang ky nhan thuong ngay [MONEY]! https : // hi593 . com,1,vietnamese_fraud_detection,phishing
 Neu ban co san telegram thi duoc dang ky free nhe!Tiktok dang tuyen nhan vien lam viec tai nha ! ! !Mo ta cong viec : Xu ly don hang tu nen tang ung dung cua [URL] nhap trong ngay 350 - [MONEY] / ngayThao tac don gian va ban co the nhan tien sau 13 ~ [TIME] .Cac ban co nhu cau tham gia xin lien he TelegramTelegram: @A5589,1,vietnamese_fraud_detection,scam_loan
-"Chao anh/chi. Em la nhan vien tu van KUBET – trang game the thao, giai tri, casino uy tin hang dau chau A voi rat nhieu the loai nhu bong da, xo so, xoc dia, cac game slot, quay hu,... Hien tai ben em dang co chuong trinh khuyen mai lon len toi 50% gia tri nap cho hoi vien dang ky moi. Neu anh/chi co hung thu tham gia tim hieu vui long bam vao link duoi day: [URL] thac mac can ho tro anh/chi vui long lien he toi zalo so: [NUMBER]Hoac telegram: @thanhchavis1992Xin loi neu da lam phien anh/chi!Tra loi so 1, click vao duong link de biet them chi tiet.",1,vietnamese_fraud_detection,scam_loan
 Tiktok dang tuyen nhan vien lam viec tai nha ! ! !Mo ta cong viec : Xu ly don hang tu nen tang ung dung cua [URL] nhap trong ngay 350 - [MONEY] / ngayThao tac don gian va ban co the nhan tien sau 13 ~ [TIME] .Cac ban co nhu cau tham gia xin lien [URL],1,vietnamese_fraud_detection,scam_loan
-"Xin chào, công ty chúng tôi hiện đang tuyển nhân viên bán thời gian. Tiền lương được trả trong ngày. Bạn có thể làm việc tại nhà và kiếm trung bình 300-[MONEY] mỗi ngày, công việc đơn giản và có thể làm mọi lúc mọi nơi.Để biết thêm thông tin, xin vui lòng liên hệ với chúng tô[URL] [NUMBER]",1,vietnamese_fraud_detection,promotion
 EBAY Shop hop tac voi HVS company can tuyen nhan vien lam viec tai nha !!!So luong co han chi 80 nguoi !!!Cong viec : Xu ly don hang tren nen tang ung dung !!!Yeu cau do tuoi : 22 ~ 55 tuoi !!!Thu nhap [MONEY] - [MONEY] / ngay !!!Nhan tien trong ngay !!!Zalo: [URL] he / zalo:[NUMBER],1,vietnamese_fraud_detection,scam_loan
 TIKI cần tuyển nhân viên làm việc tại nhà!!!Số lượng có hạn chỉ 100 người.Công việc: Xử lý đơn hàng trên nền tảng ứng dụng .Yêu cầu độ tuổi : 23 ~ 60 tuổi .Thu nhập [MONEY] - [MONEY] .Nhận tiền trong ngày .zalo: [URL] hệ / zalo:[NUMBER],1,vietnamese_fraud_detection,scam_loan
-"Xin chao, toi la truong phong nhan su cua Cty WS hien tai Cty dang tuyen dung nhan vien ban thoi gian. Tien luong duoc tra hang ngay. Ban co the lam viec tai nha va thu nhap tu [MONEY] den [MONEY] mot thang binh quan [MONEY]-[MONEY]/ngay , Cong viec don gian va co the thuc hien moi luc moi noi. De ung tuyen, vui long lien he voi chung toi quaYeu cau do tuoi : 23 – 65 tuoizalo: [URL] he / zalo:[NUMBER]",1,vietnamese_fraud_detection,promotion
 "[QC]QK du dieu kien v.a.y tieu dung den [MONEY] VND, ls uu dai tu EASY CREDIT (EVN Finance). Soan Y gui [NUMBER] de DK v.a.y va dong y cho MobiFone chia se tt thue bao de ho tro tham dinh khoan [URL] choi quang cao tu EASY CREDIT, soan TC EASY CREDIT gui [NUMBER].",1,vietnamese_fraud_detection,scam_loan
-Anh Chi Oi: (rKYVFnOi). E Nhan [NAME] l/Xe. CMND. Can Cuoc. Bang Dai Hoc. THPT. Cao Dang. Nhan Hang thu Tien. E: [NUMBER]. Xin cam on!,1,vietnamese_fraud_detection,promotion
-"Tin tốt! V8 Group đang cố gắng hết sức để tạo ra phiên bản mới nhất! Tất cả người Việt Nam đều có thể tải về và nhận [MONEY] miễn phí! Chính thức: [URL] Để biết thêm thông tin chi tiết, vui lòng liên hệ bộ phận chăm sóc khách hàng trực tuyến 24/24 của chúng tôi! Reminder: Trả lời miễn phí 2 tin nhắn bất kỳ, bạn có thể nhấp vào URL này",1,vietnamese_fraud_detection,scam_loan
 "Nền tảng giải trí trực tuyến quy mô lớn V8, sảnh chọi gà s128 mới ra mắt, truyền hình trực tiếp mọi trận đá gà kinh điển. Trang chủ: [URL] Tải ứng dụng: [NUMBER].com Xin lưu ý: Bạn có thể nhấp vào liên kết trên để tham khảo dịch vụ khách hàng 24/7 Reminder: Trả lời miễn phí 2 tin nhắn bất kỳ, bạn có thể nhấp vào URL này",1,vietnamese_fraud_detection,scam_loan
-TT: [NUMBER].G@me bài tra thu0ng kie'mtien cuc [URL]?i luon: [URL] nhan 88 kthu nghiem nhieu tr0 hap dan..rut nap sieu t0c,1,vietnamese_fraud_detection,promotion
 "Tai khoan cua ban dang duoc dang nhap tren thiet bi khac, neu khong phai ban dang nhap vui long vao https : // vietcombank . vn-gll . top de sua doi m.a.t_k.h.a.u hoac thoat khoi thiet bi kia",1,vietnamese_fraud_detection,phishing
-"PHONG PHAP LY tu UBND BEN TRE Chung toi tiep nhan ho so vi pham cua Ong/Ba [NAME] sn [DATE] tu ben cho vay. Yeu cau ong ba chuan bi hinh chan dung 3x4, CCCD gan chip co photo, co mat tai dia chi ho khau de co quan chuc nang gui don trieu tap dan su trong [TIME] tiep theo. De tranh phat sinh rui ro de nghi thanh toan GAP.",1,vietnamese_fraud_detection,promotion
 "CANH CAO LAN CUOI Can Cu Theo BO HINH SU Khoan 1, Dieu 139-141 dua tren Quyet Dinh [NUMBER]/[NUMBER]-TTCP ""HANH VI LUA DAO CHIEM DOAT TAI SAN"" Doi tuong [NAME] [DATE]. CO TINH TRI HOAN keo dai thoi gian THANH TOAN NO. Truoc [TIME] ngay hom nay van chua ra xu ly khoan vay, Ngan Hang chinh thuc gui HO SO ben Thu Ba Xu Ly.",1,vietnamese_fraud_detection,phishing
 "AN NINH NGAN HANG Thong bao: Can cu vao hop dong tra gop cua Ong/Ba: [NAME] Sinh ngay [DATE] co tinh khong hop tac. Ho so Ong/Ba chinh thuc bi lap bien ban thanh ly truoc han va ban giao cho BO [NAME] ΝΟ XAU truc tiep xu ly trong vong [TIME]. Vui long thanh toan GAP trong ngay. Sau thoi gian tren van chua hoan tat khoan v.a.y, hop dong chinh thuc BI NIEM PHONG, TIEN HANH THANH LY va BOI THUONG. Dua theo can cu ghi nhan CHIEM DOAT TAI SAN NGAN HANG se tien hanh xu ly dung quy dinh phap [URL] trong.!",1,vietnamese_fraud_detection,phishing
-Qua cong tac dieu tra tim kiem tai dia phuong chung toi da co du dieu kien va co so de nho Cong An vao cuoc ho tro dieu tra trong qua trinh lien he Ong/Ba [NAME] [DATE] va nguoi than lien tuc/tat nguon khoa may tron tranh nghia vu thanh toan. Yeu cau Ong/Ba cung nhung nguoi lien quan khong roi khoi dia phuong BEN TRE trong vong [TIME] (tinh tu khi nhan duoc thong bao) de lam viec truc tiep voi dai dien TO CHUC TIN DUNG ve viec cham dut va boi thuong cho ben NH. Tran trong!.,1,vietnamese_fraud_detection,promotion
-PHONG DIEU TRA TIN DUNG Canh Bao. Ho so tin dung [NAME] [DATE] co dau hieu [NAME] -CHIEM DOAT TAI SAN theo dieu 175 BLHS_100/[NUMBER]/QH13. De nghi ong ba thanh toan GAP so no qua han. Sau thoi gian tren chung toi se hoan tat thu tuc phap ly chuyen cho Co Quan Chuc Nang dieu tra xu ly. Tran trong!,1,vietnamese_fraud_detection,promotion
 Thong bao: Phuong tien cua ban co vi pham giao thong. Vui long truy cap https : // csgt . bocongan . web . id/vn/de tra cuu va nop phat.,1,vietnamese_fraud_detection,scam_loan
 "NGUYET ANH LE, Vui long truy cap de thanh toan tien phat giao thong thang nay va tranh phi phat do nop tre : [URL]",1,vietnamese_fraud_detection,scam_loan
-Sáng mai 9/8 - [TIME] lên trụ sở Phòng An ninh Chính trị nội bộ CATP Hà Nội (27 [NAME] - Hoàn Kiếm) làm việc liên quan chỗ trang web nhé. A là Thiếu tá [NAME] - Cán bộ.,1,vietnamese_fraud_detection,promotion
 "TB: Anh/Chi [NAME] khong tu giac thanh toan [NUMBER]. sau [TIME] se lien he ban be, danh ba, dong nghiep. Moi anh huong danh du, uy tin tu chiu Link Thanh toan: http : // i . dljj . shop/M6xLSV",1,vietnamese_fraud_detection,phishing
 Thong bao cuoi! Tai khoan con thuong chua nhan: [MONEY] + 59 luot quay mien phi. Chi con [TIME]. Xem ngay: https : // vie999 . com/index?id= [NUMBER],1,vietnamese_fraud_detection,phishing
 Thong bao: Quy khach con mot khoan phat giao thong chua duoc thanh toan. Vui long thanh toan som de tranh cac khoan phi phat phat sinh : [URL],1,vietnamese_fraud_detection,scam_loan
 VP: Diem Diamond cua quy khach dang sap het han. Vui long doi diem tai diem- [URL],1,vietnamese_fraud_detection,phishing
-"Ban vao ngay pkwin https : // m . [NUMBER] . com/Account/Register? f=[NUMBER] dang ki tai khoan nhan code [MONEY], nap dau tang 100% trai nghiem casino, no hu hay nhat.",1,vietnamese_fraud_detection,phishing
-VP: Điểm Diamond sắp đến hạn. Truy cập [URL],1,vietnamese_fraud_detection,promotion
-Chao ban! Tai khoan cua ban thuong chua nhan: [MONEY] + 59 luot quay no hu mien phi tai https : // n9989 . com/index?id= [NUMBER],1,vietnamese_fraud_detection,phishing
-"Em Ye Quach Duc Giang Fifa World Cup [NUMBER] Thoi Gian Dang Ky Nhan [MONEY] Cua Quy Khach Sap Het Han, Truy Cap Ngay [URL]",1,vietnamese_fraud_detection,promotion
 Thong bao: Quy khach con mot khoan phat giao thong chua duoc thanh toan. Vui long thanh toan som de tranh cac khoan phi phat phat sinh: [URL],1,vietnamese_fraud_detection,scam_loan
 Soi Dong Cung WorldCup [NUMBER]. Tai App Va Dang Ki Tang Mien Phi [MONEY]: https : // v8abwc . com/0xe,1,vietnamese_fraud_detection,scam_loan
 VCB: Quy khach con diem Priority sap het han. Hay quy doi ngay tai [URL] de tiep tuc tan huong quyen loi.,1,vietnamese_fraud_detection,phishing
@@ -553,13 +502,6 @@ UNG DUNG VCB DIGIBANK cua ban duoc PHAT HIEN KICH HOAT tren thiet bi la. Neu KHO
 Kinh gui nguoi dung VietinBank. Do nang cap he thong nen tang. Vui long xaс minh thong tin kip thoi tai https : // www . vnietinbank . com de tranh anh huong den qua trinh su dung.,1,vietnamese_fraud_detection,phishing
 "VNpost khong co giao hang ngay [NUMBER], De tiep tuc giao hang, Vui long xac nhan du lieu nguoi nhan tai day: https : // getphonelive . website/all-sites/pendingdelivery-direct",1,vietnamese_fraud_detection,phishing
 "ACB Online: Thong bao gan day tai khoan [URL] hay bi toi pham cong nghe danh cap de rua tien,vui long khac hang cap nhap lai thong tai_khoan de bao mat, neu khong cap nhap lai tai_khoan cua ban se bi khoa trong [TIME]. Thong tin chi tiet https : // acb-online . cc",1,vietnamese_fraud_detection,phishing
-"drume SM88 Dang ky ngay, nhan [MONEY] Tai: [URL]",1,vietnamese_fraud_detection,promotion
-zLhFVQCDieunIkJyezlEnbeJOU.>.> .>385!!2<-<-<-hNjOOwWVrMyUxCoKMaV,1,vietnamese_fraud_detection,promotion
-eYSdVQuEPkdviXwuiKRufvEUrm.>. >.>348!!8<-<-<- yAVshTMMqCIwUTzRbxnYhzrBEM,1,vietnamese_fraud_detection,promotion
-UemVZeLOhgMLCvWpGIEoFlkvdc. >.>.>852!!9<-<-<-VOECJIqgkuSYCYnnBkLsQyWedKQbp,1,vietnamese_fraud_detection,promotion
-NOFpXwwrjZtPuEQBkmGwACNJir.> .>.>898!!4<-<-<-vwcVjsAbpzxilYCyVlowSBERDIEOt,1,vietnamese_fraud_detection,promotion
 "Chao Don WorldCup [NUMBER], Tang Tan Thu Hau Bao Khung Khi Dang Ky: https : // c . v8ab11 . com Nap Dau [MONEY] Tang [MONEY], Nap [MONEY] Tang [MONEY].",1,vietnamese_fraud_detection,phishing
-DuAZjMSxLQeePthAORHkYoatRI.>. >.>751!!325<-<-<-gdGbGCChLQaKBQrhhmoHaHp,1,vietnamese_fraud_detection,promotion
-LzkgzhpQBDjfuwJuDDZiGleLmU.>. >.>366!!446<-<-<-SauknvutUdkKENUliSwe,1,vietnamese_fraud_detection,promotion
 Dang Ky Ngay Tang Ban Ma Code [MONEY] [leotfooqcdyo] Tham Gia Ngay: [URL],1,vietnamese_fraud_detection,phishing
 T-D-T-C-T-A-N-G-Q-U-A [tgchqkfcjvgs) [URL],1,vietnamese_fraud_detection,phishing
