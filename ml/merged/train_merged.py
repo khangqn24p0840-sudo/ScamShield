@@ -3,7 +3,7 @@
 
 Run from the ScamShield repository root:
     python ml/merged/train_merged.py
-Optional TFLite export (requires TensorFlow):
+Optional separate TFLite export (requires TensorFlow):
     python ml/merged/train_merged.py --export-tflite
 """
 from __future__ import annotations
@@ -25,7 +25,11 @@ ROOT = Path(__file__).resolve().parents[2]
 ML_DIR = ROOT / "ml"
 DATA_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(ML_DIR))
-from features import DIM, featurize_many  # noqa: E402
+from features import DIM, featurize_many, norm  # noqa: E402
+
+
+def key(text: str) -> str:
+    return " ".join(norm(str(text)[:2000]).split())
 
 
 def load_split(name: str) -> pd.DataFrame:
@@ -39,6 +43,32 @@ def load_split(name: str) -> pd.DataFrame:
     if not set(df["label"].unique()).issubset({0, 1}):
         raise ValueError(f"Invalid binary labels in {path}")
     return df
+
+
+def verify_splits(train_df, val_df, test_df, adv_df) -> None:
+    splits = {
+        "train": train_df,
+        "validation": val_df,
+        "clean_test": test_df,
+        "adversarial_test": adv_df,
+    }
+    keys = {}
+    for name, df in splits.items():
+        values = [key(x) for x in df["content"].astype(str)]
+        if len(values) != len(set(values)):
+            raise ValueError(f"Duplicate content remains inside {name}")
+        keys[name] = set(values)
+
+    for left, right in (
+        ("train", "validation"),
+        ("train", "clean_test"),
+        ("train", "adversarial_test"),
+        ("validation", "clean_test"),
+        ("validation", "adversarial_test"),
+    ):
+        overlap = keys[left] & keys[right]
+        if overlap:
+            raise ValueError(f"Data leakage: {len(overlap)} overlap(s) between {left} and {right}")
 
 
 def evaluate(model, df: pd.DataFrame, name: str) -> dict:
@@ -60,7 +90,7 @@ def evaluate(model, df: pd.DataFrame, name: str) -> dict:
     }
     if "source_category" in df.columns:
         category_recall = {}
-        for category in ("phishing", "scam_loan", "promotion"):
+        for category in ("phishing", "scam_loan"):
             mask = df["source_category"].astype(str).eq(category).to_numpy()
             if mask.any():
                 category_recall[category] = {
@@ -68,7 +98,7 @@ def evaluate(model, df: pd.DataFrame, name: str) -> dict:
                     "recall": float(recall_score(y[mask], pred[mask], zero_division=0)),
                 }
         result["category_recall"] = category_recall
-    print(f"\\n{name}:")
+    print(f"\n{name}:")
     print(classification_report(y, pred, labels=[0, 1], target_names=["normal", "spam/fraud"], zero_division=0))
     print(json.dumps(result, ensure_ascii=False, indent=2))
     return result
@@ -83,11 +113,12 @@ def main() -> None:
     val_df = load_split("validation_binary.csv")
     test_df = load_split("test_binary.csv")
     adv_df = load_split("test_adversarial_binary.csv")
+    verify_splits(train_df, val_df, test_df, adv_df)
 
     X_train = featurize_many(train_df["content"].astype(str).tolist())
     y_train = train_df["label"].to_numpy(dtype=int)
 
-    # Keep the same C and feature representation as the starter Logistic Regression.
+    # Same feature representation and C value as ScamShield's starter model.
     model = LogisticRegression(C=4.0, max_iter=2000)
     model.fit(X_train, y_train)
 
@@ -102,7 +133,7 @@ def main() -> None:
 
     out = DATA_DIR / "evaluation_results.json"
     out.write_text(json.dumps(results, ensure_ascii=False, indent=2), encoding="utf-8")
-    print(f"\\nSaved: {out}")
+    print(f"\nSaved: {out}")
 
     if args.export_tflite:
         import tensorflow as tf
