@@ -1,47 +1,40 @@
 # ScamShield — cleaned binary message dataset
 
-This folder contains prepared data for the existing ScamShield hashed n-gram Logistic Regression pipeline.
+This folder contains prepared data for ScamShield's existing hashed n-gram Logistic Regression pipeline.
 
 ## Files
 
 - `train_binary.csv`: training examples only.
-- `validation_binary.csv`: held-out validation data.
-- `test_binary.csv`: clean held-out test data.
+- `validation_binary.csv`: held-out validation examples.
+- `test_binary.csv`: clean held-out test examples.
 - `test_adversarial_binary.csv`: noisy variants aligned one-to-one with the clean test rows.
 - `train_merged.py`: reproducible Scikit-learn training and evaluation.
-- `preparation_report.md`: cleaning decisions and a preparation-time baseline.
+- `preparation_report.md`: cleaning decisions and baseline results.
 
-CSV schema: `content,label,source,source_category`.
-
-- `label=0`: legitimate/normal.
-- `label=1`: spam/suspected fraud.
-- External categories were collapsed to binary: legitimate becomes 0; phishing and scam_loan become 1.
-- ScamShield's original examples were already binary and retain the original labels.
+CSV schema: `content,label,source,source_category`. Label 0 is legitimate/normal; label 1 is spam/suspected fraud.
 
 ## Sources and attribution
 
-1. ScamShield: `ml/du_lieu_mau.csv`.
-2. Vietnamese Fraud Detection: processed train, validation, clean-test and adversarial-test splits in `tocong282/vietnamese-fraud-detection`.
-3. The upstream project attributes its primary SMS data to `trannguyenthaituan/vietnamese_sms_dataset` and reports CC BY 4.0. Verify upstream terms before redistribution beyond this repository.
+- ScamShield's original `ml/du_lieu_mau.csv`.
+- The processed train, validation, clean-test and adversarial-test splits from `tocong282/vietnamese-fraud-detection`.
+- The upstream project attributes its primary SMS source to `trannguyenthaituan/vietnamese_sms_dataset` and reports CC BY 4.0. Verify the upstream terms before redistributing beyond this repository.
 
 ## Cleaning
 
-- Duplicate detection uses Unicode normalization, diacritic removal, lowercasing, converting `đ` to `d`, and whitespace normalization.
-- Rows repeated across splits are removed from training to avoid leakage.
-- Validation rows that also appear in clean test are removed.
-- Duplicates are removed within each split; conflicting test labels are excluded.
-- URLs/domains and phone-like numbers are replaced with `[URL]` and `[PHONE]`.
-- Samples from a mixed promotional category and other text flagged for age-restricted commercial content were omitted from this prepared copy.
+Duplicate detection is performed after sanitization so two messages that become identical after redaction cannot leak across splits. It uses Unicode normalization, removal of diacritics, lowercasing, conversion of `đ` to `d`, and whitespace normalization.
+
+- Duplicate and overlapping messages are removed across all splits.
+- Validation messages appearing in either test set are removed.
+- URLs/domains, email addresses, phone-like numbers and long numeric identifiers are replaced with generic placeholders.
+- A mixed promotional category and text flagged as age-restricted commercial material are omitted from this prepared copy.
 
 ## Final sizes
 
 | Split | Rows |
 |---|---:|
-| Train | 1896 |
-| Validation | 367 |
-| Clean test | 506 |
-| Adversarial test | 506 |
+| Train | 1693 |
+| Validation | 342 |
+| Clean test | 501 |
+| Adversarial test | 501 |
 
-Training composition: 1776 external examples + 120 ScamShield examples.
-
-Validation and test data are never added to the training CSV.
+Training composition: 1574 external training messages plus 119 ScamShield examples. Validation and test were not added to training.
