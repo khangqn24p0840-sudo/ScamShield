@@ -276,7 +276,7 @@ def main():
                 "stage2_among_scams": stage2_counts,
             }
 
-        print("\\nGrouped split preflight (near-duplicates stay together):")
+        print("\nGrouped split preflight (near-duplicates stay together):")
         print(json.dumps({
             "train": split_summary(train),
             "validation": split_summary(val),
