@@ -1,40 +1,36 @@
-# Data merge and baseline evaluation report
+# ScamShield data merge and baseline evaluation
 
-Prepared on 2026-12-05 for the ScamShield binary text classifier.
+Prepared 2026-12-05 on branch `ml-data-merge-2026-12-05`.
 
-## Summary
-
-- Final training set: **2295** messages, including **120** ScamShield examples.
-- Validation: **452** messages.
-- Clean test: **564** messages.
-- Adversarial test: **564** messages aligned one-to-one with the clean test.
-- Binary labels: `0 = legitimate/normal`; `1 = spam/fraud`.
-
-## Why cleaning was required
-
-The upstream dataset has repeated and cross-split messages. Before cleaning, the original `train_split.csv` contained 369 repeated rows; `val_split.csv` contained 15; and `test.csv` contained 32. There were 375 distinct training-message keys overlapping clean test, 70 distinct training-message keys overlapping the remaining validation set, and 60 validation/test overlap keys. One repeated test group had conflicting labels and was excluded.
-
-To avoid leakage:
-1. Remove duplicated training rows using accent-insensitive normalized text.
-2. Remove any training text that appears in validation or clean test.
-3. Remove validation texts that appear in clean test.
-4. Deduplicate clean test; exclude conflicting duplicate groups.
-5. Keep the adversarial example aligned to the surviving clean-test row.
-
-## Final splits
+## Prepared dataset
 
 | Split | Rows | Normal (0) | Spam/fraud (1) |
 |---|---:|---:|---:|
-| Training | 2295 | 907 | 1388 |
-| Validation | 452 | 178 | 274 |
-| Clean test | 564 | 431 | 133 |
-| Adversarial test | 564 | same as clean test | same as clean test |
+| Train | 1896 | 904 | 992 |
+| Validation | 367 | 177 | 190 |
+| Clean test | 506 | 426 | 80 |
+| Adversarial test | 506 | same as clean test | same as clean test |
 
-Training composition: 2175 deduplicated external training examples + 120 ScamShield examples. The external four-class labels are collapsed using `legitimate -> 0` and `phishing/scam_loan/promotion -> 1`. The ScamShield source is already binary.
+Training composition: 1776 external training examples plus 120 ScamShield examples.
 
-## Baseline evaluation
+The four-class source labels are collapsed to binary for compatibility with ScamShield's current classifier. The ScamShield CSV was already binary. The prepared branch omits a mixed promotional category and any rows flagged as containing age-restricted commercial material. URLs/domains and phone-like numbers are replaced with placeholders.
 
-The following preview was trained during data preparation using the same 4096-dimensional hashed unigram/bigram representation. Its optimizer is a batch-Adam Logistic Regression implementation; it is **not** the exact Scikit-learn run. For reproducible project metrics, run:
+## Leakage and deduplication
+
+| Check | Result |
+|---|---:|
+| Source rows excluded for the omitted category/content filter: train / val / test | 540 / 99 / 77 |
+| Duplicate rows removed after filtering: train / val / test | 170 / 12 / 14 |
+| Remaining train–test overlap keys | 0 |
+| Remaining train–validation overlap keys | 0 |
+| Remaining validation–test overlap keys | 49 |
+| Conflicting duplicate groups in test excluded | 0 |
+
+The training set is kept separate from validation and test. The adversarial set is paired one-to-one with surviving clean-test messages.
+
+## Baseline metrics
+
+A preparation-time baseline was trained with the same 4096-dimensional hashed unigram/bigram feature design used by ScamShield and a batch-Adam Logistic Regression implementation. This is **not** the exact Scikit-learn run. Reproduce using:
 
 ```bash
 python ml/merged/train_merged.py
@@ -42,28 +38,40 @@ python ml/merged/train_merged.py
 
 | Metric | Validation | Clean test | Adversarial test |
 |---|---:|---:|---:|
-| Accuracy | 98.67% | 89.89% | 91.13% |
-| Precision | 98.91% | 71.84% | 76.77% |
-| Recall | 98.91% | 93.98% | 89.47% |
-| F1 | 98.91% | 81.43% | 82.64% |
-| False-positive rate | 1.69% | 11.37% | 8.35% |
+| Accuracy | 99.18% | 91.50% | 93.87% |
+| Precision | 99.47% | 66.97% | 78.82% |
+| Recall | 98.95% | 91.25% | 83.75% |
+| F1 | 99.21% | 77.25% | 81.21% |
+| False-positive rate | 0.56% | 8.45% | 4.23% |
 
-Clean-test confusion matrix: TP=125, FP=49, TN=382, FN=8.  
-Adversarial-test confusion matrix: TP=119, FP=36, TN=395, FN=14.
+Clean test: TP=73, FP=36, TN=390, FN=7.  
+Adversarial test: TP=67, FP=18, TN=408, FN=13.
 
-The clean-test precision of 71.84% means false alerts remain a significant issue. Do not present accuracy alone. The class-level test subset is small after deduplication, especially for the loan/debt category, so per-category recall is indicative, not conclusive.
+Per-category recall on the clean test: phishing 92.31% (65 examples); scam_loan 86.67% (15 examples). On adversarial test: phishing 86.15%; scam_loan 73.33%. Small support means these values are indicative, not definitive.
 
-## Important limitations
+## Interpretation
 
-- The upstream four-class labels are heuristically derived from the source binary labels.
-- Some training examples in the upstream project are synthetic augmentations.
-- ScamShield's 120 examples are binary-only and cannot be reliably assigned to the upstream four semantic classes without human review.
-- URLs/domains and phone-like contact strings were replaced with placeholders before export.
-- This prepared set is for research/testing, not a production fraud decision system.
-- `train_merged.py` trains with Scikit-learn's Logistic Regression (C=4.0) on the existing ScamShield feature extractor, evaluates on validation and both held-out tests, and can export a separate `scam_text_merged.tflite` without overwriting the current model.
+The baseline catches most positive examples, but clean-test precision is only 66.97%: false alerts remain an important weakness. The validation score is much higher than the clean-test score, so do not rely on validation alone. The adversarial data is generated by scripted text transformations and is not a substitute for a newer, independently collected real-world test set.
 
-## Sources
+## Reproducible Scikit-learn evaluation
 
-- ScamShield: `ml/du_lieu_mau.csv`.
-- Vietnamese Fraud Detection: `data/processed/{train_split,val_split,test,test_adversarial}.csv`, plus its `DATASET_SUMMARY.md` and scripts.
-- The upstream repository attributes its primary source to the Vietnamese SMS dataset by `trannguyenthaituan`. Check the upstream license and attribution terms before broader redistribution.
+Run from the ScamShield repository root:
+
+```bash
+python ml/merged/train_merged.py
+```
+
+Optional separate TFLite export (requires TensorFlow):
+
+```bash
+python ml/merged/train_merged.py --export-tflite
+```
+
+The optional export writes `app/src/main/assets/scam_text_merged.tflite` and does not overwrite `scam_text.tflite`.
+
+## Limitations
+
+- The source dataset's original binary labels are split into semantic categories by heuristics.
+- Synthetic augmentation exists in the upstream training data.
+- ScamShield's 120 examples are binary-only, not independently labeled into semantic subcategories.
+- This is a research prototype and is not a guarantee of fraud detection.
