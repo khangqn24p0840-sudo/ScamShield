@@ -1,84 +1,86 @@
 {
-  "note": "Preparation-time baseline using ScamShield's 4096-dimensional hashed unigram/bigram representation and a batch-Adam Logistic Regression implementation. Run train_merged.py for reproducible exact Scikit-learn metrics; the current app model was not changed.",
+  "note": "Preparation-time baseline using 4096-dimensional hashed unigram/bigram features and an in-session batch-Adam Logistic Regression implementation. Run train_merged.py to reproduce exact Scikit-learn metrics; the current APK model was not changed.",
   "model": {
-    "algorithm": "hashed n-gram Logistic Regression",
+    "algorithm": "Hashed unigram/bigram Logistic Regression baseline",
     "dimension": 4096,
-    "threshold": 0.5,
-    "epochs": 31,
-    "training_rows": 1896
+    "epochs": 60,
+    "training_rows": 1693,
+    "threshold": 0.5
   },
-  "validation": {
-    "n": 367,
-    "accuracy": 0.9918,
-    "precision": 0.9947,
-    "recall": 0.9895,
-    "f1": 0.9921,
-    "specificity": 0.9944,
-    "false_positive_rate": 0.0056,
-    "confusion": {
-      "tp": 188,
-      "fp": 1,
-      "tn": 176,
-      "fn": 2
-    },
-    "category_recall": {
-      "phishing": {
-        "n": 105,
-        "recall": 0.981
+  "metrics": {
+    "validation": {
+      "n": 342,
+      "accuracy": 0.9854,
+      "precision": 0.994,
+      "recall": 0.9766,
+      "f1": 0.9853,
+      "specificity": 0.9942,
+      "fpr": 0.0058,
+      "confusion": {
+        "tp": 167,
+        "fp": 1,
+        "tn": 170,
+        "fn": 4
       },
-      "scam_loan": {
-        "n": 85,
-        "recall": 1
+      "category_recall": {
+        "phishing": {
+          "n": 94,
+          "recall": 0.9681
+        },
+        "scam_loan": {
+          "n": 77,
+          "recall": 0.987
+        }
       }
-    }
-  },
-  "clean_test": {
-    "n": 506,
-    "accuracy": 0.915,
-    "precision": 0.6697,
-    "recall": 0.9125,
-    "f1": 0.7725,
-    "specificity": 0.9155,
-    "false_positive_rate": 0.0845,
-    "confusion": {
-      "tp": 73,
-      "fp": 36,
-      "tn": 390,
-      "fn": 7
     },
-    "category_recall": {
-      "phishing": {
-        "n": 65,
-        "recall": 0.9231
+    "clean_test": {
+      "n": 501,
+      "accuracy": 0.9281,
+      "precision": 0.7129,
+      "recall": 0.9114,
+      "f1": 0.8,
+      "specificity": 0.9313,
+      "fpr": 0.0687,
+      "confusion": {
+        "tp": 72,
+        "fp": 29,
+        "tn": 393,
+        "fn": 7
       },
-      "scam_loan": {
-        "n": 15,
-        "recall": 0.8667
+      "category_recall": {
+        "phishing": {
+          "n": 65,
+          "recall": 0.9231
+        },
+        "scam_loan": {
+          "n": 14,
+          "recall": 0.8571
+        }
       }
-    }
-  },
-  "adversarial_test": {
-    "n": 506,
-    "accuracy": 0.9387,
-    "precision": 0.7882,
-    "recall": 0.8375,
-    "f1": 0.8121,
-    "specificity": 0.9577,
-    "false_positive_rate": 0.0423,
-    "confusion": {
-      "tp": 67,
-      "fp": 18,
-      "tn": 408,
-      "fn": 13
     },
-    "category_recall": {
-      "phishing": {
-        "n": 65,
-        "recall": 0.8615
+    "adversarial_test": {
+      "n": 501,
+      "accuracy": 0.9082,
+      "precision": 0.6486,
+      "recall": 0.9114,
+      "f1": 0.7579,
+      "specificity": 0.9076,
+      "fpr": 0.0924,
+      "confusion": {
+        "tp": 72,
+        "fp": 39,
+        "tn": 383,
+        "fn": 7
       },
-      "scam_loan": {
-        "n": 15,
-        "recall": 0.7333
+      "category_recall": {
+        "phishing": {
+          "n": 65,
+          "recall": 0.9231
+        },
+        "scam_loan": {
+          "n": 14,
+          "recall": 0.8571
+        }
       }
     }
   }
