@@ -64,5 +64,6 @@ jobs:
             ml/merged/training.log
             ml/merged/hierarchical_review_audit.md
             ml/merged/hierarchical_manual_review_queue.csv
+            ml/merged/external_source_binary_error_analysis.csv
           if-no-files-found: ignore
           retention-days: 14

@@ -288,7 +288,30 @@ def evaluate_external_source_labels(stage1):
         y_true = binary["current_binary_label"].astype(int).to_numpy()
         predicted_stage1 = stage1.predict(featurize_many(binary["content"].tolist()))
         y_pred = np.isin(predicted_stage1, ["spam", "scam"]).astype(int)
+        error_rows = binary.copy()
+        error_rows["predicted_stage1_label"] = predicted_stage1
+        error_rows["predicted_source_binary_label"] = y_pred
+        error_rows["source_binary_error"] = np.where(
+            y_true == y_pred, "correct",
+            np.where(y_true == 0, "false_positive", "false_negative")
+        )
+        error_file = DATA_DIR / "external_source_binary_error_analysis.csv"
+        error_rows.loc[error_rows["source_binary_error"] != "correct"].to_csv(
+            error_file, index=False, encoding="utf-8-sig"
+        )
+        error_breakdown = (
+            error_rows.loc[error_rows["source_binary_error"] != "correct"]
+            .groupby(["source_category", "source_binary_error"])
+            .size().to_dict()
+        )
+        error_breakdown = {
+            f"{category}::{kind}": int(count)
+            for (category, kind), count in error_breakdown.items()
+        }
         binary_result = {
+            "misclassified_rows": int((y_true != y_pred).sum()),
+            "error_breakdown_by_source_category": error_breakdown,
+            "error_file": error_file.name,
             "n": int(len(binary)),
             "source_definition": "0=legitimate; 1=spam/scam",
             "model_definition": "legitimate=0; predicted spam or scam=1",
@@ -507,7 +530,7 @@ def main():
                 "note": "Independent external test rows come only from hierarchical_external_test_review.csv; none are added to training.",
             }
         else:
-            results["external_test_status"] = "No confirmed external labels yet; external evaluation skipped."
+            results["external_test_status"] = "Manual hierarchical subtype evaluation skipped because external subtype labels are not manually confirmed; source-provided binary and mapped Stage-1 external evaluations were completed separately."
 
     (DATA_DIR / "hierarchical_evaluation.json").write_text(
         json.dumps(results, ensure_ascii=False, indent=2), encoding="utf-8"
