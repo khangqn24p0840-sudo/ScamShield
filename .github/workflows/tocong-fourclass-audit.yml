@@ -36,7 +36,7 @@ jobs:
             curl --fail --location --retry 3 "$BASE/$file" -o "/tmp/tocong-data/$file"
           done
 
-      - name: Audit labels, provenance, duplicates and current TFLite baseline
+      - name: Audit original splits and current TFLite baseline
         run: |
           mkdir -p dist
           python ml/audit_tocong_fourclass.py \
@@ -56,6 +56,16 @@ jobs:
             --adversarial-csv /tmp/tocong-data/test_adversarial.csv \
             --output-dir /tmp/tocong-data/clean \
             --report dist/tocong-fourclass-cleaning-report.json
+
+      - name: Evaluate TFLite baseline on leakage-reduced holdout
+        run: |
+          python ml/audit_tocong_fourclass.py \
+            --train-csv /tmp/tocong-data/clean/train_clean.csv \
+            --val-csv /tmp/tocong-data/clean/val_clean.csv \
+            --test-csv /tmp/tocong-data/clean/test_clean.csv \
+            --adversarial-csv /tmp/tocong-data/clean/test_adversarial_clean.csv \
+            --model app/src/main/assets/scam_text.tflite \
+            --output dist/tocong-fourclass-clean-baseline.json
 
       - name: Upload audit and cleaning reports only
         uses: actions/upload-artifact@v4
