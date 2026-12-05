@@ -30,6 +30,7 @@ sys.path.insert(0, str(ML_DIR))
 from features import DIM, featurize_many, norm  # noqa: E402
 
 REVIEW_FILE = DATA_DIR / "hierarchical_label_review.csv"
+EXTERNAL_REVIEW_FILE = DATA_DIR / "hierarchical_external_test_review.csv"
 STAGE1_LABELS = {"legitimate", "spam", "scam"}
 STAGE2_LABELS = {"phishing", "financial_scam", "job_scam", "impersonation_scam", "other_scam"}
 
@@ -38,10 +39,10 @@ def normalized_key(value: str) -> str:
     return " ".join(norm(str(value)[:2000]).split())
 
 
-def load_confirmed():
-    if not REVIEW_FILE.exists():
-        raise FileNotFoundError(f"Missing review file: {REVIEW_FILE}")
-    df = pd.read_csv(REVIEW_FILE, dtype=str, keep_default_na=False, encoding="utf-8-sig")
+def load_confirmed(path=REVIEW_FILE, allow_empty=False):
+    if not path.exists():
+        raise FileNotFoundError(f"Missing review file: {path}")
+    df = pd.read_csv(path, dtype=str, keep_default_na=False, encoding="utf-8-sig")
     required = {"content", "final_stage1_label", "final_stage2_label", "review_status"}
     missing = required - set(df.columns)
     if missing:
@@ -52,10 +53,16 @@ def load_confirmed():
     if unknown:
         raise ValueError(f"Unsupported review_status values: {unknown}")
     data = df.loc[status.eq("confirmed")].copy()
-    if data.empty:
+    if data.empty and not allow_empty:
         raise ValueError(
-            "No confirmed labels yet. Fill final_* labels and set review_status=confirmed."
+            f"No confirmed labels in {path}. Fill final_* labels and set review_status=confirmed."
         )
+    if data.empty:
+        return data, {
+            "review_rows": int(len(df)), "confirmed": 0,
+            "pending": int(status.isin(["pending_review", "pending_subtype"]).sum()),
+            "uncertain": int(status.eq("uncertain").sum()),
+        }
     data["final_stage1_label"] = data["final_stage1_label"].str.strip().str.lower()
     data["final_stage2_label"] = data["final_stage2_label"].str.strip().str.lower()
     invalid1 = sorted(set(data["final_stage1_label"]) - STAGE1_LABELS)
@@ -278,6 +285,49 @@ def main():
         "stage2_accuracy_among_correctly_routed_scams": subtype_acc,
         "end_to_end_exact_subtype_recall": float(subtype_correct / n_scam) if n_scam else 0.0,
     }
+
+
+    # A separate review file keeps the independent source test out of training.
+    if EXTERNAL_REVIEW_FILE.exists():
+        external, external_summary = load_confirmed(EXTERNAL_REVIEW_FILE, allow_empty=True)
+        results["external_review_summary"] = external_summary
+        if not external.empty:
+            unseen_stage1 = set(external["final_stage1_label"]) - set(stage1.classes_)
+            if unseen_stage1:
+                raise ValueError(f"External test has stage-1 labels absent from training: {sorted(unseen_stage1)}")
+            external_scams = external.loc[external["final_stage1_label"].eq("scam")].copy()
+            unseen_stage2 = set(external_scams["final_stage2_label"]) - set(stage2.classes_)
+            if unseen_stage2:
+                raise ValueError(f"External test has stage-2 labels absent from training: {sorted(unseen_stage2)}")
+            results["external_stage1_test"] = evaluate(
+                stage1, external, "final_stage1_label", "external_stage1_test"
+            )
+            if not external_scams.empty:
+                results["external_stage2_test_true_scams"] = evaluate(
+                    stage2, external_scams, "final_stage2_label", "external_stage2_test_true_scams"
+                )
+            X_external = featurize_many(external["content"].tolist())
+            external_pred1 = stage1.predict(X_external)
+            external_true_scam = external["final_stage1_label"].eq("scam").to_numpy()
+            external_routed = external_true_scam & (external_pred1 == "scam")
+            if external_routed.any():
+                external_pred2 = stage2.predict(X_external[external_routed])
+                external_true2 = external.loc[external_routed, "final_stage2_label"].to_numpy()
+                external_subtype_acc = float(accuracy_score(external_true2, external_pred2))
+                external_subtype_correct = int(np.sum(external_pred2 == external_true2))
+            else:
+                external_subtype_acc, external_subtype_correct = None, 0
+            external_scam_count = int(external_true_scam.sum())
+            results["external_end_to_end_test"] = {
+                "true_scams": external_scam_count,
+                "correctly_routed_scams": int(external_routed.sum()),
+                "stage1_scam_recall": float(external_routed.sum() / external_scam_count) if external_scam_count else 0.0,
+                "stage2_accuracy_among_correctly_routed_scams": external_subtype_acc,
+                "end_to_end_exact_subtype_recall": float(external_subtype_correct / external_scam_count) if external_scam_count else 0.0,
+                "note": "Independent external test rows come only from hierarchical_external_test_review.csv; none are added to training.",
+            }
+        else:
+            results["external_test_status"] = "No confirmed external labels yet; external evaluation skipped."
 
     (DATA_DIR / "hierarchical_evaluation.json").write_text(
         json.dumps(results, ensure_ascii=False, indent=2), encoding="utf-8"
