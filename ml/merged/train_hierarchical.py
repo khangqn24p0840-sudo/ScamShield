@@ -150,6 +150,17 @@ def near_duplicate_groups(data: pd.DataFrame, threshold: float = 0.90) -> list[i
 def make_split(data):
     """Create a 70/10/20 split by leaf class, keeping near-duplicate groups together."""
     frame = data.copy().reset_index(drop=True)
+    missing_stage1 = STAGE1_LABELS - set(frame["final_stage1_label"])
+    missing_stage2 = STAGE2_LABELS - set(
+        frame.loc[frame["final_stage1_label"].eq("scam"), "final_stage2_label"]
+    )
+    if missing_stage1 or missing_stage2:
+        raise ValueError(
+            "The two-stage model needs all planned classes before training. "
+            f"Missing stage-1 classes: {sorted(missing_stage1)}; "
+            f"missing stage-2 classes: {sorted(missing_stage2)}. "
+            "Review/add suitable independent examples first."
+        )
     frame["_leaf"] = frame.apply(
         lambda r: "scam::" + r["final_stage2_label"]
         if r["final_stage1_label"] == "scam" else r["final_stage1_label"],
