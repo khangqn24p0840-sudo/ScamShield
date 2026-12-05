@@ -24,7 +24,7 @@ jobs:
           python-version: "3.12"
 
       - name: Install audit dependencies
-        run: python -m pip install --upgrade numpy flatbuffers
+        run: python -m pip install --upgrade numpy flatbuffers scikit-learn
 
       - name: Download upstream processed splits
         shell: bash
@@ -38,6 +38,7 @@ jobs:
 
       - name: Audit labels, provenance, duplicates and current TFLite baseline
         run: |
+          mkdir -p dist
           python ml/audit_tocong_fourclass.py \
             --train-csv /tmp/tocong-data/train_split.csv \
             --val-csv /tmp/tocong-data/val_split.csv \
@@ -46,10 +47,20 @@ jobs:
             --model app/src/main/assets/scam_text.tflite \
             --output dist/tocong-fourclass-audit.json
 
-      - name: Upload audit report
+      - name: Rebuild leakage-reduced train/validation/test splits
+        run: |
+          python ml/prepare_tocong_fourclass_data.py \
+            --train-csv /tmp/tocong-data/train_split.csv \
+            --val-csv /tmp/tocong-data/val_split.csv \
+            --test-csv /tmp/tocong-data/test.csv \
+            --adversarial-csv /tmp/tocong-data/test_adversarial.csv \
+            --output-dir /tmp/tocong-data/clean \
+            --report dist/tocong-fourclass-cleaning-report.json
+
+      - name: Upload audit and cleaning reports only
         uses: actions/upload-artifact@v4
         with:
           name: ScamShield-tocong-fourclass-audit
-          path: dist/tocong-fourclass-audit.json
+          path: dist/*.json
           if-no-files-found: error
           retention-days: 30
