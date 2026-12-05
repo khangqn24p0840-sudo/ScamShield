@@ -165,15 +165,40 @@ def merge_confirmed() -> None:
     if confirmed.loc[~scams, "final_stage2_label"].ne("").any():
         raise ValueError("legitimate/spam rows must have a blank final_stage2_label.")
 
-    train_keys = {normalized_key(x) for x in train["content"].astype(str)}
-    new_keys = set()
+    def label_pair(item) -> tuple[str, str]:
+        return (str(item["final_stage1_label"]), str(item["final_stage2_label"]))
+
+    existing_labels: dict[str, tuple[str, str]] = {}
+    for _, item in train.iterrows():
+        key = normalized_key(item["content"])
+        if not key:
+            continue
+        pair = label_pair(item)
+        if key in existing_labels and existing_labels[key] != pair:
+            raise ValueError("The existing training file already has an exact-text label conflict.")
+        existing_labels[key] = pair
+
+    new_labels: dict[str, tuple[str, str]] = {}
     keep = []
     for _, item in confirmed.iterrows():
         key = normalized_key(item["content"])
-        if key in train_keys or key in new_keys:
+        pair = label_pair(item)
+        if key in existing_labels:
+            if existing_labels[key] != pair:
+                raise ValueError(
+                    f"Label conflict for duplicate content in {item['review_id']}: "
+                    f"existing={existing_labels[key]}, submitted={pair}. Resolve manually."
+                )
             print(f"Skip exact duplicate: {item['review_id']}")
             continue
-        new_keys.add(key)
+        if key in new_labels:
+            if new_labels[key] != pair:
+                raise ValueError(
+                    f"Conflicting user submissions contain the same text: {item['review_id']}."
+                )
+            print(f"Skip duplicate user submission: {item['review_id']}")
+            continue
+        new_labels[key] = pair
         keep.append(item)
 
     if not keep:
