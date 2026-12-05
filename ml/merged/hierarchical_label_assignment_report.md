@@ -8,17 +8,17 @@ Nguồn train: hierarchical_label_review_autolabeled.csv (2.275 bản ghi). Ch�
 
 | Trạng thái | Số dòng | Cách sử dụng |
 |---|---:|---|
-| confirmed | **1.640** | Được phép dùng train sau kiểm tra tự động |
+| confirmed | **1.221** | Được phép dùng train sau kiểm tra tự động |
 | pending_review | **100** | Chưa dùng train; cần bằng chứng/nguồn gốc |
-| uncertain | **535** | Chưa dùng train; chưa đủ căn cứ |
+| uncertain | **954** | Chưa dùng train; chưa đủ căn cứ |
 | **Tổng** | **2.275** | |
 
-### Tầng 1 – 1.640 dòng confirmed
+### Tầng 1 – 1.221 dòng confirmed
 
 | Nhãn | Số dòng |
 |---|---:|
 | legitimate | 901 |
-| spam | 594 |
+| spam | 175 |
 | scam | 145 |
 
 ### Tầng 2 – 145 dòng scam confirmed
