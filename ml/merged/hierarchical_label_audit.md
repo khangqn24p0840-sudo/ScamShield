@@ -34,3 +34,10 @@ Xem hierarchical_label_policy.md để áp dụng quy tắc gán nhãn.
 - Chưa có source_category riêng cho impersonation_scam. Một số nội dung giả danh có thể đang nằm trong scam_loan hoặc binary_only, cần phân loại lại thủ công và bổ sung thêm ví dụ.
 - Script huấn luyện hiện yêu cầu đủ cả 3 lớp tầng 1 và 5 lớp tầng 2, tối thiểu 5 nhóm nội dung độc lập cho mỗi lớp lá ở bước chia dữ liệu. Đây chỉ là ngưỡng kỹ thuật để tạo split, không có nghĩa 5 mẫu là đủ để chứng minh mô hình đáng tin cậy; cần nhiều mẫu đa dạng hơn, đặc biệt ở các lớp hiếm.
 
+
+
+## Bổ sung dữ liệu từ người dùng
+
+Có thể nhận thêm mẫu cộng đồng, đặc biệt để tìm các kiểu scam mới chưa thuộc taxonomy hiện tại. Các báo cáo người dùng không tự động được gắn `other_scam`: mẫu phải được ẩn danh, có sự đồng ý dùng cho huấn luyện, được kiểm duyệt và chỉ sau đó mới có thể chuyển thành `confirmed`.
+
+Hiện bộ huấn luyện có 0 mẫu `other_scam` confirmed. Chưa có dữ liệu đóng góp người dùng nào được nhập. Xem `user_contribution_guidelines.md` và `user_contributed_scam_template.csv` để bắt đầu.
