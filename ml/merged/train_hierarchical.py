@@ -1,0 +1,240 @@
+#!/usr/bin/env python3
+"""Train ScamShield's two-stage hierarchical SMS classifier.
+
+1. Review hierarchical_label_review.csv.
+2. Fill final_stage1_label/final_stage2_label and set review_status=confirmed.
+3. Run: python ml/merged/train_hierarchical.py
+4. Optional TFLite export: add --export-tflite
+
+Only confirmed rows are used. Pending and uncertain rows are excluded.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from pathlib import Path
+
+import joblib
+import numpy as np
+import pandas as pd
+from sklearn.linear_model import LogisticRegression
+from sklearn.metrics import accuracy_score, classification_report, confusion_matrix, f1_score
+from sklearn.model_selection import train_test_split
+
+ROOT = Path(__file__).resolve().parents[2]
+DATA_DIR = Path(__file__).resolve().parent
+ML_DIR = ROOT / "ml"
+sys.path.insert(0, str(ML_DIR))
+from features import DIM, featurize_many, norm  # noqa: E402
+
+REVIEW_FILE = DATA_DIR / "hierarchical_label_review.csv"
+STAGE1_LABELS = {"legitimate", "spam", "scam"}
+STAGE2_LABELS = {"phishing", "financial_scam", "job_scam", "impersonation_scam", "other_scam"}
+
+
+def normalized_key(value: str) -> str:
+    return " ".join(norm(str(value)[:2000]).split())
+
+
+def load_confirmed():
+    if not REVIEW_FILE.exists():
+        raise FileNotFoundError(f"Missing review file: {REVIEW_FILE}")
+    df = pd.read_csv(REVIEW_FILE, dtype=str, keep_default_na=False, encoding="utf-8-sig")
+    required = {"content", "final_stage1_label", "final_stage2_label", "review_status"}
+    missing = required - set(df.columns)
+    if missing:
+        raise ValueError(f"Missing columns: {sorted(missing)}")
+    status = df["review_status"].str.strip().str.lower()
+    allowed_status = {"confirmed", "pending_review", "pending_subtype", "uncertain"}
+    unknown = sorted(set(status) - allowed_status)
+    if unknown:
+        raise ValueError(f"Unsupported review_status values: {unknown}")
+    data = df.loc[status.eq("confirmed")].copy()
+    if data.empty:
+        raise ValueError(
+            "No confirmed labels yet. Fill final_* labels and set review_status=confirmed."
+        )
+    data["final_stage1_label"] = data["final_stage1_label"].str.strip().str.lower()
+    data["final_stage2_label"] = data["final_stage2_label"].str.strip().str.lower()
+    invalid1 = sorted(set(data["final_stage1_label"]) - STAGE1_LABELS)
+    if invalid1:
+        raise ValueError(f"Invalid stage-1 labels: {invalid1}")
+    scams = data["final_stage1_label"].eq("scam")
+    invalid2 = sorted(set(data.loc[scams, "final_stage2_label"]) - STAGE2_LABELS)
+    if invalid2 or data.loc[scams, "final_stage2_label"].eq("").any():
+        raise ValueError(f"Every scam row needs a valid stage-2 label; invalid={invalid2}")
+    if data.loc[~scams, "final_stage2_label"].ne("").any():
+        raise ValueError("Stage-2 label must be blank for legitimate and spam rows.")
+    if data["content"].str.strip().eq("").any():
+        raise ValueError("Confirmed rows cannot have empty content.")
+    data["_key"] = data["content"].map(normalized_key)
+    conflicts = data.groupby("_key").apply(
+        lambda g: len(set(zip(g["final_stage1_label"], g["final_stage2_label"]))) > 1
+    )
+    if conflicts.any():
+        raise ValueError(f"{int(conflicts.sum())} normalized text groups have conflicting labels.")
+    before = len(data)
+    data = data.drop_duplicates("_key").drop(columns=["_key"]).copy()
+    summary = {
+        "review_rows": len(df),
+        "confirmed_before_exact_dedup": before,
+        "confirmed_after_exact_dedup": len(data),
+        "pending": int(status.isin(["pending_review", "pending_subtype"]).sum()),
+        "uncertain": int(status.eq("uncertain").sum()),
+        "stage1_counts": data["final_stage1_label"].value_counts().to_dict(),
+        "stage2_counts": data.loc[data["final_stage1_label"].eq("scam"), "final_stage2_label"].value_counts().to_dict(),
+    }
+    return data, summary
+
+
+def make_split(data):
+    leaf = data.apply(
+        lambda r: "scam::" + r["final_stage2_label"]
+        if r["final_stage1_label"] == "scam" else r["final_stage1_label"],
+        axis=1,
+    )
+    counts = leaf.value_counts()
+    small = counts[counts < 5]
+    if not small.empty:
+        raise ValueError(
+            "Need at least 5 confirmed rows in every leaf class for a 70/10/20 split:\n"
+            + small.to_string()
+            + "\nReview/add data for rare classes before training."
+        )
+    train_val, test = train_test_split(
+        data, test_size=0.20, random_state=42, stratify=leaf
+    )
+    train_leaf = train_val.apply(
+        lambda r: "scam::" + r["final_stage2_label"]
+        if r["final_stage1_label"] == "scam" else r["final_stage1_label"],
+        axis=1,
+    )
+    train, val = train_test_split(
+        train_val, test_size=0.125, random_state=43, stratify=train_leaf
+    )
+    return train.copy(), val.copy(), test.copy()
+
+
+def fit_model(frame, target):
+    X = featurize_many(frame["content"].tolist())
+    y = frame[target].to_numpy()
+    model = LogisticRegression(C=4.0, max_iter=3000, class_weight="balanced", random_state=42)
+    model.fit(X, y)
+    return model
+
+
+def evaluate(model, frame, target, name):
+    X = featurize_many(frame["content"].tolist())
+    y = frame[target].to_numpy()
+    pred = model.predict(X)
+    labels = list(model.classes_)
+    return {
+        "name": name,
+        "n": int(len(frame)),
+        "accuracy": float(accuracy_score(y, pred)),
+        "macro_f1": float(f1_score(y, pred, average="macro", zero_division=0)),
+        "weighted_f1": float(f1_score(y, pred, average="weighted", zero_division=0)),
+        "labels": labels,
+        "confusion_matrix": confusion_matrix(y, pred, labels=labels).tolist(),
+        "classification_report": classification_report(
+            y, pred, labels=labels, output_dict=True, zero_division=0
+        ),
+    }
+
+
+def export_tflite(model, destination):
+    import tensorflow as tf
+    n_classes = len(model.classes_)
+    keras_model = tf.keras.Sequential([
+        tf.keras.layers.Input(shape=(DIM,)),
+        tf.keras.layers.Dense(n_classes, activation="softmax"),
+    ])
+    coef = model.coef_.astype(np.float32)
+    bias = model.intercept_.astype(np.float32)
+    if n_classes == 2 and coef.shape[0] == 1:
+        weights = np.concatenate([-coef.T, coef.T], axis=1)
+        bias = np.concatenate([-bias, bias])
+    else:
+        weights = coef.T
+    keras_model.layers[-1].set_weights([weights, bias])
+    converter = tf.lite.TFLiteConverter.from_keras_model(keras_model)
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    destination.write_bytes(converter.convert())
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--check-only", action="store_true")
+    parser.add_argument("--export-tflite", action="store_true")
+    args = parser.parse_args()
+
+    data, summary = load_confirmed()
+    print("Confirmed label summary:")
+    print(json.dumps(summary, ensure_ascii=False, indent=2))
+    if args.check_only:
+        return
+
+    train, val, test = make_split(data)
+    stage1 = fit_model(train, "final_stage1_label")
+    train_scam = train.loc[train["final_stage1_label"].eq("scam")]
+    val_scam = val.loc[val["final_stage1_label"].eq("scam")]
+    test_scam = test.loc[test["final_stage1_label"].eq("scam")]
+    stage2 = fit_model(train_scam, "final_stage2_label")
+
+    results = {
+        "split_sizes": {"train": len(train), "validation": len(val), "test": len(test)},
+        "stage1_validation": evaluate(stage1, val, "final_stage1_label", "stage1_validation"),
+        "stage1_test": evaluate(stage1, test, "final_stage1_label", "stage1_test"),
+        "stage2_validation_true_scams": evaluate(stage2, val_scam, "final_stage2_label", "stage2_validation_true_scams"),
+        "stage2_test_true_scams": evaluate(stage2, test_scam, "final_stage2_label", "stage2_test_true_scams"),
+    }
+    X_test = featurize_many(test["content"].tolist())
+    pred1 = stage1.predict(X_test)
+    true_scam = test["final_stage1_label"].eq("scam").to_numpy()
+    routed = true_scam & (pred1 == "scam")
+    if routed.any():
+        pred2 = stage2.predict(X_test[routed])
+        true2 = test.loc[routed, "final_stage2_label"].to_numpy()
+        subtype_acc = float(accuracy_score(true2, pred2))
+        subtype_correct = int(np.sum(pred2 == true2))
+    else:
+        subtype_acc, subtype_correct = None, 0
+    n_scam = int(true_scam.sum())
+    results["end_to_end_test"] = {
+        "true_scams": n_scam,
+        "correctly_routed_scams": int(routed.sum()),
+        "stage1_scam_recall": float(routed.sum() / n_scam) if n_scam else 0.0,
+        "stage2_accuracy_among_correctly_routed_scams": subtype_acc,
+        "end_to_end_exact_subtype_recall": float(subtype_correct / n_scam) if n_scam else 0.0,
+    }
+
+    (DATA_DIR / "hierarchical_evaluation.json").write_text(
+        json.dumps(results, ensure_ascii=False, indent=2), encoding="utf-8"
+    )
+    joblib.dump(stage1, DATA_DIR / "stage1_logreg.joblib")
+    joblib.dump(stage2, DATA_DIR / "stage2_logreg.joblib")
+    print("\nEvaluation:")
+    print(json.dumps(results, ensure_ascii=False, indent=2))
+    print("\nSaved hierarchical_evaluation.json and two joblib models.")
+
+    if args.export_tflite:
+        assets = ROOT / "app" / "src" / "main" / "assets"
+        export_tflite(stage1, assets / "scam_stage1.tflite")
+        export_tflite(stage2, assets / "scam_stage2.tflite")
+        config = {
+            "architecture": "two_stage_hierarchical",
+            "feature_dim": DIM,
+            "feature_pipeline": "ml/features.py; must exactly match Android TextModel.kt",
+            "stage1_classes_in_model_order": [str(x) for x in stage1.classes_],
+            "stage2_classes_in_model_order": [str(x) for x in stage2.classes_],
+        }
+        (assets / "scam_model_config.json").write_text(
+            json.dumps(config, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+        )
+        print(f"Exported two TFLite models and config to {assets}.")
+        print("Legacy scam_text.tflite and scam_text_merged.tflite were not overwritten.")
+
+
+if __name__ == "__main__":
+    main()
