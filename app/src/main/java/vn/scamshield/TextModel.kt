@@ -9,8 +9,8 @@ import kotlin.math.sqrt
 
 /**
  * Mô hình TFLite trả xác suất giống mẫu lừa đảo (0..1).
- * Ưu tiên scam_text_merged.tflite nếu đã xuất; nếu chưa có thì dùng scam_text.tflite.
- * Ngưỡng của mô hình gộp được đọc từ scam_text_merged_threshold.txt.
+ * Ưu tiên scam_text_merged.tflite; nếu thiếu hoặc lỗi thì dùng scam_text.tflite.
+ * Ngưỡng mô hình gộp được đọc từ scam_text_merged_threshold.txt.
  * Cách tính đặc trưng PHẢI giống ml/features.py.
  */
 object TextModel {
@@ -23,7 +23,7 @@ object TextModel {
     private var interp: Interpreter? = null
     private var tried = false
 
-    /** Ngưỡng quyết định do tập validation chọn; mặc định giữ ngưỡng cũ 0.5. */
+    /** Ngưỡng quyết định do validation chọn; mặc định giữ ngưỡng cũ 0.5. */
     @Volatile var threshold: Float = 0.5f
         private set
 
@@ -37,45 +37,52 @@ object TextModel {
         if (tried) return interp
         val c = appCtx ?: return null
         tried = true
+        var lastError: Throwable? = null
 
-        try {
-            val mergedBytes = try {
-                c.assets.open(MERGED_ASSET).use { it.readBytes() }
-            } catch (_: Throwable) {
-                null
+        // If the new model is absent or invalid, continue and try the legacy model.
+        for (asset in listOf(MERGED_ASSET, LEGACY_ASSET)) {
+            val bytes = try {
+                c.assets.open(asset).use { it.readBytes() }
+            } catch (e: Throwable) {
+                lastError = e
+                continue
             }
 
-            val selectedBytes = mergedBytes
-                ?: c.assets.open(LEGACY_ASSET).use { it.readBytes() }
-            val selectedAsset = if (mergedBytes != null) MERGED_ASSET else LEGACY_ASSET
+            try {
+                val buffer = ByteBuffer.allocateDirect(bytes.size)
+                    .order(ByteOrder.nativeOrder())
+                buffer.put(bytes)
+                buffer.rewind()
+                val loaded = Interpreter(buffer, Interpreter.Options().setNumThreads(1))
 
-            val selectedThreshold = if (mergedBytes != null) {
-                try {
-                    c.assets.open(MERGED_THRESHOLD_ASSET).bufferedReader().use {
-                        it.readText().trim().toFloat()
+                val loadedThreshold = if (asset == MERGED_ASSET) {
+                    try {
+                        c.assets.open(MERGED_THRESHOLD_ASSET).bufferedReader().use {
+                            it.readText().trim().toFloat()
+                        }
+                    } catch (_: Throwable) {
+                        0.5f
                     }
-                } catch (_: Throwable) {
+                } else {
                     0.5f
+                }.let { value ->
+                    if (value.isFinite() && value >= 0f && value < 1f) value else 0.5f
                 }
-            } else {
-                0.5f
-            }.let { value ->
-                if (value.isFinite() && value >= 0f && value < 1f) value else 0.5f
-            }
 
-            val buf = ByteBuffer.allocateDirect(selectedBytes.size)
-                .order(ByteOrder.nativeOrder())
-            buf.put(selectedBytes)
-            buf.rewind()
-            interp = Interpreter(buf, Interpreter.Options().setNumThreads(1))
-            threshold = selectedThreshold
-            status = "đã nạp " + selectedAsset + " (ngưỡng " + (threshold * 100).toInt() + "%)"
-        } catch (e: Throwable) {
-            interp = null
-            threshold = 0.5f
-            status = "lỗi: " + e.message
+                interp = loaded
+                threshold = loadedThreshold
+                status = "đã nạp " + asset + " (ngưỡng " +
+                    (threshold * 100).toInt() + "%)"
+                return interp
+            } catch (e: Throwable) {
+                lastError = e
+            }
         }
-        return interp
+
+        interp = null
+        threshold = 0.5f
+        status = "lỗi: " + (lastError?.message ?: "không tìm thấy tệp mô hình")
+        return null
     }
 
     private fun hash(s: String): Int {
@@ -116,9 +123,9 @@ object TextModel {
         if (text.isBlank()) return null
         val model = load() ?: return null
         return try {
-            val out = Array(1) { FloatArray(1) }
-            model.run(arrayOf(features(text)), out)
-            val probability = out[0][0]
+            val output = Array(1) { FloatArray(1) }
+            model.run(arrayOf(features(text)), output)
+            val probability = output[0][0]
             if (probability.isFinite()) probability.coerceIn(0f, 1f) else null
         } catch (e: Throwable) {
             status = "lỗi: " + e.message
