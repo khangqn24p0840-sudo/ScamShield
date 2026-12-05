@@ -61,3 +61,16 @@ Nếu không thể xác định mục tiêu chính, đặt review_status=uncerta
 
 ## Trạng thái hiện tại
 Toàn bộ dòng trong bảng rà soát đang chờ xác minh. Không có nhãn mới nào được tự động xác nhận. Các nhóm scam_loan, other_scam và binary_only được ưu tiên vì danh mục cũ không đủ tin cậy để ánh xạ thẳng sang taxonomy mới.
+
+
+## Dữ liệu do người dùng đóng góp
+
+Người dùng có thể đóng góp mẫu đã ẩn danh để mở rộng dữ liệu, nhất là các tình huống mới có thể thuộc `other_scam`.
+
+- Mẫu người dùng gửi chỉ là **ứng viên cần rà soát**, không phải nhãn đúng đã xác minh.
+- `other_scam` chỉ dùng khi đã có căn cứ là scam và không phù hợp với bốn nhóm còn lại.
+- Bắt buộc có `consent_to_use_for_training=yes` và `pii_removed=yes`.
+- Không nhận OTP, mật khẩu, mã xác thực, số tài khoản/thẻ, số điện thoại, email, địa chỉ, QR hoặc đường dẫn đầy đủ.
+- Mẫu mới được tạo ở trạng thái `pending_review`. Người rà soát phải tự xác minh và điền nhãn cuối; không dùng nhãn người gửi tự chọn làm ground truth.
+- Chỉ dòng `confirmed` mới được nhập vào dữ liệu huấn luyện. Mẫu trùng nội dung nhưng khác nhãn phải được xử lý thủ công.
+- Quy trình chi tiết và file mẫu nằm trong `user_contribution_guidelines.md` và `user_contributed_scam_template.csv`.
