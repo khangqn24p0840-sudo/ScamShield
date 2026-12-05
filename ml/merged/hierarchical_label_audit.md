@@ -24,3 +24,13 @@ Nguồn: ml/merged/train_binary.csv trên nhánh ml-data-merge-2026-12-05.
 ## Cách dùng
 hierarchical_label_review.csv chứa toàn bộ 2275 dòng. Cột proposed_* chỉ là gợi ý; hai cột final_* để trống. Mọi dòng đều đang chờ xác minh.
 Xem hierarchical_label_policy.md để áp dụng quy tắc gán nhãn.
+
+
+## Những lớp hiện chưa có đủ trong bộ huấn luyện
+
+- Bộ train hiện tại có 1.374 dòng nhãn 0 và 901 dòng nhãn 1. Nhãn cũ không tách riêng spam khỏi legitimate. Vì vậy, mô hình Stage 1 chưa thể học lớp spam cho tới khi người rà soát phân biệt được các tin quảng cáo không mong muốn với tin hợp pháp hoặc có thêm mẫu spam phù hợp từ nguồn huấn luyện riêng.
+- Tập external test có 8 mẫu thuộc promotion_spam và 17 mẫu uncertain_spam. Chúng được giữ trong hierarchical_external_test_review.csv để rà soát đánh giá; không được chuyển sang train.
+- other_scam chỉ có 12 dòng trong train ban đầu; một phép dò từ khóa đơn giản tìm thấy 6 dòng có dấu hiệu liên quan tuyển dụng/công việc. Đây là gợi ý để rà soát, không phải nhãn job_scam đã xác nhận.
+- Chưa có source_category riêng cho impersonation_scam. Một số nội dung giả danh có thể đang nằm trong scam_loan hoặc binary_only, cần phân loại lại thủ công và bổ sung thêm ví dụ.
+- Script huấn luyện hiện yêu cầu đủ cả 3 lớp tầng 1 và 5 lớp tầng 2, tối thiểu 5 nhóm nội dung độc lập cho mỗi lớp lá ở bước chia dữ liệu. Đây chỉ là ngưỡng kỹ thuật để tạo split, không có nghĩa 5 mẫu là đủ để chứng minh mô hình đáng tin cậy; cần nhiều mẫu đa dạng hơn, đặc biệt ở các lớp hiếm.
+
