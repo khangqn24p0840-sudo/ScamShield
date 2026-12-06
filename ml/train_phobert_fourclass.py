@@ -57,6 +57,34 @@ def unique_keys(frame: pd.DataFrame) -> set[str]:
     return {norm(value) for value in frame["message"] if norm(value)}
 
 
+def near_duplicate_overlap_count(left_df: pd.DataFrame, right_df: pd.DataFrame, threshold: float = 0.90) -> int:
+    """Count cross-split token-set near-duplicate pairs without quadratic all-pairs scans."""
+    right_sets = [
+        set(norm(text).split())
+        for text in right_df["message"].astype(str).tolist()
+    ]
+    inverted: dict[str, list[int]] = {}
+    for index, tokens in enumerate(right_sets):
+        for token in tokens:
+            inverted.setdefault(token, []).append(index)
+
+    overlap_pairs = 0
+    for text in left_df["message"].astype(str).tolist():
+        tokens = set(norm(text).split())
+        if not tokens:
+            continue
+        candidates: set[int] = set()
+        for token in tokens:
+            candidates.update(inverted.get(token, []))
+        for index in candidates:
+            other = right_sets[index]
+            if not other or min(len(tokens), len(other)) / max(len(tokens), len(other)) < threshold:
+                continue
+            if len(tokens & other) / len(tokens | other) >= threshold:
+                overlap_pairs += 1
+    return overlap_pairs
+
+
 def assert_no_holdout_overlap(train_df, val_df, test_df, adversarial_df=None) -> None:
     """Keep clean splits independent and verify adversarial rows belong only to test cases."""
     frames = {
@@ -86,6 +114,21 @@ def assert_no_holdout_overlap(train_df, val_df, test_df, adversarial_df=None) ->
             f"Rebuild the splits before training: {overlaps}"
         )
 
+    clean_pairs = (
+        ("train", train_df, "validation", val_df),
+        ("train", train_df, "test", test_df),
+        ("validation", val_df, "test", test_df),
+    )
+    near_overlaps = {
+        f"{left_name}_{right_name}": near_duplicate_overlap_count(left, right)
+        for left_name, left, right_name, right in clean_pairs
+    }
+    if any(near_overlaps.values()):
+        raise ValueError(
+            "Near-duplicate message templates cross clean splits (token-set Jaccard >= 0.90): "
+            f"{near_overlaps}. Rebuild grouped splits before training."
+        )
+
     if adversarial_df is None:
         return
     if "original_message" not in adversarial_df.columns:
@@ -99,10 +142,13 @@ def assert_no_holdout_overlap(train_df, val_df, test_df, adversarial_df=None) ->
         raise ValueError("Duplicate normalized messages remain inside adversarial test.")
     adv_train_overlap = len(adv_keys & keys["train"])
     adv_val_overlap = len(adv_keys & keys["validation"])
-    if adv_train_overlap or adv_val_overlap:
+    adv_train_near = near_duplicate_overlap_count(adversarial_df, train_df)
+    adv_val_near = near_duplicate_overlap_count(adversarial_df, val_df)
+    if adv_train_overlap or adv_val_overlap or adv_train_near or adv_val_near:
         raise ValueError(
             "Adversarial test overlaps training/validation data: "
-            f"train={adv_train_overlap}, validation={adv_val_overlap}"
+            f"exact_train={adv_train_overlap}, exact_validation={adv_val_overlap}, "
+            f"near_train={adv_train_near}, near_validation={adv_val_near}"
         )
 
     test_labels = {
