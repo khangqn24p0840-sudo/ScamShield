@@ -20,9 +20,10 @@ from pathlib import Path
 import flatbuffers
 import numpy as np
 from sklearn.linear_model import LogisticRegression
+from sklearn.model_selection import StratifiedGroupKFold
 
 import seed_data
-from features import DIM, featurize_many
+from features import DIM, featurize_many, norm
 
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "app" / "src" / "main" / "assets" / "scam_text.tflite"
@@ -56,12 +57,28 @@ def load_csv(path):
 
 
 def split(texts, labels, groups):
-    """Chia holdout theo nhóm khuôn câu cho dữ liệu tổng hợp/CSV đơn."""
-    uniq = sorted(set(groups))
-    test_groups = {g for i, g in enumerate(uniq) if i % 5 == 4}
-    tr = [i for i, g in enumerate(groups) if g not in test_groups]
-    te = [i for i, g in enumerate(groups) if g in test_groups]
-    return tr, te
+    """Stratified 80/20 split that keeps identical/template groups on one side."""
+    y = np.asarray(labels, dtype=np.int32)
+    group_values = np.asarray(groups, dtype=str)
+    if len(y) != len(group_values) or len(y) < 10:
+        raise ValueError("Need at least 10 rows with one group id per row.")
+
+    for label in (0, 1):
+        count = len(set(group_values[y == label]))
+        if count < 5:
+            raise ValueError(
+                f"Need at least 5 independent groups for class {label}; found {count}."
+            )
+
+    splitter = StratifiedGroupKFold(n_splits=5, shuffle=True, random_state=42)
+    train_indices, test_indices = next(
+        splitter.split(np.zeros((len(y), 1)), y, group_values)
+    )
+    if set(y[train_indices]) != {0, 1} or set(y[test_indices]) != {0, 1}:
+        raise ValueError("Grouped split did not retain both labels in train and test.")
+    if set(group_values[train_indices]) & set(group_values[test_indices]):
+        raise AssertionError("Group leakage detected after split.")
+    return train_indices.tolist(), test_indices.tolist()
 
 
 def metrics(y_true, y_pred):
@@ -236,6 +253,15 @@ def main():
             "url": "https://github.com/trannguyenthaituan251209/vietnamese_sms_dataset",
             "license": "CC BY 4.0 (attribution required)",
         }
+        train_keys = {norm(text) for text in train_texts}
+        test_keys = {norm(text) for text in test_texts}
+        overlap = train_keys & test_keys
+        if overlap:
+            raise ValueError(
+                f"Train/test leakage: {len(overlap)} normalized duplicate text(s)."
+            )
+        if len(set(test_labels)) < 2:
+            raise ValueError("Independent test CSV must contain both labels 0 and 1.")
         Xtr = featurize_many(train_texts)
         ytr = np.asarray(train_labels, dtype=np.int32)
         Xte = featurize_many(test_texts)
@@ -244,7 +270,8 @@ def main():
         texts, labels = load_csv(a.csv)
         if len(set(labels)) < 2:
             sys.exit("CSV cần có cả nhãn 0 và 1.")
-        groups = [str(i) for i in range(len(texts))]
+        # Identical normalized text is a single group; duplicates cannot cross splits.
+        groups = [norm(text) for text in texts]
         tr, te = split(texts, labels, groups)
         X = featurize_many(texts)
         y = np.asarray(labels, dtype=np.int32)
