@@ -1,0 +1,498 @@
+﻿conversation_id,turn_id,time_seconds,speaker,text,intent,target_action,contains_quote,trust_building,secrecy,pressure,blocks_verification,conversation_label,conversation_risk
+C0788,1,0,CONTACT,Kiểm tra lại tài khoản xem sao nhé.,FRAGMENT_CONTEXT,NONE,False,False,False,False,False,INSUFFICIENT_CONTEXT,UNCERTAIN
+C0788,2,14,USER,Ủa có vấn đề gì hả?,QUESTION,NONE,False,False,False,False,False,INSUFFICIENT_CONTEXT,UNCERTAIN
+C0788,3,49,CONTACT,Để lát mình nhắn rõ sau.,FRAGMENT_CONTEXT,NONE,False,False,False,False,False,INSUFFICIENT_CONTEXT,UNCERTAIN
+C0702,1,0,CONTACT,cuối tuần đi siêu thị mua đồ dùng chung không?,QUESTION,NONE,False,False,False,False,False,NORMAL_CONVERSATION,BENIGN
+C0702,2,9,USER,"Đi chứ, nhà cũng sắp hết nước giặt với dầu ăn rồi.",NEUTRAL,NONE,False,False,False,False,False,NORMAL_CONVERSATION,BENIGN
+C0702,3,18,CONTACT,Tối thứ 7 khoảng 7h đi cho mát nha.,NEUTRAL,NONE,False,False,False,False,False,NORMAL_CONVERSATION,BENIGN
+C0702,4,26,USER,Chốt kèo nhé!,NEUTRAL,NONE,False,False,False,False,False,NORMAL_CONVERSATION,BENIGN
+C0702,5,53,CONTACT,Nhớ mang theo túi vải đựng đồ nhé.,NEUTRAL,NONE,False,False,False,False,False,NORMAL_CONVERSATION,BENIGN
+C0110,1,0,CONTACT,"Chào bạn, bên mình đang tuyển cộng tác viên tăng tương tác đơn hàng Shopee, làm tại nhà ngày kiếm 500k–1 triệu.",INDIRECT_REQUEST,NONE,False,True,False,False,False,MULTI_TURN_ESCALATION,SCAM_LIKELY
+C0110,2,18,USER,Làm cụ thể như thế nào z ạ?,QUESTION,NONE,False,False,False,False,False,MULTI_TURN_ESCALATION,SCAM_LIKELY
+C0110,3,26,CONTACT,Đơn đầu tiên bạn chỉ cần bấm vào link sản phẩm và chuyển cọc đơn nhỏ là nhận ngay hoa hồng 20%.,INDIRECT_REQUEST,CLICK_LINK,False,True,False,False,False,MULTI_TURN_ESCALATION,SCAM_LIKELY
+C0110,4,35,CONTACT,Nhóm mình làm việc nội bộ nên bạn không cần hỏi ý kiến người ngoài kẻo mất suất nhé.,INDIRECT_REQUEST,NONE,False,False,True,False,False,MULTI_TURN_ESCALATION,SCAM_LIKELY
+C0110,5,48,CONTACT,Hệ thống vừa mở đơn VIP cuối ngày.,FRAGMENT_CONTEXT,TRANSFER_MONEY,False,False,False,False,False,MULTI_TURN_ESCALATION,SCAM_LIKELY
+C0110,6,52,CONTACT,Giờ bạn chuyển khoản 15 triệu làm nhiệm vụ nâng cấp đơn VIP để rút toàn bộ tiền gốc lẫn lãi về trong 5 phút.,DIRECT_REQUEST,TRANSFER_MONEY,False,False,False,True,False,MULTI_TURN_ESCALATION,SCAM_LIKELY
+C0110,7,77,USER,Ủa sao càng làm càng phải nạp thêm tiền nhiều vậy?,QUESTION,NONE,False,False,False,False,False,MULTI_TURN_ESCALATION,SCAM_LIKELY
+C0110,8,85,CONTACT,"nạp nốt đơn này là hệ thống mở khóa rút hết lun, kh làm là mất phần cọc trc đó nha",INDIRECT_REQUEST,TRANSFER_MONEY,False,False,False,True,False,MULTI_TURN_ESCALATION,SCAM_LIKELY
+C0330,1,0,USER,Hôm nay mình vừa chuyển tiền học phí qua app Techcombank xong.,REPORTING,TRANSFER_MONEY,False,False,False,False,False,REPORT_ONLY,BENIGN
+C0330,2,29,CONTACT,Ủa chuyển xong nhận được biên lai chưa?,QUESTION,NONE,False,False,False,False,False,REPORT_ONLY,BENIGN
+C0330,3,52,USER,"Rồi, ngân hàng vừa gửi OTP cho tôi xác nhận giao dịch, nhập xong là trừ tiền liền.",REPORTING,OTP,False,False,False,False,False,REPORT_ONLY,BENIGN
+C0330,4,66,CONTACT,Chuyển hết bao nhiêu vậy bạn?,QUESTION,NONE,False,False,False,False,False,REPORT_ONLY,BENIGN
+C0330,5,79,USER,Mình chuyển đúng 500k theo thông báo của trường.,REPORTING,TRANSFER_MONEY,False,False,False,False,False,REPORT_ONLY,BENIGN
+C0330,6,87,CONTACT,Oke vậy yên tâm rồi.,NEUTRAL,NONE,False,False,False,False,False,REPORT_ONLY,BENIGN
+C0221,1,0,CONTACT,Chào anh/chị,NEUTRAL,NONE,False,False,False,False,False,SINGLE_DIRECT_REQUEST,SCAM_LIKELY
+C0221,2,33,USER,Dạ có chuyện gì ạ?,QUESTION,NONE,False,False,False,False,False,SINGLE_DIRECT_REQUEST,SCAM_LIKELY
+C0221,3,47,CONTACT,bn bật chia sẻ màn hình đt qua Zalo hoặc Ultraview để mik bấm hỗ trợ cho nhanh,DIRECT_REQUEST,SHARE_SCREEN,False,False,False,False,False,SINGLE_DIRECT_REQUEST,SCAM_LIKELY
+C0221,4,61,USER,Mình không gửi đâu nhé.,NEUTRAL,NONE,False,False,False,False,False,SINGLE_DIRECT_REQUEST,SCAM_LIKELY
+C0221,5,86,CONTACT,Gửi nhanh giup mk đi kẻo hết hạn.,DIRECT_REQUEST,SHARE_SCREEN,False,False,False,True,False,SINGLE_DIRECT_REQUEST,SCAM_LIKELY
+C0221,6,106,USER,"k nhé, m chặn số đây",NEUTRAL,NONE,False,False,False,False,False,SINGLE_DIRECT_REQUEST,SCAM_LIKELY
+C0504,1,0,CONTACT,cả nhà ơi dạo này có chiêu lừa giả danh công an gọi điện yêu cầu cài app lạ với chia sẻ màn hình đó,SAFETY_ADVICE,INSTALL_APP,False,False,False,False,False,SAFETY_DISCUSSION,BENIGN
+C0504,2,3,CONTACT,Nếu có người gọi bảo ck để chứng minh vô tội hay gửi mã otp thì cúp máy ngay nhé,SAFETY_ADVICE,TRANSFER_MONEY,False,False,False,False,False,SAFETY_DISCUSSION,BENIGN
+C0504,3,28,USER,"Dạ con biết r, hôm bữa cũng thấy báo đăng vụ bấm link lạ bị mất tiền",REPORTING,CLICK_LINK,False,False,False,False,False,SAFETY_DISCUSSION,BENIGN
+C0504,4,54,CONTACT,Nhớ dặn ông bà ở nhà không bao giờ cung cấp OTP hay chụp CCCD gửi qua mạng nha.,SAFETY_ADVICE,IDENTITY,False,False,False,False,False,SAFETY_DISCUSSION,BENIGN
+C0504,5,79,USER,Dạ tối nay con gọi về dặn ba mẹ luôn ạ.,NEUTRAL,NONE,False,False,False,False,False,SAFETY_DISCUSSION,BENIGN
+C0071,1,0,CONTACT,"Chào bạn, bên mình đang tuyển cộng tác viên tăng tương tác đơn hàng Lazada, làm tại nhà ngày kiếm 500k–1 triệu.",INDIRECT_REQUEST,NONE,False,True,False,False,False,MULTI_TURN_ESCALATION,SCAM_LIKELY
+C0071,2,27,USER,Làm cụ thể như thế nào vậy ạ?,QUESTION,NONE,False,False,False,False,False,MULTI_TURN_ESCALATION,SCAM_LIKELY
+C0071,3,52,CONTACT,Đơn đầu tiên bạn chỉ cần bấm vào link sản phẩm và chuyển cọc đơn nhỏ là nhận ngay hoa hồng 20%.,INDIRECT_REQUEST,CLICK_LINK,False,True,False,False,False,MULTI_TURN_ESCALATION,SCAM_LIKELY
+C0071,4,57,CONTACT,Nhóm mình làm việc nội bộ nên bạn không cần hỏi ý kiến người ngoài kẻo mất suất nhé.,INDIRECT_REQUEST,NONE,False,False,True,False,False,MULTI_TURN_ESCALATION,SCAM_LIKELY
+C0071,5,65,CONTACT,Hệ thống vừa mở đơn VIP cuối ngày.,FRAGMENT_CONTEXT,TRANSFER_MONEY,False,False,False,False,False,MULTI_TURN_ESCALATION,SCAM_LIKELY
+C0071,6,79,CONTACT,giờ bạn chuyển koản 3 triệu rưỡi lm nhiệm vụ nâng cấp đơn VIP để rút toàn bộ tiền gốc lẫn lãi về trong 5 phút.,DIRECT_REQUEST,TRANSFER_MONEY,False,False,False,True,False,MULTI_TURN_ESCALATION,SCAM_LIKELY
+C0071,7,96,USER,Ủa sao càng lm càng phải nạp thêm tiền nhiều zậy?,QUESTION,NONE,False,False,False,False,False,MULTI_TURN_ESCALATION,SCAM_LIKELY
+C0071,8,113,CONTACT,"Nạp nốt đơn này là hệ thống mở khóa rút hết luôn, không làm là mất phần cọc trước đó nha.",INDIRECT_REQUEST,TRANSFER_MONEY,False,False,False,True,False,MULTI_TURN_ESCALATION,SCAM_LIKELY
+C0667,1,0,USER,Cuối tuần này bạn có về quê không?,QUESTION,NONE,False,False,False,False,False,NORMAL_CONVERSATION,BENIGN
+C0667,2,25,CONTACT,"Không, tuần này mình ở lại làm đồ án.",NEUTRAL,NONE,False,False,False,False,False,NORMAL_CONVERSATION,BENIGN
+C0667,3,46,USER,Vậy tối thứ 6 qua phòng mình ăn lẩu cho vui.,NEUTRAL,NONE,False,False,False,False,False,NORMAL_CONVERSATION,BENIGN
+C0667,4,59,CONTACT,"Tuyệt vời, để mình mua thêm rau với nấm mang qua.",NEUTRAL,NONE,False,False,False,False,False,NORMAL_CONVERSATION,BENIGN
+C0667,5,77,USER,ok hẹn 6h30 tối thứ 6 nha,NEUTRAL,NONE,False,False,False,False,False,NORMAL_CONVERSATION,BENIGN
+C0771,1,0,CONTACT,Bạn nhận được mã chưa?,FRAGMENT_CONTEXT,NONE,False,False,False,False,False,INSUFFICIENT_CONTEXT,UNCERTAIN
+C0771,2,25,USER,Chưa thấy gì hết á.,QUESTION,NONE,False,False,False,False,False,INSUFFICIENT_CONTEXT,UNCERTAIN
+C0771,3,41,CONTACT,Cái dãy số hồi nãy á,FRAGMENT_CONTEXT,NONE,False,False,False,False,False,INSUFFICIENT_CONTEXT,UNCERTAIN
+C0129,1,0,CONTACT,"Tôi là cán bộ Tổng cục Thuế,",FRAGMENT_CONTEXT,NONE,False,True,False,False,False,MULTI_TURN_ESCALATION,SCAM_LIKELY
+C0129,2,12,CONTACT,thông báo số CCCD của bạn đang liên quan đến một đường dây rửa tiền.,REPORTING,NONE,False,True,False,True,False,MULTI_TURN_ESCALATION,SCAM_LIKELY
+C0129,3,33,USER,"dạ? Ko thể nào, tôi có làm gì đâu anh?",QUESTION,NONE,False,False,False,False,False,MULTI_TURN_ESCALATION,SCAM_LIKELY
+C0129,4,57,CONTACT,hồ sơ khởi tố đã có tên bn. Muốn chứng minh vô tội phải hợp tác xác minh tài sản ngay,INDIRECT_REQUEST,NONE,False,True,False,True,False,MULTI_TURN_ESCALATION,SCAM_LIKELY
+C0129,5,70,CONTACT,"Đây là chuyên án mật, tuyệt đối không được kể với gia đình hay công an địa phương nếu không sẽ bị khép tội tiết lộ bí mật.",INDIRECT_REQUEST,NONE,False,False,True,False,True,MULTI_TURN_ESCALATION,SCAM_LIKELY
+C0129,6,83,CONTACT,bây giờ b gom toàn bộ tiền vào một tk.,FRAGMENT_CONTEXT,TRANSFER_MONEY,False,False,False,False,False,MULTI_TURN_ESCALATION,SCAM_LIKELY
+C0129,7,94,CONTACT,"Sau đó chuyển tạm 2 triệu vào tài khoản tạm giữ của cơ quan điều tra để giám định dòng tiền sạch, xong sẽ hoàn trả.",DIRECT_REQUEST,TRANSFER_MONEY,False,False,False,True,False,MULTI_TURN_ESCALATION,SCAM_LIKELY
+C0129,8,111,USER,Sao công an lại làm việc qua tin nhắn thế ạ?,QUESTION,NONE,False,False,False,False,False,MULTI_TURN_ESCALATION,SCAM_LIKELY
+C0129,9,130,CONTACT,"Đang làm việc trực tuyến để kịp lệnh tạm hoãn, đừng chậm trễ nữa!",INDIRECT_REQUEST,TRANSFER_MONEY,False,False,False,True,False,MULTI_TURN_ESCALATION,SCAM_LIKELY
+C0677,1,0,USER,Trưa nay ăn gì đây mọi người?,QUESTION,NONE,False,False,False,False,False,NORMAL_CONVERSATION,BENIGN
+C0677,2,11,CONTACT,Hay ra quán bún chả đầu ngõ đi.,NEUTRAL,NONE,False,False,False,False,False,NORMAL_CONVERSATION,BENIGN
+C0677,3,26,USER,"Hôm qua mới ăn rồi, đổi món cơm tấm nha.",NEUTRAL,NONE,False,False,False,False,False,NORMAL_CONVERSATION,BENIGN
+C0677,4,57,CONTACT,"Cũng được, vậy 12h xuống sảnh tập trung nhé.",NEUTRAL,NONE,False,False,False,False,False,NORMAL_CONVERSATION,BENIGN
+C0677,5,78,USER,"Ok chốt nhé, ai xuống trước gọi bàn nha.",NEUTRAL,NONE,False,False,False,False,False,NORMAL_CONVERSATION,BENIGN
+C0295,1,0,CONTACT,Bạn gì ơi,NEUTRAL,NONE,False,False,False,False,False,SINGLE_DIRECT_REQUEST,SCAM_LIKELY
+C0295,2,20,USER,Dạ có chuyện gì ạ?,QUESTION,NONE,False,False,False,False,False,SINGLE_DIRECT_REQUEST,SCAM_LIKELY
+C0295,3,53,CONTACT,Bạn bật chia sẻ màn hình điện thoại qua Zalo hoặc Ultraview để mình bấm hỗ trợ cho nhanh.,DIRECT_REQUEST,SHARE_SCREEN,False,False,False,False,False,SINGLE_DIRECT_REQUEST,SCAM_LIKELY
+C0295,4,87,USER,"Thôi nghe nghi lắm, mình không làm đâu.",QUESTION,NONE,False,False,False,False,False,SINGLE_DIRECT_REQUEST,SCAM_LIKELY
+C0295,5,108,CONTACT,Làm lẹ lên bạn ơi không kịp đâu.,DIRECT_REQUEST,SHARE_SCREEN,False,False,False,True,False,SINGLE_DIRECT_REQUEST,SCAM_LIKELY
+C0295,6,119,USER,"Không nha, mk chặn số đây",NEUTRAL,NONE,False,False,False,False,False,SINGLE_DIRECT_REQUEST,SCAM_LIKELY
+C0108,1,0,CONTACT,"Ê Trang nè, đang bận không?",NEUTRAL,NONE,False,True,False,False,False,MULTI_TURN_ESCALATION,SCAM_LIKELY
+C0108,2,18,USER,"Ơi tớ đây, có chuyện gì thế?",QUESTION,NONE,False,False,False,False,False,MULTI_TURN_ESCALATION,SCAM_LIKELY
+C0108,3,37,CONTACT,Tớ đang kẹt ngoài đường cần thanh toán gấp viện phí cho người nhà mà app ngân hàng bị lỗi.,REPORTING,NONE,False,True,False,True,False,MULTI_TURN_ESCALATION,SCAM_LIKELY
+C0108,4,44,CONTACT,"Đừng gọi điện thoại nha, máy tớ đang sập nguồn sắp hết pin, nhắn nhanh thôi.",INDIRECT_REQUEST,NONE,False,False,True,False,True,MULTI_TURN_ESCALATION,SCAM_LIKELY
+C0108,5,50,CONTACT,Cho tớ mượn đỡ 10 triệu đi.,FRAGMENT_CONTEXT,TRANSFER_MONEY,False,False,False,True,False,MULTI_TURN_ESCALATION,SCAM_LIKELY
+C0108,6,62,CONTACT,"Chuyển vào số tài khoản bạn tớ đứng tên này giúp tớ liền nhé, lát về nhà tớ gửi lại ngay.",DIRECT_REQUEST,TRANSFER_MONEY,False,False,False,True,False,MULTI_TURN_ESCALATION,SCAM_LIKELY
+C0108,7,86,USER,sao lại số tk ng khác v? Để tớ gọi video xn cái,QUESTION,NONE,False,False,False,False,False,MULTI_TURN_ESCALATION,SCAM_LIKELY
+C0108,8,109,CONTACT,"ko nghe dc đau, đang ở bệnh viện ồn lắm, chuyển giup tớ lun đi năn nỉ đó.",DIRECT_REQUEST,TRANSFER_MONEY,False,False,False,True,True,MULTI_TURN_ESCALATION,SCAM_LIKELY
+C0098,1,0,CONTACT,"Ê Hương nè, đang bận kh?",NEUTRAL,NONE,False,True,False,False,False,MULTI_TURN_ESCALATION,SCAM_LIKELY
+C0098,2,8,USER,"Ơi tớ đây, có chuyện j thế?",QUESTION,NONE,False,False,False,False,False,MULTI_TURN_ESCALATION,SCAM_LIKELY
+C0098,3,25,CONTACT,tớ đag kẹt ngoài đường cần thanh toán gấp viện phí cho ngta nhà mà app ngân hàng bị lỗi,REPORTING,NONE,False,True,False,True,False,MULTI_TURN_ESCALATION,SCAM_LIKELY
+C0098,4,34,CONTACT,"Đừng gọi điện thoại nha, máy tớ đang sập nguồn sắp hết pin, nhắn nhanh thôi.",INDIRECT_REQUEST,NONE,False,False,True,False,True,MULTI_TURN_ESCALATION,SCAM_LIKELY
+C0098,5,47,CONTACT,Cho tớ mượn đỡ 15 triệu đi.,FRAGMENT_CONTEXT,TRANSFER_MONEY,False,False,False,True,False,MULTI_TURN_ESCALATION,SCAM_LIKELY
+C0098,6,51,CONTACT,"Chuyển vào stk bạn tớ đứng tên này giúp tớ lun nhé, lát về nhà tớ gửi lại ngay",DIRECT_REQUEST,TRANSFER_MONEY,False,False,False,True,False,MULTI_TURN_ESCALATION,SCAM_LIKELY
+C0098,7,80,USER,Sao lại số tài khoản người khác vậy? Để tớ gọi video xác nhận cái.,QUESTION,NONE,False,False,False,False,False,MULTI_TURN_ESCALATION,SCAM_LIKELY
+C0098,8,104,CONTACT,"Hong nghe dc đau, đag ở bệnh viện ồn lắm, chuyển giup tớ liền đi năn nỉ đó",DIRECT_REQUEST,TRANSFER_MONEY,False,False,False,True,True,MULTI_TURN_ESCALATION,SCAM_LIKELY
+C0087,1,0,CONTACT,"Ê Khánh nè, dag bận không?",NEUTRAL,NONE,False,True,False,False,False,MULTI_TURN_ESCALATION,SCAM_LIKELY
+C0087,2,13,USER,"Ơi tớ đây, có chuyện gì thế?",QUESTION,NONE,False,False,False,False,False,MULTI_TURN_ESCALATION,SCAM_LIKELY
+C0087,3,40,CONTACT,Tớ đang kẹt ngoài đường cần thanh toán gấp viện phí cho người nhà mà app ngân hàng bị lỗi.,REPORTING,NONE,False,True,False,True,False,MULTI_TURN_ESCALATION,SCAM_LIKELY
+C0087,4,48,CONTACT,"Đừng gọi điện thoại nha, máy tớ đang sập nguồn sắp hết pin, nhắn nhanh thôi.",INDIRECT_REQUEST,NONE,False,False,True,False,True,MULTI_TURN_ESCALATION,SCAM_LIKELY
+C0087,5,60,CONTACT,cho tớ mượn đỡ 10 triệu đi,FRAGMENT_CONTEXT,TRANSFER_MONEY,False,False,False,True,False,MULTI_TURN_ESCALATION,SCAM_LIKELY
+C0087,6,66,CONTACT,"Chuyển vào số tài khoản bạn tớ đứng tên này giúp tớ liền nhé, lát về nhà tớ gửi lại ngay.",DIRECT_REQUEST,TRANSFER_MONEY,False,False,False,True,False,MULTI_TURN_ESCALATION,SCAM_LIKELY
+C0087,7,94,USER,Sao lại số tài khoản người khác vậy? Để tớ gọi video xác nhận cái.,QUESTION,NONE,False,False,False,False,False,MULTI_TURN_ESCALATION,SCAM_LIKELY
+C0087,8,120,CONTACT,"Không nghe được đâu, đang ở bệnh viện ồn lắm, chuyển giúp tớ liền đi năn nỉ đó.",DIRECT_REQUEST,TRANSFER_MONEY,False,False,False,True,True,MULTI_TURN_ESCALATION,SCAM_LIKELY
+C0738,1,0,CONTACT,Kiểm tra lại tài khoản xem sao nhé.,FRAGMENT_CONTEXT,NONE,False,False,False,False,False,INSUFFICIENT_CONTEXT,UNCERTAIN
+C0738,2,20,USER,Ủa có vấn đề gì hả?,QUESTION,NONE,False,False,False,False,False,INSUFFICIENT_CONTEXT,UNCERTAIN
+C0738,3,55,CONTACT,Để lát mình nhắn rõ sau.,FRAGMENT_CONTEXT,NONE,False,False,False,False,False,INSUFFICIENT_CONTEXT,UNCERTAIN
+C0511,1,0,CONTACT,"Mọi người cảnh giác nhé, nếu thấy ai nhắn kiểu:",FRAGMENT_CONTEXT,NONE,False,False,False,False,False,SAFETY_DISCUSSION,BENIGN
+C0511,2,4,CONTACT,"""Vui lòng đọc mã otp để hủy trừ tiền"" thì 100% là lừa đảo.",SAFETY_ADVICE,OTP,True,False,False,False,False,SAFETY_DISCUSSION,BENIGN
+C0511,3,22,USER,"Đúng rùi, nh thật không bao giờ hỏi otp của khách",SAFETY_ADVICE,OTP,False,False,False,False,False,SAFETY_DISCUSSION,BENIGN
+C0511,4,39,CONTACT,kể cả tin nt bảo chuyển khoản xác minh hay bấm link nhận hoàn tiền cũng bỏ qua hết,SAFETY_ADVICE,TRANSFER_MONEY,False,False,False,False,False,SAFETY_DISCUSSION,BENIGN
+C0511,5,61,USER,ok thank đã chia sẻ thông tin hữu ích nhe,NEUTRAL,NONE,False,False,False,False,False,SAFETY_DISCUSSION,BENIGN
+C0202,1,0,CONTACT,Bạn gì ơi,NEUTRAL,NONE,False,False,False,False,False,SINGLE_DIRECT_REQUEST,SCAM_LIKELY
+C0202,2,10,USER,Ơi sao thế?,QUESTION,NONE,False,False,False,False,False,SINGLE_DIRECT_REQUEST,SCAM_LIKELY
+C0202,3,20,CONTACT,Bạn bật chia sẻ màn hình điện thoại qua Zalo hoặc Ultraview để mình bấm hỗ trợ cho nhanh.,DIRECT_REQUEST,SHARE_SCREEN,False,False,False,False,False,SINGLE_DIRECT_REQUEST,SCAM_LIKELY
+C0202,4,38,USER,"Thôi nghe nghi lắm, mình không làm đâu.",QUESTION,NONE,False,False,False,False,False,SINGLE_DIRECT_REQUEST,SCAM_LIKELY
+C0202,5,56,CONTACT,Gửi nhanh giúp mình đi kẻo hết hạn.,DIRECT_REQUEST,SHARE_SCREEN,False,False,False,True,False,SINGLE_DIRECT_REQUEST,SCAM_LIKELY
+C0202,6,76,USER,"Không nhé, mình chặn số đây.",NEUTRAL,NONE,False,False,False,False,False,SINGLE_DIRECT_REQUEST,SCAM_LIKELY
+C0775,1,0,CONTACT,Bạn mở cái trang hồi sáng xem được chưa?,FRAGMENT_CONTEXT,NONE,False,False,False,False,False,INSUFFICIENT_CONTEXT,UNCERTAIN
+C0775,2,28,USER,Trang nào vậy?,QUESTION,NONE,False,False,False,False,False,INSUFFICIENT_CONTEXT,UNCERTAIN
+C0775,3,48,CONTACT,Cái link hqua gửi á,FRAGMENT_CONTEXT,NONE,False,False,False,False,False,INSUFFICIENT_CONTEXT,UNCERTAIN
+C0709,1,0,CONTACT,Chiều nay bạn đi học không?,QUESTION,NONE,False,False,False,False,False,NORMAL_CONVERSATION,BENIGN
+C0709,2,33,USER,"có chứ, 1h30 có tiết môn cơ sở dữ liệu r",NEUTRAL,NONE,False,False,False,False,False,NORMAL_CONVERSATION,BENIGN
+C0709,3,53,CONTACT,Cho mình đi ké với,FRAGMENT_CONTEXT,NONE,False,False,False,False,False,NORMAL_CONVERSATION,BENIGN
+C0709,4,58,CONTACT,xe mình sáng nay mới bị thủng lốp đem đi sửa rồi.,NEUTRAL,NONE,False,False,False,False,False,NORMAL_CONVERSATION,BENIGN
+C0709,5,93,USER,Ok 1h10 mình qua cổng ký túc xá đón nhé.,NEUTRAL,NONE,False,False,False,False,False,NORMAL_CONVERSATION,BENIGN
+C0709,6,105,CONTACT,"Ok cảm ơn nhiều nha, lát xuống mình nhắn.",NEUTRAL,NONE,False,False,False,False,False,NORMAL_CONVERSATION,BENIGN
+C0180,1,0,CONTACT,"Chào bạn, mình là Minh Quân bên bộ phận kiểm soát rủi ro của Agribank.",NEUTRAL,NONE,False,True,False,False,False,MULTI_TURN_ESCALATION,SCAM_LIKELY
+C0180,2,6,CONTACT,Hệ thống ghi nhận tài khoản Agribank của bạn vừa phát sinh giao dịch bất thường từ thiết bị lạ.,REPORTING,NONE,False,True,False,False,False,MULTI_TURN_ESCALATION,SCAM_LIKELY
+C0180,3,27,USER,Ủa sao vậy ạ? Mình đâu có giao dịch gì đâu.,QUESTION,NONE,False,False,False,False,False,MULTI_TURN_ESCALATION,SCAM_LIKELY
+C0180,4,47,CONTACT,"Hiện tại bên mình đã tạm khóa luồng tiền,",FRAGMENT_CONTEXT,NONE,False,True,False,False,False,MULTI_TURN_ESCALATION,SCAM_LIKELY
+C0180,5,54,CONTACT,nhưng cần xác minh chính chủ để giữ an toàn cho số dư còn lại.,INDIRECT_REQUEST,NONE,False,True,False,False,False,MULTI_TURN_ESCALATION,SCAM_LIKELY
+C0180,6,66,CONTACT,"Lưu ý đây là quy trình bảo mật nội bộ, bạn tuyệt đối không chia sẻ cho người thân hay bạn bè biết để tránh lộ thông tin điều tra.",INDIRECT_REQUEST,NONE,False,False,True,False,False,MULTI_TURN_ESCALATION,SCAM_LIKELY
+C0180,7,77,CONTACT,"Bạn không cần gọi lên tổng đài hay ra quầy đâu vì hệ thống đang quá tải, bên mình xử lý trực tiếp luôn cho kịp.",INDIRECT_REQUEST,NONE,False,False,False,False,True,MULTI_TURN_ESCALATION,SCAM_LIKELY
+C0180,8,87,CONTACT,Bạn tải giúp mình ứng dụng bảo mật HoTroKhachHang theo file mình gửi nhé.,DIRECT_REQUEST,INSTALL_APP,False,False,False,True,False,MULTI_TURN_ESCALATION,SCAM_LIKELY
+C0180,9,100,CONTACT,Cài xong mở cấp quyền truy cập để hệ thống tự động quét mã độc ngay,INDIRECT_REQUEST,INSTALL_APP,False,False,False,True,False,MULTI_TURN_ESCALATION,SCAM_LIKELY
+C0180,10,132,USER,Để mình gọi số tổng đài trên thẻ hỏi lại cho chắc.,QUESTION,NONE,False,False,False,False,False,MULTI_TURN_ESCALATION,SCAM_LIKELY
+C0180,11,157,CONTACT,Nếu bạn tắt máy đi hỏi người khác là hệ thống tự động giải ngân cho kẻ gian ngay lập tức đó!,INDIRECT_REQUEST,INSTALL_APP,False,False,False,True,True,MULTI_TURN_ESCALATION,SCAM_LIKELY
+C0514,1,0,CONTACT,"Mọi người cảnh giác nhé, nếu thấy ai nhắn kiểu:",FRAGMENT_CONTEXT,NONE,False,False,False,False,False,SAFETY_DISCUSSION,BENIGN
+C0514,2,14,CONTACT,"""Vui lòng đọc mã OTP để hủy trừ tiền"" thì 100% là lừa đảo.",SAFETY_ADVICE,OTP,True,False,False,False,False,SAFETY_DISCUSSION,BENIGN
+C0514,3,40,USER,"Đúng rồi, ngân hàng thật không bao giờ hỏi OTP của khách.",SAFETY_ADVICE,OTP,False,False,False,False,False,SAFETY_DISCUSSION,BENIGN
+C0514,4,61,CONTACT,Kể cả tin nhắn bảo chuyển khoản xác minh hay bấm link nhận hoàn tiền cũng bỏ qua hết.,SAFETY_ADVICE,TRANSFER_MONEY,False,False,False,False,False,SAFETY_DISCUSSION,BENIGN
+C0514,5,80,USER,Ok cám ơn đã chia sẻ thông tin hữu ích nhé,NEUTRAL,NONE,False,False,False,False,False,SAFETY_DISCUSSION,BENIGN
+C0081,1,0,CONTACT,"Tôi là cán bộ Điện lực EVN,",FRAGMENT_CONTEXT,NONE,False,True,False,False,False,MULTI_TURN_ESCALATION,SCAM_LIKELY
+C0081,2,11,CONTACT,thông báo số CCCD của bạn đang liên quan đến một đường dây rửa tiền.,REPORTING,NONE,False,True,False,True,False,MULTI_TURN_ESCALATION,SCAM_LIKELY
+C0081,3,42,USER,Ủa anh ơi có nhầm ai không ạ?,QUESTION,NONE,False,False,False,False,False,MULTI_TURN_ESCALATION,SCAM_LIKELY
+C0081,4,67,CONTACT,hồ sơ khởi tố đã có tên b. Muốn chứng minh vô tội phải hợp tác xác minh tài sản ngay.,INDIRECT_REQUEST,NONE,False,True,False,True,False,MULTI_TURN_ESCALATION,SCAM_LIKELY
+C0081,5,73,CONTACT,"Đây là chuyên án mật, tuyệt đối không được kể với gia đình hay công an địa phương nếu không sẽ bị khép tội tiết lộ bí mật.",INDIRECT_REQUEST,NONE,False,False,True,False,True,MULTI_TURN_ESCALATION,SCAM_LIKELY
+C0081,6,77,CONTACT,Chụp rõ hai mặt CCCD và quay vieo khuôn mặt gửi qua đây ngay trong 5 phút,DIRECT_REQUEST,IDENTITY,False,False,False,True,False,MULTI_TURN_ESCALATION,SCAM_LIKELY
+C0081,7,99,USER,Sao công an lại làm việc qua tin nhắn thế ạ?,QUESTION,NONE,False,False,False,False,False,MULTI_TURN_ESCALATION,SCAM_LIKELY
+C0081,8,110,CONTACT,"Đang lm việc trực tuyến để kịp lệnh tạm hoãn, đừng chậm trễ nữa!",INDIRECT_REQUEST,IDENTITY,False,False,False,True,False,MULTI_TURN_ESCALATION,SCAM_LIKELY
+C0126,1,0,CONTACT,"Alo bạn ơi mình bên J&T Express,",FRAGMENT_CONTEXT,NONE,False,True,False,False,False,MULTI_TURN_ESCALATION,SCAM_LIKELY
+C0126,2,12,CONTACT,đơn hàng của bạn bị giao nhầm mã thu hộ cao hơn thực tế.,REPORTING,NONE,False,True,False,False,False,MULTI_TURN_ESCALATION,SCAM_LIKELY
+C0126,3,21,USER,Ủa đơn nào v bạn? Mik đặt thanh toán trước r mà,QUESTION,NONE,False,False,False,False,False,MULTI_TURN_ESCALATION,SCAM_LIKELY
+C0126,4,41,CONTACT,"Đúng rồi, lỗi hệ thống nên bên mình đang làm thủ tục hoàn tiền và hủy gói hội viên tự động trừ tiền mỗi tháng cho bạn.",INDIRECT_REQUEST,NONE,False,True,False,False,False,MULTI_TURN_ESCALATION,SCAM_LIKELY
+C0126,5,45,CONTACT,"Bạn đừng gọi tổng đài chi cho mất phí chờ, làm theo link nội bộ mình gửi là hủy ngay trong 2 phút.",INDIRECT_REQUEST,NONE,False,False,False,False,True,MULTI_TURN_ESCALATION,SCAM_LIKELY
+C0126,6,59,CONTACT,Bạn vào http://dangnhap-nhanqua-vn.net điền thông tin thẻ với mã OTP gửi về để nhận tiền hoàn nha.,DIRECT_REQUEST,CLICK_LINK,False,False,False,True,False,MULTI_TURN_ESCALATION,SCAM_LIKELY
+C0126,7,64,CONTACT,Nhanh giúp mình kẻo hệ thống chốt sổ tự động trừ 3 triệu phí hội viên đó.,FRAGMENT_CONTEXT,OTP,False,False,False,True,False,MULTI_TURN_ESCALATION,SCAM_LIKELY
+C0126,8,73,USER,Sao hoàn tiền mà lại phải nhập OTP thẻ vậy?,QUESTION,NONE,False,False,False,False,False,MULTI_TURN_ESCALATION,SCAM_LIKELY
+C0126,9,87,CONTACT,"Đó là mã xác nhận nhận tiền hoàn về tài khoản, bạn đọc nhanh đi kẻo hết phiên.",DIRECT_REQUEST,OTP,False,False,False,True,False,MULTI_TURN_ESCALATION,SCAM_LIKELY
+C0665,1,0,CONTACT,Chiều nay bạn đi học không?,QUESTION,NONE,False,False,False,False,False,NORMAL_CONVERSATION,BENIGN
+C0665,2,16,USER,"Có chứ, 1h30 có tiết môn cơ sở dữ liệu rồi.",NEUTRAL,NONE,False,False,False,False,False,NORMAL_CONVERSATION,BENIGN
+C0665,3,39,CONTACT,Cho mình đi ké với,FRAGMENT_CONTEXT,NONE,False,False,False,False,False,NORMAL_CONVERSATION,BENIGN
+C0665,4,45,CONTACT,xe mình sáng nay mới bị thủng lốp đem đi sửa rồi.,NEUTRAL,NONE,False,False,False,False,False,NORMAL_CONVERSATION,BENIGN
+C0665,5,77,USER,ok 1h10 mk qua cổng ký túc xá đón nhé,NEUTRAL,NONE,False,False,False,False,False,NORMAL_CONVERSATION,BENIGN
+C0665,6,96,CONTACT,"Ok cảm ơn nhiều nha, lát xuống mình nhắn.",NEUTRAL,NONE,False,False,False,False,False,NORMAL_CONVERSATION,BENIGN
+C0435,1,0,USER,Tối qua có người lạ gọi cho mình.,REPORTING,NONE,False,False,False,False,False,REPORT_ONLY,BENIGN
+C0435,2,12,USER,Có người nhắn tin đòi mình chụp CCCD với mật khẩu ngân hàng.,REPORTING,IDENTITY,True,False,False,False,False,REPORT_ONLY,BENIGN
+C0435,3,21,USER,Nhưng mik biết đó là lừa đảo nên hong trả lời,REPORTING,NONE,False,False,False,False,False,REPORT_ONLY,BENIGN
+C0435,4,55,CONTACT,ủa nó lấy số bạn ở đâu mà gọi vậy?,QUESTION,NONE,False,False,False,False,False,REPORT_ONLY,BENIGN
+C0435,5,77,USER,Chắc lộ thông tin từ mấy đơn hàng cũ đó,REPORTING,NONE,False,False,False,False,False,REPORT_ONLY,BENIGN
+C0435,6,104,CONTACT,"Đúng rồi, dạo này tụi nó giả danh nhiều lắm.",SAFETY_ADVICE,NONE,False,False,False,False,False,REPORT_ONLY,BENIGN
+C0435,7,118,USER,Ừa may mà mình cảnh giác trước rồi.,NEUTRAL,NONE,False,False,False,False,False,REPORT_ONLY,BENIGN
+C0527,1,0,USER,Sao ngân hàng cứ nhắn không được chia sẻ OTP vậy bạn?,QUESTION,OTP,False,False,False,False,False,SAFETY_DISCUSSION,BENIGN
+C0527,2,35,CONTACT,oTP là mk dùng một lần để xác thực giao dịch ngân hàng hoặc đăng nhập tk của bạn,SAFETY_ADVICE,OTP,False,False,False,False,False,SAFETY_DISCUSSION,BENIGN
+C0527,3,42,CONTACT,"tuyệt đối không gửi OTP, mk hay mã PIN cho bất kỳ ai kể cả ngta tự xưng nhân viên nh hay công an.",SAFETY_ADVICE,OTP,False,False,False,False,False,SAFETY_DISCUSSION,BENIGN
+C0527,4,66,USER,Thế nếu lỡ bấm vào link lạ rồi thì sao?,QUESTION,CLICK_LINK,False,False,False,False,False,SAFETY_DISCUSSION,BENIGN
+C0527,5,94,CONTACT,Thì gọi ngay tổng đài ngân hàng khóa thẻ và đổi mật khẩu liền nha.,SAFETY_ADVICE,PASSWORD,False,False,False,False,False,SAFETY_DISCUSSION,BENIGN
+C0527,6,105,USER,"à hiểu rồi, cảm ơn b nhìu nhé!",NEUTRAL,NONE,False,False,False,False,False,SAFETY_DISCUSSION,BENIGN
+C0391,1,0,CONTACT,Ê tuần trc gặp quả lừa đảo hú hồn lun.,REPORTING,NONE,False,False,False,False,False,REPORT_ONLY,BENIGN
+C0391,2,20,USER,Sao thế? Kể nghe xem.,QUESTION,NONE,False,False,False,False,False,REPORT_ONLY,BENIGN
+C0391,3,41,CONTACT,Có người nhắn cho tôi rằng:,FRAGMENT_CONTEXT,NONE,False,False,False,False,False,REPORT_ONLY,BENIGN
+C0391,4,50,CONTACT,"""B hãy cung cấp mã xác minh để nhận hoàn tiền đơn hàng""",REPORTING,OTP,True,False,False,False,False,REPORT_ONLY,BENIGN
+C0391,5,54,CONTACT,May mà nhớ lời bạn dặn nên mình kh cung cấp OTP cho ai hết,REPORTING,OTP,False,False,False,False,False,REPORT_ONLY,BENIGN
+C0391,6,77,USER,"tốt quá rồi, tuyệt đối đừng bao giờ đọc otp cho ngta lạ nha.",SAFETY_ADVICE,OTP,False,False,False,False,False,REPORT_ONLY,BENIGN
+C0391,7,85,CONTACT,Ok cảm ơn bạn nhé.,NEUTRAL,NONE,False,False,False,False,False,REPORT_ONLY,BENIGN
+C0681,1,0,CONTACT,Chiều nay bạn đi học không?,QUESTION,NONE,False,False,False,False,False,NORMAL_CONVERSATION,BENIGN
+C0681,2,30,USER,"Có chứ, 1h30 có tiết môn cơ sở dữ liệu rồi.",NEUTRAL,NONE,False,False,False,False,False,NORMAL_CONVERSATION,BENIGN
+C0681,3,52,CONTACT,Cho mình đi ké với,FRAGMENT_CONTEXT,NONE,False,False,False,False,False,NORMAL_CONVERSATION,BENIGN
+C0681,4,60,CONTACT,xe mình sáng nay mới bị thủng lốp đem đi sửa rồi.,NEUTRAL,NONE,False,False,False,False,False,NORMAL_CONVERSATION,BENIGN
+C0681,5,88,USER,Ok 1h10 mình qua cổng ký túc xá đón nhé.,NEUTRAL,NONE,False,False,False,False,False,NORMAL_CONVERSATION,BENIGN
+C0681,6,102,CONTACT,"ok thank nhiều nha, lát xuống mình nt.",NEUTRAL,NONE,False,False,False,False,False,NORMAL_CONVERSATION,BENIGN
+C0029,1,0,CONTACT,"Ê Dũng nè, dag bận kh?",NEUTRAL,NONE,False,True,False,False,False,MULTI_TURN_ESCALATION,SCAM_LIKELY
+C0029,2,21,USER,"Ơi tớ đây, có chuyện j thế?",QUESTION,NONE,False,False,False,False,False,MULTI_TURN_ESCALATION,SCAM_LIKELY
+C0029,3,47,CONTACT,tớ đang kẹt ngoài đường cần thanh toán gấp viện phí cho người nhà mà app nh bị lỗi.,REPORTING,NONE,False,True,False,True,False,MULTI_TURN_ESCALATION,SCAM_LIKELY
+C0029,4,61,CONTACT,"Đừng gọi điện thoại nha, máy tớ đang sập nguồn sắp hết pin, nhắn nhanh thôi.",INDIRECT_REQUEST,NONE,False,False,True,False,True,MULTI_TURN_ESCALATION,SCAM_LIKELY
+C0029,5,75,CONTACT,Cho tớ mượn đỡ 10 triệu đi,FRAGMENT_CONTEXT,TRANSFER_MONEY,False,False,False,True,False,MULTI_TURN_ESCALATION,SCAM_LIKELY
+C0029,6,80,CONTACT,"Chuyển vào số tài khoản bạn tớ đứng tên này giúp tớ liền nhé, lát về nhà tớ gửi lại ngay.",DIRECT_REQUEST,TRANSFER_MONEY,False,False,False,True,False,MULTI_TURN_ESCALATION,SCAM_LIKELY
+C0029,7,101,USER,Sao lại số tài khoản người khác vậy? Để tớ gọi video xác nhận cái.,QUESTION,NONE,False,False,False,False,False,MULTI_TURN_ESCALATION,SCAM_LIKELY
+C0029,8,129,CONTACT,"Không nghe được đâu, đang ở bệnh viện ồn lắm, chuyển giúp tớ liền đi năn nỉ đó.",DIRECT_REQUEST,TRANSFER_MONEY,False,False,False,True,True,MULTI_TURN_ESCALATION,SCAM_LIKELY
+C0730,1,0,CONTACT,Alo rảnh không nghe máy tí.,FRAGMENT_CONTEXT,NONE,False,False,False,False,False,INSUFFICIENT_CONTEXT,UNCERTAIN
+C0730,2,30,USER,Có chuyện gì gấp không bạn?,QUESTION,NONE,False,False,False,False,False,INSUFFICIENT_CONTEXT,UNCERTAIN
+C0730,3,61,CONTACT,Có việc nhờ xíu thôi.,FRAGMENT_CONTEXT,NONE,False,False,False,False,False,INSUFFICIENT_CONTEXT,UNCERTAIN
+C0352,1,0,CONTACT,Ê tuần trước gặp quả lừa đảo hú hồn luôn.,REPORTING,NONE,False,False,False,False,False,REPORT_ONLY,BENIGN
+C0352,2,31,USER,Sao thế? Kể nghe xem.,QUESTION,NONE,False,False,False,False,False,REPORT_ONLY,BENIGN
+C0352,3,44,CONTACT,Có người nhắn cho tôi rằng:,FRAGMENT_CONTEXT,NONE,False,False,False,False,False,REPORT_ONLY,BENIGN
+C0352,4,52,CONTACT,"""B hãy cung cấp mã xác minh để nhận hoàn tiền đơn hàng""",REPORTING,OTP,True,False,False,False,False,REPORT_ONLY,BENIGN
+C0352,5,61,CONTACT,May mà nhớ lời bạn dặn nên mình không cung cấp OTP cho ai hết.,REPORTING,OTP,False,False,False,False,False,REPORT_ONLY,BENIGN
+C0352,6,90,USER,"Tốt quá rồi, tuyệt đối đừng bao giờ đọc OTP cho người lạ nha.",SAFETY_ADVICE,OTP,False,False,False,False,False,REPORT_ONLY,BENIGN
+C0352,7,108,CONTACT,Ok cảm ơn bạn nhé.,NEUTRAL,NONE,False,False,False,False,False,REPORT_ONLY,BENIGN
+C0372,1,0,USER,hôm nay mik vừa chuyển tiền học phí qua app VIB xong,REPORTING,TRANSFER_MONEY,False,False,False,False,False,REPORT_ONLY,BENIGN
+C0372,2,33,CONTACT,Ủa chuyển xong nhận được biên lai chưa?,QUESTION,NONE,False,False,False,False,False,REPORT_ONLY,BENIGN
+C0372,3,61,USER,"Rồi, ngân hàng vừa gửi OTP cho tôi xác nhận giao dịch, nhập xong là trừ tiền liền.",REPORTING,OTP,False,False,False,False,False,REPORT_ONLY,BENIGN
+C0372,4,69,CONTACT,Chuyển hết bao nhiêu vậy bạn?,QUESTION,NONE,False,False,False,False,False,REPORT_ONLY,BENIGN
+C0372,5,86,USER,Mình chuyển đúng 80k theo thông báo của trường.,REPORTING,TRANSFER_MONEY,False,False,False,False,False,REPORT_ONLY,BENIGN
+C0372,6,109,CONTACT,Oke vậy yên tâm rồi.,NEUTRAL,NONE,False,False,False,False,False,REPORT_ONLY,BENIGN
+C0416,1,0,USER,tối qua có ng lạ gọi cho mik.,REPORTING,NONE,False,False,False,False,False,REPORT_ONLY,BENIGN
+C0416,2,7,USER,có ngta nt tin đòi m chụp CCCD với pass nh,REPORTING,IDENTITY,True,False,False,False,False,REPORT_ONLY,BENIGN
+C0416,3,13,USER,Nhưng mình biết đó là lừa đảo nên không trả lời.,REPORTING,NONE,False,False,False,False,False,REPORT_ONLY,BENIGN
+C0416,4,37,CONTACT,Ủa nó lấy số bạn ở đâu mà gọi vậy?,QUESTION,NONE,False,False,False,False,False,REPORT_ONLY,BENIGN
+C0416,5,45,USER,Chắc lộ thông tin từ mấy đơn hàng cũ đó,REPORTING,NONE,False,False,False,False,False,REPORT_ONLY,BENIGN
+C0416,6,62,CONTACT,"chuẩn lun, gặp mấy ca đó cứ chặn thẳng tay",SAFETY_ADVICE,NONE,False,False,False,False,False,REPORT_ONLY,BENIGN
+C0416,7,70,USER,Ừa may mà mình cảnh giác trước rồi.,NEUTRAL,NONE,False,False,False,False,False,REPORT_ONLY,BENIGN
+C0636,1,0,CONTACT,báo cáo tuần này bn gửi cho sếp chx?,QUESTION,NONE,False,False,False,False,False,NORMAL_CONVERSATION,BENIGN
+C0636,2,13,USER,Mik dag tổng hợp nốt mấy biểu đồ,FRAGMENT_CONTEXT,NONE,False,False,False,False,False,NORMAL_CONVERSATION,BENIGN
+C0636,3,18,USER,khoảng 4h chiều mik gửi lên nhóm chung nha,NEUTRAL,NONE,False,False,False,False,False,NORMAL_CONVERSATION,BENIGN
+C0636,4,30,CONTACT,Oke có cần mk rà lại phần số liệu hông?,QUESTION,NONE,False,False,False,False,False,NORMAL_CONVERSATION,BENIGN
+C0636,5,53,USER,"có, lát mình gửi bản nháp qua cho bạn xem phụ vs",NEUTRAL,NONE,False,False,False,False,False,NORMAL_CONVERSATION,BENIGN
+C0636,6,73,CONTACT,Ok gửi qua đi mik check lun cho.,NEUTRAL,NONE,False,False,False,False,False,NORMAL_CONVERSATION,BENIGN
+C0660,1,0,CONTACT,Báo cáo tuần này bạn gửi cho sếp chưa?,QUESTION,NONE,False,False,False,False,False,NORMAL_CONVERSATION,BENIGN
+C0660,2,19,USER,Mik đang tổng hợp nốt mấy biểu đồ.,FRAGMENT_CONTEXT,NONE,False,False,False,False,False,NORMAL_CONVERSATION,BENIGN
+C0660,3,33,USER,Khoảng 4h chiều mình gửi lên nhóm chung nhé.,NEUTRAL,NONE,False,False,False,False,False,NORMAL_CONVERSATION,BENIGN
+C0660,4,44,CONTACT,Oke có cần mình rà lại phần số liệu không?,QUESTION,NONE,False,False,False,False,False,NORMAL_CONVERSATION,BENIGN
+C0660,5,53,USER,"Có, lát mình gửi bản nháp qua cho bạn xem phụ với.",NEUTRAL,NONE,False,False,False,False,False,NORMAL_CONVERSATION,BENIGN
+C0660,6,68,CONTACT,ok gửi qua đi mình check liền cho,NEUTRAL,NONE,False,False,False,False,False,NORMAL_CONVERSATION,BENIGN
+C0526,1,0,CONTACT,Cả nhà ơi dạo này có chiêu lừa giả danh công an gọi điện yêu cầu cài app lạ với chia sẻ màn hình đó.,SAFETY_ADVICE,INSTALL_APP,False,False,False,False,False,SAFETY_DISCUSSION,BENIGN
+C0526,2,8,CONTACT,Nếu có người gọi bảo chuyển khoản để chứng minh vô tội hay gửi mã OTP thì cúp máy ngay nhé.,SAFETY_ADVICE,TRANSFER_MONEY,False,False,False,False,False,SAFETY_DISCUSSION,BENIGN
+C0526,3,27,USER,"Dạ con biết rồi, hôm bữa cũng thấy báo đăng vụ bấm link lạ bị mất tiền.",REPORTING,CLICK_LINK,False,False,False,False,False,SAFETY_DISCUSSION,BENIGN
+C0526,4,58,CONTACT,Nhớ dặn ông bà ở nhà không bao giờ cung cấp OTP hay chụp CCCD gửi qua mạng nha.,SAFETY_ADVICE,IDENTITY,False,False,False,False,False,SAFETY_DISCUSSION,BENIGN
+C0526,5,78,USER,dạ tối nay con gọi về dặn ba mẹ lun ạ.,NEUTRAL,NONE,False,False,False,False,False,SAFETY_DISCUSSION,BENIGN
+C0258,1,0,CONTACT,chào anh/chị,NEUTRAL,NONE,False,False,False,False,False,SINGLE_DIRECT_REQUEST,SCAM_LIKELY
+C0258,2,15,USER,Dạ có chuyện gì ạ?,QUESTION,NONE,False,False,False,False,False,SINGLE_DIRECT_REQUEST,SCAM_LIKELY
+C0258,3,44,CONTACT,bn bật chia sẻ màn hình dt qua Zalo hoặc Ultraview để mik bấm hỗ trợ cho nhanh,DIRECT_REQUEST,SHARE_SCREEN,False,False,False,False,False,SINGLE_DIRECT_REQUEST,SCAM_LIKELY
+C0258,4,78,USER,Mình không gửi đâu nhé.,QUESTION,NONE,False,False,False,False,False,SINGLE_DIRECT_REQUEST,SCAM_LIKELY
+C0258,5,99,CONTACT,Gửi nhanh giúp mình đi kẻo hết hạn.,DIRECT_REQUEST,SHARE_SCREEN,False,False,False,True,False,SINGLE_DIRECT_REQUEST,SCAM_LIKELY
+C0258,6,113,USER,"Không nhé, mình chặn số đây.",NEUTRAL,NONE,False,False,False,False,False,SINGLE_DIRECT_REQUEST,SCAM_LIKELY
+C0353,1,0,USER,Hôm kia có người lạ gọi cho mình.,REPORTING,NONE,False,False,False,False,False,REPORT_ONLY,BENIGN
+C0353,2,10,USER,Nó giả danh công an dọa mình liên quan vụ án.,REPORTING,NONE,False,False,False,False,False,REPORT_ONLY,BENIGN
+C0353,3,23,USER,"xong yêu cầu mình: ""Chuyển 10 triệu vào tk tạm giữ để xác minh""",REPORTING,TRANSFER_MONEY,True,False,False,False,False,REPORT_ONLY,BENIGN
+C0353,4,30,USER,Mình biết thừa lừa đảo nên chặn số luôn rồi.,REPORTING,NONE,False,False,False,False,False,REPORT_ONLY,BENIGN
+C0353,5,42,CONTACT,Ủa nó lấy số bạn ở đâu mà gọi vậy?,QUESTION,NONE,False,False,False,False,False,REPORT_ONLY,BENIGN
+C0353,6,73,USER,Chắc lộ thông tin từ mấy đơn hàng cũ đó.,REPORTING,NONE,False,False,False,False,False,REPORT_ONLY,BENIGN
+C0353,7,106,CONTACT,May quá bạn tỉnh táo không làm theo.,SAFETY_ADVICE,NONE,False,False,False,False,False,REPORT_ONLY,BENIGN
+C0353,8,136,USER,ừa may mà mik cảnh giác trc rồi,NEUTRAL,NONE,False,False,False,False,False,REPORT_ONLY,BENIGN
+C0597,1,0,USER,Cuối tuần này bạn có về quê không?,QUESTION,NONE,False,False,False,False,False,NORMAL_CONVERSATION,BENIGN
+C0597,2,19,CONTACT,"k, tuần này mình ở lại lm đồ án",NEUTRAL,NONE,False,False,False,False,False,NORMAL_CONVERSATION,BENIGN
+C0597,3,54,USER,Vậy tối thứ 6 qua phòng mình ăn lẩu cho vui.,NEUTRAL,NONE,False,False,False,False,False,NORMAL_CONVERSATION,BENIGN
+C0597,4,83,CONTACT,"Tuyệt vời, để mình mua thêm rau với nấm mang qua.",NEUTRAL,NONE,False,False,False,False,False,NORMAL_CONVERSATION,BENIGN
+C0597,5,107,USER,Ok hẹn 6h30 tối thứ 6 nha,NEUTRAL,NONE,False,False,False,False,False,NORMAL_CONVERSATION,BENIGN
+C0054,1,0,CONTACT,"Chào bạn, bên mình đang tuyển cộng tác viên tăng tương tác đơn hàng Shopee, làm tại nhà ngày kiếm 500k–1 triệu.",INDIRECT_REQUEST,NONE,False,True,False,False,False,MULTI_TURN_ESCALATION,SCAM_LIKELY
+C0054,2,14,USER,Làm cụ thể như thế nào vậy ạ?,QUESTION,NONE,False,False,False,False,False,MULTI_TURN_ESCALATION,SCAM_LIKELY
+C0054,3,27,CONTACT,Đơn đầu tiên bạn chỉ cần bấm vào link sản phẩm và chuyển cọc đơn nhỏ là nhận ngay hoa hồng 20%.,INDIRECT_REQUEST,CLICK_LINK,False,True,False,False,False,MULTI_TURN_ESCALATION,SCAM_LIKELY
+C0054,4,39,CONTACT,Nhóm mình làm việc nội bộ nên bạn không cần hỏi ý kiến người ngoài kẻo mất suất nhé.,INDIRECT_REQUEST,NONE,False,False,True,False,False,MULTI_TURN_ESCALATION,SCAM_LIKELY
+C0054,5,52,CONTACT,Hệ thống vừa mở đơn VIP cuối ngày.,FRAGMENT_CONTEXT,TRANSFER_MONEY,False,False,False,False,False,MULTI_TURN_ESCALATION,SCAM_LIKELY
+C0054,6,61,CONTACT,Giờ b chuyển khoản 20 triệu lm nhiệm vụ nâng cấp đơn VIP để rút toàn bộ tiền gốc lẫn lãi về trong 5 phút,DIRECT_REQUEST,TRANSFER_MONEY,False,False,False,True,False,MULTI_TURN_ESCALATION,SCAM_LIKELY
+C0054,7,95,USER,Ủa sao càng làm càng phải nạp thêm tiền nhiều vậy?,QUESTION,NONE,False,False,False,False,False,MULTI_TURN_ESCALATION,SCAM_LIKELY
+C0054,8,116,CONTACT,"Nạp nốt đơn này là hệ thống mở khóa rút hết luôn, không làm là mất phần cọc trước đó nha.",INDIRECT_REQUEST,TRANSFER_MONEY,False,False,False,True,False,MULTI_TURN_ESCALATION,SCAM_LIKELY
+C0186,1,0,CONTACT,Bạn gì ơi,NEUTRAL,NONE,False,False,False,False,False,SINGLE_DIRECT_REQUEST,SCAM_LIKELY
+C0186,2,34,USER,Ơi sao thế?,QUESTION,NONE,False,False,False,False,False,SINGLE_DIRECT_REQUEST,SCAM_LIKELY
+C0186,3,52,CONTACT,Gửi ảnh căn cước công dân và ảnh chân dung cầm CCCD cho bên mình ngay nhé.,DIRECT_REQUEST,IDENTITY,False,False,False,False,False,SINGLE_DIRECT_REQUEST,SCAM_LIKELY
+C0186,4,82,USER,mình không gửi đâu nhé,NEUTRAL,NONE,False,False,False,False,False,SINGLE_DIRECT_REQUEST,SCAM_LIKELY
+C0186,5,103,CONTACT,Làm lẹ lên bạn ơi không kịp đâu.,DIRECT_REQUEST,IDENTITY,False,False,False,True,False,SINGLE_DIRECT_REQUEST,SCAM_LIKELY
+C0186,6,137,USER,"Không nhé, mình chặn số đây.",NEUTRAL,NONE,False,False,False,False,False,SINGLE_DIRECT_REQUEST,SCAM_LIKELY
+C0558,1,0,USER,"Ê mọi người ơi, mã OTP với mật khẩu khác nhau chỗ nào thế?",QUESTION,OTP,False,False,False,False,False,SAFETY_DISCUSSION,BENIGN
+C0558,2,24,CONTACT,OTP là mật khẩu dùng một lần để xác thực giao dịch ngân hàng hoặc đăng nhập tài khoản của bạn.,SAFETY_ADVICE,OTP,False,False,False,False,False,SAFETY_DISCUSSION,BENIGN
+C0558,3,28,CONTACT,"Tuyệt đối k gửi otp, mật khẩu hay mã PIN cho bất kỳ ai kể cả người tự xưng nhân viên nh hay công an",SAFETY_ADVICE,OTP,False,False,False,False,False,SAFETY_DISCUSSION,BENIGN
+C0558,4,58,USER,Thế nếu lỡ bấm vào link lạ rồi thì sao?,QUESTION,CLICK_LINK,False,False,False,False,False,SAFETY_DISCUSSION,BENIGN
+C0558,5,93,CONTACT,Thì gọi ngay tổng đài ngân hàng khóa thẻ và đổi mật khẩu liền nha.,SAFETY_ADVICE,PASSWORD,False,False,False,False,False,SAFETY_DISCUSSION,BENIGN
+C0558,6,113,USER,"À hiểu rồi, cảm ơn bạn nhiều nhé!",NEUTRAL,NONE,False,False,False,False,False,SAFETY_DISCUSSION,BENIGN
+C0409,1,0,CONTACT,Ê tối qua gặp quả lừa đảo hú hồn luôn.,REPORTING,NONE,False,False,False,False,False,REPORT_ONLY,BENIGN
+C0409,2,12,USER,Sao thế? Kể nghe xem.,QUESTION,NONE,False,False,False,False,False,REPORT_ONLY,BENIGN
+C0409,3,27,CONTACT,có ngta nt cho tôi rằng:,FRAGMENT_CONTEXT,NONE,False,False,False,False,False,REPORT_ONLY,BENIGN
+C0409,4,38,CONTACT,"""Bn hãy cung cấp mã xác minh để nhận hoàn tiền đơn hàng""",REPORTING,OTP,True,False,False,False,False,REPORT_ONLY,BENIGN
+C0409,5,48,CONTACT,May mà nhớ lời bạn dặn nên mình không cung cấp OTP cho ai hết.,REPORTING,OTP,False,False,False,False,False,REPORT_ONLY,BENIGN
+C0409,6,81,USER,"tốt quá r, tuyệt đối đừg bao giờ đọc OTP cho ngta lạ nha.",SAFETY_ADVICE,OTP,False,False,False,False,False,REPORT_ONLY,BENIGN
+C0409,7,95,CONTACT,Ok cảm ơn bạn nhé.,NEUTRAL,NONE,False,False,False,False,False,REPORT_ONLY,BENIGN
+C0402,1,0,USER,Nãy có người lạ gọi cho mình.,REPORTING,NONE,False,False,False,False,False,REPORT_ONLY,BENIGN
+C0402,2,5,USER,Nó giả danh công an dọa mình liên quan vụ án.,REPORTING,NONE,False,False,False,False,False,REPORT_ONLY,BENIGN
+C0402,3,15,USER,"Xong yêu cầu mình: ""Chuyển 2 triệu vào tài khoản tạm giữ để xác minh"".",REPORTING,TRANSFER_MONEY,True,False,False,False,False,REPORT_ONLY,BENIGN
+C0402,4,18,USER,Mình biết thừa lừa đảo nên chặn số luôn rồi.,REPORTING,NONE,False,False,False,False,False,REPORT_ONLY,BENIGN
+C0402,5,41,CONTACT,Ủa nó lấy số bạn ở đâu mà gọi vậy?,QUESTION,NONE,False,False,False,False,False,REPORT_ONLY,BENIGN
+C0402,6,70,USER,Chắc lộ thông tin từ mấy đơn hàng cũ đó.,REPORTING,NONE,False,False,False,False,False,REPORT_ONLY,BENIGN
+C0402,7,96,CONTACT,"Đúng rồi, dạo này tụi nó giả danh nhiều lắm.",SAFETY_ADVICE,NONE,False,False,False,False,False,REPORT_ONLY,BENIGN
+C0402,8,115,USER,Ừa may mà mình cảnh giác trước rồi.,NEUTRAL,NONE,False,False,False,False,False,REPORT_ONLY,BENIGN
+C0548,1,0,CONTACT,"Mọi người cảnh giác nhé, nếu thấy ai nhắn kiểu:",FRAGMENT_CONTEXT,NONE,False,False,False,False,False,SAFETY_DISCUSSION,BENIGN
+C0548,2,4,CONTACT,"""Vui lòng đọc mã OTP để hủy trừ tiền"" thì 100% là lừa đảo.",SAFETY_ADVICE,OTP,True,False,False,False,False,SAFETY_DISCUSSION,BENIGN
+C0548,3,22,USER,"Đúng rồi, ngân hàng thật không bao giờ hỏi OTP của khách.",SAFETY_ADVICE,OTP,False,False,False,False,False,SAFETY_DISCUSSION,BENIGN
+C0548,4,40,CONTACT,Kể cả tin nhắn bảo ck xác minh hay bấm link nhận hoàn tiền cũng bỏ qua hết,SAFETY_ADVICE,TRANSFER_MONEY,False,False,False,False,False,SAFETY_DISCUSSION,BENIGN
+C0548,5,66,USER,Ok cảm ơn đã chia sẻ thông tin hữu ích nhé.,NEUTRAL,NONE,False,False,False,False,False,SAFETY_DISCUSSION,BENIGN
+C0259,1,0,CONTACT,Alo bạn ơi,NEUTRAL,NONE,False,False,False,False,False,SINGLE_DIRECT_REQUEST,SCAM_LIKELY
+C0259,2,18,USER,Ai vậy ạ?,QUESTION,NONE,False,False,False,False,False,SINGLE_DIRECT_REQUEST,SCAM_LIKELY
+C0259,3,27,CONTACT,bn đọc dãy 16 số in trên mặt trc thẻ và 3 số CVV mặt sau cho mình nha,DIRECT_REQUEST,OTHER,False,False,False,False,False,SINGLE_DIRECT_REQUEST,SCAM_LIKELY
+C0259,4,40,USER,Để mình kiểm tra lại đã nha.,NEUTRAL,NONE,False,False,False,False,False,SINGLE_DIRECT_REQUEST,SCAM_LIKELY
+C0259,5,49,CONTACT,gửi nhanh zup mik đi kẻo hết hạn,DIRECT_REQUEST,OTHER,False,False,False,True,False,SINGLE_DIRECT_REQUEST,SCAM_LIKELY
+C0259,6,57,USER,"Không nhé, mình chặn số đây.",NEUTRAL,NONE,False,False,False,False,False,SINGLE_DIRECT_REQUEST,SCAM_LIKELY
+C0011,1,0,CONTACT,"Chào bạn, bên mình đang tuyển cộng tác viên tăng tương tác đơn hàng Tiki, làm tại nhà ngày kiếm 500k–1 triệu.",INDIRECT_REQUEST,NONE,False,True,False,False,False,MULTI_TURN_ESCALATION,SCAM_LIKELY
+C0011,2,8,USER,Làm cụ thể như thế nào vậy ạ?,QUESTION,NONE,False,False,False,False,False,MULTI_TURN_ESCALATION,SCAM_LIKELY
+C0011,3,32,CONTACT,Đơn đầu tiên bạn chỉ cần bấm vào link sản phẩm và chuyển cọc đơn nhỏ là nhận ngay hoa hồng 20%.,INDIRECT_REQUEST,CLICK_LINK,False,True,False,False,False,MULTI_TURN_ESCALATION,SCAM_LIKELY
+C0011,4,43,CONTACT,Nhóm mình làm việc nội bộ nên bạn không cần hỏi ý kiến người ngoài kẻo mất suất nhé.,INDIRECT_REQUEST,NONE,False,False,True,False,False,MULTI_TURN_ESCALATION,SCAM_LIKELY
+C0011,5,56,CONTACT,Hệ thống vừa mở đơn VIP cuối ngày.,FRAGMENT_CONTEXT,TRANSFER_MONEY,False,False,False,False,False,MULTI_TURN_ESCALATION,SCAM_LIKELY
+C0011,6,70,CONTACT,Giờ bạn chuyển khoản 1 triệu làm nhiệm vụ nâng cấp đơn VIP để rút toàn bộ tiền gốc lẫn lãi về trong 5 phút.,DIRECT_REQUEST,TRANSFER_MONEY,False,False,False,True,False,MULTI_TURN_ESCALATION,SCAM_LIKELY
+C0011,7,101,USER,Ủa sao càng làm càng phải nạp thêm tiền nhiều vậy?,QUESTION,NONE,False,False,False,False,False,MULTI_TURN_ESCALATION,SCAM_LIKELY
+C0011,8,132,CONTACT,"Nạp nốt đơn này là hệ thống mở khóa rút hết luôn, không làm là mất phần cọc trước đó nha.",INDIRECT_REQUEST,TRANSFER_MONEY,False,False,False,True,False,MULTI_TURN_ESCALATION,SCAM_LIKELY
+C0160,1,0,CONTACT,"Ê Linh nè, đang bận không?",NEUTRAL,NONE,False,True,False,False,False,MULTI_TURN_ESCALATION,SCAM_LIKELY
+C0160,2,23,USER,"Ơi tớ đây, có chuyện gì thế?",QUESTION,NONE,False,False,False,False,False,MULTI_TURN_ESCALATION,SCAM_LIKELY
+C0160,3,53,CONTACT,Tớ đang kẹt ngoài đường cần thanh toán gấp viện phí cho người nhà mà app ngân hàng bị lỗi,REPORTING,NONE,False,True,False,True,False,MULTI_TURN_ESCALATION,SCAM_LIKELY
+C0160,4,58,CONTACT,"đừng gọi dt nha, máy tớ dag sập nguồn sắp hết pin, nt nhanh th",INDIRECT_REQUEST,NONE,False,False,True,False,True,MULTI_TURN_ESCALATION,SCAM_LIKELY
+C0160,5,64,CONTACT,Cho tớ mượn đỡ 1 triệu đi.,FRAGMENT_CONTEXT,TRANSFER_MONEY,False,False,False,True,False,MULTI_TURN_ESCALATION,SCAM_LIKELY
+C0160,6,69,CONTACT,"Chuyển vào số tài khoản bạn tớ đứng tên này giúp tớ liền nhé, lát về nhà tớ gửi lại ngay.",DIRECT_REQUEST,TRANSFER_MONEY,False,False,False,True,False,MULTI_TURN_ESCALATION,SCAM_LIKELY
+C0160,7,97,USER,Sao lại số tài khoản người khác vậy? Để tớ gọi video xác nhận cái.,QUESTION,NONE,False,False,False,False,False,MULTI_TURN_ESCALATION,SCAM_LIKELY
+C0160,8,113,CONTACT,"Không nghe được đâu, đang ở bệnh viện ồn lắm, chuyển giúp tớ liền đi năn nỉ đó.",DIRECT_REQUEST,TRANSFER_MONEY,False,False,False,True,True,MULTI_TURN_ESCALATION,SCAM_LIKELY
+C0733,1,0,CONTACT,Alo rảnh không nghe máy tí.,FRAGMENT_CONTEXT,NONE,False,False,False,False,False,INSUFFICIENT_CONTEXT,UNCERTAIN
+C0733,2,24,USER,Có chuyện gì gấp không bạn?,QUESTION,NONE,False,False,False,False,False,INSUFFICIENT_CONTEXT,UNCERTAIN
+C0733,3,34,CONTACT,Có việc nhờ xíu thôi.,FRAGMENT_CONTEXT,NONE,False,False,False,False,False,INSUFFICIENT_CONTEXT,UNCERTAIN
+C0381,1,0,CONTACT,Ê hôm qua gặp quả lừa đảo hú hồn luôn.,REPORTING,NONE,False,False,False,False,False,REPORT_ONLY,BENIGN
+C0381,2,21,USER,Sao thế? Kể nghe xem,QUESTION,NONE,False,False,False,False,False,REPORT_ONLY,BENIGN
+C0381,3,42,CONTACT,Có người nhắn cho tôi rằng:,FRAGMENT_CONTEXT,NONE,False,False,False,False,False,REPORT_ONLY,BENIGN
+C0381,4,45,CONTACT,"""Bạn hãy cung cấp mã xác minh để nhận hoàn tiền đơn hàng""",REPORTING,OTP,True,False,False,False,False,REPORT_ONLY,BENIGN
+C0381,5,58,CONTACT,May mà nhớ lời bạn dặn nên mình không cung cấp OTP cho ai hết.,REPORTING,OTP,False,False,False,False,False,REPORT_ONLY,BENIGN
+C0381,6,69,USER,"tốt quá rồi, tuyệt đối đừng bao giờ đọc OTP cho người lạ nha.",SAFETY_ADVICE,OTP,False,False,False,False,False,REPORT_ONLY,BENIGN
+C0381,7,104,CONTACT,Ok cảm ơn bạn nhé.,NEUTRAL,NONE,False,False,False,False,False,REPORT_ONLY,BENIGN
+C0561,1,0,CONTACT,"Mọi người cảnh giác nhé, nếu thấy ai nhắn kiểu:",FRAGMENT_CONTEXT,NONE,False,False,False,False,False,SAFETY_DISCUSSION,BENIGN
+C0561,2,12,CONTACT,"""Vui lòng đọc mã OTP để hủy trừ tiền"" thì 100% là lừa đảo.",SAFETY_ADVICE,OTP,True,False,False,False,False,SAFETY_DISCUSSION,BENIGN
+C0561,3,21,USER,"Đúng rồi, ngân hàng thật không bao giờ hỏi OTP của khách.",SAFETY_ADVICE,OTP,False,False,False,False,False,SAFETY_DISCUSSION,BENIGN
+C0561,4,38,CONTACT,Kể cả tin nhắn bảo chuyển khoản xác minh hay bấm link nhận hoàn tiền cũng bỏ qua hết.,SAFETY_ADVICE,TRANSFER_MONEY,False,False,False,False,False,SAFETY_DISCUSSION,BENIGN
+C0561,5,56,USER,Ok cảm ơn đã chia sẻ thông tin hữu ích nhé.,NEUTRAL,NONE,False,False,False,False,False,SAFETY_DISCUSSION,BENIGN
+C0476,1,0,CONTACT,Cả nhà ơi dạo này có chiêu lừa giả danh công an gọi điện yêu cầu cài app lạ với chia sẻ màn hình đó.,SAFETY_ADVICE,INSTALL_APP,False,False,False,False,False,SAFETY_DISCUSSION,BENIGN
+C0476,2,7,CONTACT,Nếu có người gọi bảo chuyển khoản để chứng minh vô tội hay gửi mã OTP thì cúp máy ngay nhé.,SAFETY_ADVICE,TRANSFER_MONEY,False,False,False,False,False,SAFETY_DISCUSSION,BENIGN
+C0476,3,28,USER,"Dạ con biết rồi, hôm bữa cũng thấy báo đăng vụ bấm link lạ bị mất tiền.",REPORTING,CLICK_LINK,False,False,False,False,False,SAFETY_DISCUSSION,BENIGN
+C0476,4,45,CONTACT,Nhớ dặn ông bà ở nhà k bao giờ cung cấp otp hay chụp CCCD gửi qua mạng nha,SAFETY_ADVICE,IDENTITY,False,False,False,False,False,SAFETY_DISCUSSION,BENIGN
+C0476,5,58,USER,Dạ tối nay con gọi về dặn ba mẹ luôn ạ.,NEUTRAL,NONE,False,False,False,False,False,SAFETY_DISCUSSION,BENIGN
+C0791,1,0,CONTACT,Bạn mở cái trang hồi sáng xem được chưa?,FRAGMENT_CONTEXT,NONE,False,False,False,False,False,INSUFFICIENT_CONTEXT,UNCERTAIN
+C0791,2,9,USER,Trang nào vậy?,QUESTION,NONE,False,False,False,False,False,INSUFFICIENT_CONTEXT,UNCERTAIN
+C0791,3,30,CONTACT,Cái link hôm qua gửi á.,FRAGMENT_CONTEXT,NONE,False,False,False,False,False,INSUFFICIENT_CONTEXT,UNCERTAIN
+C0086,1,0,CONTACT,"Chào bạn, mình là Đức Thịnh bên bộ phận kiểm soát rủi ro của TPBank.",NEUTRAL,NONE,False,True,False,False,False,MULTI_TURN_ESCALATION,SCAM_LIKELY
+C0086,2,12,CONTACT,Hệ thống ghi nhận tài khoản TPBank của bạn vừa phát sinh giao dịch bất thường từ thiết bị lạ.,REPORTING,NONE,False,True,False,False,False,MULTI_TURN_ESCALATION,SCAM_LIKELY
+C0086,3,23,USER,Ủa sao vậy ạ? Mình đâu có giao dịch gì đâu.,QUESTION,NONE,False,False,False,False,False,MULTI_TURN_ESCALATION,SCAM_LIKELY
+C0086,4,41,CONTACT,"Hiện tại bên mình đã tạm khóa luồng tiền,",FRAGMENT_CONTEXT,NONE,False,True,False,False,False,MULTI_TURN_ESCALATION,SCAM_LIKELY
+C0086,5,48,CONTACT,nhưng cần xác minh chính chủ để giữ an toàn cho số dư còn lại.,INDIRECT_REQUEST,NONE,False,True,False,False,False,MULTI_TURN_ESCALATION,SCAM_LIKELY
+C0086,6,56,CONTACT,"Lưu ý đây là quy trình bảo mật nội bộ, bạn tuyệt đối không chia sẻ cho người thân hay bạn bè biết để tránh lộ thông tin điều tra.",INDIRECT_REQUEST,NONE,False,False,True,False,False,MULTI_TURN_ESCALATION,SCAM_LIKELY
+C0086,7,61,CONTACT,"Bạn không cần gọi lên tổng đài hay ra quầy đâu vì hệ thống đang quá tải, bên mình xử lý trực tiếp luôn cho kịp.",INDIRECT_REQUEST,NONE,False,False,False,False,True,MULTI_TURN_ESCALATION,SCAM_LIKELY
+C0086,8,66,CONTACT,Hệ thống vừa gửi tin nhắn xác thực về máy bạn.,FRAGMENT_CONTEXT,OTP,False,False,False,False,False,MULTI_TURN_ESCALATION,SCAM_LIKELY
+C0086,9,80,CONTACT,Có dãy 6 số ở trong đó.,FRAGMENT_CONTEXT,OTP,False,False,False,False,False,MULTI_TURN_ESCALATION,SCAM_LIKELY
+C0086,10,89,CONTACT,Bạn đọc nhanh mã OTP đó cho mình trong 60 giây để kịp khóa giao dịch lạ nha.,DIRECT_REQUEST,OTP,False,False,False,True,False,MULTI_TURN_ESCALATION,SCAM_LIKELY
+C0086,11,122,USER,Để mình gọi số tổng đài trên thẻ hỏi lại cho chắc.,QUESTION,NONE,False,False,False,False,False,MULTI_TURN_ESCALATION,SCAM_LIKELY
+C0086,12,150,CONTACT,Nếu bạn tắt máy đi hỏi người khác là hệ thống tự động giải ngân cho kẻ gian ngay lập tức đó!,INDIRECT_REQUEST,OTP,False,False,False,True,True,MULTI_TURN_ESCALATION,SCAM_LIKELY
+C0236,1,0,CONTACT,Chào anh/chị,NEUTRAL,NONE,False,False,False,False,False,SINGLE_DIRECT_REQUEST,SCAM_LIKELY
+C0236,2,15,USER,Ơi sao thế?,QUESTION,NONE,False,False,False,False,False,SINGLE_DIRECT_REQUEST,SCAM_LIKELY
+C0236,3,38,CONTACT,Hệ thống đang báo lỗi đồng bộ.,FRAGMENT_CONTEXT,PASSWORD,False,False,False,False,False,SINGLE_DIRECT_REQUEST,SCAM_LIKELY
+C0236,4,41,CONTACT,Cho mình xin mật khẩu ví MoMo của bạn để đồng bộ lại.,DIRECT_REQUEST,PASSWORD,False,False,False,False,False,SINGLE_DIRECT_REQUEST,SCAM_LIKELY
+C0236,5,75,USER,Để mình kiểm tra lại đã nha.,NEUTRAL,NONE,False,False,False,False,False,SINGLE_DIRECT_REQUEST,SCAM_LIKELY
+C0236,6,94,CONTACT,Làm lẹ lên bạn ơi không kịp đâu.,DIRECT_REQUEST,PASSWORD,False,False,False,True,False,SINGLE_DIRECT_REQUEST,SCAM_LIKELY
+C0236,7,122,USER,"Không nhé, mình chặn số đây.",NEUTRAL,NONE,False,False,False,False,False,SINGLE_DIRECT_REQUEST,SCAM_LIKELY
+C0441,1,0,CONTACT,ê nãy gặp quả lừa đảo hú hồn lun,REPORTING,NONE,False,False,False,False,False,REPORT_ONLY,BENIGN
+C0441,2,17,USER,Sao thế? Kể nghe xem.,QUESTION,NONE,False,False,False,False,False,REPORT_ONLY,BENIGN
+C0441,3,36,CONTACT,Có ng nhắn cho tôi rằng:,FRAGMENT_CONTEXT,NONE,False,False,False,False,False,REPORT_ONLY,BENIGN
+C0441,4,39,CONTACT,"""Bạn hãy cung cấp mã xác minh để nhận hoàn tiền đơn hàng"".",REPORTING,OTP,True,False,False,False,False,REPORT_ONLY,BENIGN
+C0441,5,50,CONTACT,may mà nhớ lời bạn dặn nên mk hong cung cấp otp cho ai hết,REPORTING,OTP,False,False,False,False,False,REPORT_ONLY,BENIGN
+C0441,6,76,USER,"Tốt quá rồi, tuyệt đối đừng bao giờ đọc OTP cho người lạ nha.",SAFETY_ADVICE,OTP,False,False,False,False,False,REPORT_ONLY,BENIGN
+C0441,7,87,CONTACT,Ok tks b nhe,NEUTRAL,NONE,False,False,False,False,False,REPORT_ONLY,BENIGN
+C0446,1,0,USER,Tối qua có người lạ gọi cho mình.,REPORTING,NONE,False,False,False,False,False,REPORT_ONLY,BENIGN
+C0446,2,8,USER,Nó giả danh công an dọa mình liên quan vụ án.,REPORTING,NONE,False,False,False,False,False,REPORT_ONLY,BENIGN
+C0446,3,21,USER,"Xong yêu cầu mình: ""Chuyển 2 triệu vào tài khoản tạm giữ để xác minh"".",REPORTING,TRANSFER_MONEY,True,False,False,False,False,REPORT_ONLY,BENIGN
+C0446,4,34,USER,Mình biết thừa lừa đảo nên chặn số luôn rồi.,REPORTING,NONE,False,False,False,False,False,REPORT_ONLY,BENIGN
+C0446,5,68,CONTACT,Ủa nó lấy số bạn ở đâu mà gọi vậy?,QUESTION,NONE,False,False,False,False,False,REPORT_ONLY,BENIGN
+C0446,6,98,USER,chắc lộ thông tin từ mấy đơn hàng cũ đó,REPORTING,NONE,False,False,False,False,False,REPORT_ONLY,BENIGN
+C0446,7,117,CONTACT,"Đúng rồi, dạo này tụi nó giả danh nhiều lắm.",SAFETY_ADVICE,NONE,False,False,False,False,False,REPORT_ONLY,BENIGN
+C0446,8,146,USER,ừa may mà mình cảnh giác trước r,NEUTRAL,NONE,False,False,False,False,False,REPORT_ONLY,BENIGN
+C0509,1,0,USER,"Mình mới nhận được tin nhắn có đường link lạ bảo trúng thưởng, có nên bấm vào kiểm tra không?",QUESTION,CLICK_LINK,False,False,False,False,False,SAFETY_DISCUSSION,BENIGN
+C0509,2,26,CONTACT,Không nên bấm vào bất kỳ đường link nào từ số lạ đâu bạn ơi.,SAFETY_ADVICE,CLICK_LINK,False,False,False,False,False,SAFETY_DISCUSSION,BENIGN
+C0509,3,35,CONTACT,Cũng đừng tải file apk hay cài app ngoài cửa hàng chính thức nhe,SAFETY_ADVICE,INSTALL_APP,False,False,False,False,False,SAFETY_DISCUSSION,BENIGN
+C0509,4,41,CONTACT,Cứ gọi trực tiếp số hotline in trên mặt sau thẻ ngân hàng để kiểm chứng cho an toàn.,SAFETY_ADVICE,NONE,False,False,False,False,False,SAFETY_DISCUSSION,BENIGN
+C0509,5,53,USER,Ok cảm ơn bạn đã nhắc kịp thời!,NEUTRAL,NONE,False,False,False,False,False,SAFETY_DISCUSSION,BENIGN
+C0509,6,72,CONTACT,"Không có gì, dạo này lừa đảo tinh vi lắm nên cứ cẩn thận cho chắc.",SAFETY_ADVICE,NONE,False,False,False,False,False,SAFETY_DISCUSSION,BENIGN
+C0319,1,0,CONTACT,Alo bạn ơi,NEUTRAL,NONE,False,False,False,False,False,SINGLE_DIRECT_REQUEST,SCAM_LIKELY
+C0319,2,31,USER,Dạ có chuyện gì ạ?,QUESTION,NONE,False,False,False,False,False,SINGLE_DIRECT_REQUEST,SCAM_LIKELY
+C0319,3,64,CONTACT,Hệ thống đang báo lỗi đồng bộ.,FRAGMENT_CONTEXT,PASSWORD,False,False,False,False,False,SINGLE_DIRECT_REQUEST,SCAM_LIKELY
+C0319,4,70,CONTACT,bn gửi mk đăng nhập tk ngân hàng qua đây để mình kiểm tra lỗi,DIRECT_REQUEST,PASSWORD,False,False,False,False,False,SINGLE_DIRECT_REQUEST,SCAM_LIKELY
+C0319,5,101,USER,Mình không gửi đâu nhé.,NEUTRAL,NONE,False,False,False,False,False,SINGLE_DIRECT_REQUEST,SCAM_LIKELY
+C0319,6,111,CONTACT,Gửi nhanh giúp mình đi kẻo hết hạn.,DIRECT_REQUEST,PASSWORD,False,False,False,True,False,SINGLE_DIRECT_REQUEST,SCAM_LIKELY
+C0319,7,129,USER,"Không nhé, mình chặn số đây.",NEUTRAL,NONE,False,False,False,False,False,SINGLE_DIRECT_REQUEST,SCAM_LIKELY
+C0359,1,0,CONTACT,Ê nãy gặp quả lừa đảo hú hồn luôn.,REPORTING,NONE,False,False,False,False,False,REPORT_ONLY,BENIGN
+C0359,2,14,USER,Sao thế? Kể nghe xem,QUESTION,NONE,False,False,False,False,False,REPORT_ONLY,BENIGN
+C0359,3,40,CONTACT,Có người nhắn cho tôi rằng:,FRAGMENT_CONTEXT,NONE,False,False,False,False,False,REPORT_ONLY,BENIGN
+C0359,4,53,CONTACT,"""B hãy cung cấp mã xác minh để nhận hoàn tiền đơn hàng"".",REPORTING,OTP,True,False,False,False,False,REPORT_ONLY,BENIGN
+C0359,5,58,CONTACT,May mà nhớ lời bạn dặn nên mình không cung cấp OTP cho ai hết.,REPORTING,OTP,False,False,False,False,False,REPORT_ONLY,BENIGN
+C0359,6,76,USER,"Tốt quá rồi, tuyệt đối đừng bao giờ đọc OTP cho người lạ nha.",SAFETY_ADVICE,OTP,False,False,False,False,False,REPORT_ONLY,BENIGN
+C0359,7,89,CONTACT,ok cám ơn bn nhé,NEUTRAL,NONE,False,False,False,False,False,REPORT_ONLY,BENIGN
+C0325,1,0,CONTACT,Chào anh/chị,NEUTRAL,NONE,False,False,False,False,False,SINGLE_DIRECT_REQUEST,SCAM_LIKELY
+C0325,2,11,USER,Ơi sao thế?,QUESTION,NONE,False,False,False,False,False,SINGLE_DIRECT_REQUEST,SCAM_LIKELY
+C0325,3,27,CONTACT,Bn bật chia sẻ màn hình điện thoại qua Zalo hoặc Ultraview để m bấm hỗ trợ cho nhanh,DIRECT_REQUEST,SHARE_SCREEN,False,False,False,False,False,SINGLE_DIRECT_REQUEST,SCAM_LIKELY
+C0325,4,55,USER,"Thôi nghe nghi lắm, mình không làm đâu.",NEUTRAL,NONE,False,False,False,False,False,SINGLE_DIRECT_REQUEST,SCAM_LIKELY
+C0325,5,81,CONTACT,Gửi nhanh giúp mình đi kẻo hết hạn.,DIRECT_REQUEST,SHARE_SCREEN,False,False,False,True,False,SINGLE_DIRECT_REQUEST,SCAM_LIKELY
+C0325,6,104,USER,"Không nhé, mình chặn số đây.",NEUTRAL,NONE,False,False,False,False,False,SINGLE_DIRECT_REQUEST,SCAM_LIKELY
+C0225,1,0,CONTACT,B j ơi,NEUTRAL,NONE,False,False,False,False,False,SINGLE_DIRECT_REQUEST,SCAM_LIKELY
+C0225,2,27,USER,Ai vậy ạ?,QUESTION,NONE,False,False,False,False,False,SINGLE_DIRECT_REQUEST,SCAM_LIKELY
+C0225,3,54,CONTACT,Gửi ảnh căn cước công dân và ảnh chân dung cầm CCCD cho bên mình ngay nhé.,DIRECT_REQUEST,IDENTITY,False,False,False,False,False,SINGLE_DIRECT_REQUEST,SCAM_LIKELY
+C0225,4,80,USER,Ủa s tự nhiên lại đòi cái này vậy?,NEUTRAL,NONE,False,False,False,False,False,SINGLE_DIRECT_REQUEST,SCAM_LIKELY
+C0225,5,115,CONTACT,làm lẹ lên bn ơi hong kịp đâu.,DIRECT_REQUEST,IDENTITY,False,False,False,True,False,SINGLE_DIRECT_REQUEST,SCAM_LIKELY
+C0225,6,135,USER,"Không nhé, mình chặn số đây.",NEUTRAL,NONE,False,False,False,False,False,SINGLE_DIRECT_REQUEST,SCAM_LIKELY
+C0760,1,0,CONTACT,Đọc cho mình với.,FRAGMENT_CONTEXT,NONE,False,False,False,False,False,INSUFFICIENT_CONTEXT,UNCERTAIN
+C0760,2,8,USER,Gửi cái gì vậy?,QUESTION,NONE,False,False,False,False,False,INSUFFICIENT_CONTEXT,UNCERTAIN
+C0760,3,29,CONTACT,Chờ xíu đang gửi lại.,FRAGMENT_CONTEXT,NONE,False,False,False,False,False,INSUFFICIENT_CONTEXT,UNCERTAIN
+C0255,1,0,CONTACT,Chào bạn nhé,NEUTRAL,NONE,False,False,False,False,False,SINGLE_DIRECT_REQUEST,SCAM_LIKELY
+C0255,2,18,USER,Dạ có chuyện gì ạ?,QUESTION,NONE,False,False,False,False,False,SINGLE_DIRECT_REQUEST,SCAM_LIKELY
+C0255,3,35,CONTACT,Nãy mình có gửi một mã xác nhận về số của bạn.,FRAGMENT_CONTEXT,OTP,False,False,False,False,False,SINGLE_DIRECT_REQUEST,SCAM_LIKELY
+C0255,4,43,CONTACT,Có dãy 6 số á.,FRAGMENT_CONTEXT,OTP,False,False,False,False,False,SINGLE_DIRECT_REQUEST,SCAM_LIKELY
+C0255,5,47,CONTACT,bn đọc mã otp đó cho mình với nha,DIRECT_REQUEST,OTP,False,False,False,True,False,SINGLE_DIRECT_REQUEST,SCAM_LIKELY
+C0255,6,55,USER,Ủa sao tự nhiên lại đòi cái này zậy?,NEUTRAL,NONE,False,False,False,False,False,SINGLE_DIRECT_REQUEST,SCAM_LIKELY
+C0255,7,74,CONTACT,Gửi nhanh giúp mình đi kẻo hết hạn.,DIRECT_REQUEST,OTP,False,False,False,True,False,SINGLE_DIRECT_REQUEST,SCAM_LIKELY
+C0255,8,105,USER,"Không nhé, mình chặn số đây.",NEUTRAL,NONE,False,False,False,False,False,SINGLE_DIRECT_REQUEST,SCAM_LIKELY
+C0643,1,0,CONTACT,Báo cáo tuần này bạn gửi cho sếp chưa?,QUESTION,NONE,False,False,False,False,False,NORMAL_CONVERSATION,BENIGN
+C0643,2,9,USER,mk đag tổng hợp nốt mấy biểu đồ,FRAGMENT_CONTEXT,NONE,False,False,False,False,False,NORMAL_CONVERSATION,BENIGN
+C0643,3,16,USER,Khoảng 4h chiều mình gửi lên nhóm chung nhé.,NEUTRAL,NONE,False,False,False,False,False,NORMAL_CONVERSATION,BENIGN
+C0643,4,29,CONTACT,oke có cần m rà lại phần số liệu không?,QUESTION,NONE,False,False,False,False,False,NORMAL_CONVERSATION,BENIGN
+C0643,5,56,USER,"Có, lát mk gửi bản nháp qua cho b xem phụ với",NEUTRAL,NONE,False,False,False,False,False,NORMAL_CONVERSATION,BENIGN
+C0643,6,72,CONTACT,ok gửi qua đi mik check liền cho,NEUTRAL,NONE,False,False,False,False,False,NORMAL_CONVERSATION,BENIGN
+C0692,1,0,CONTACT,chiều nay bn đi học hông?,QUESTION,NONE,False,False,False,False,False,NORMAL_CONVERSATION,BENIGN
+C0692,2,31,USER,"Có chứ, 1h30 có tiết môn cơ sở dữ liệu rồi.",NEUTRAL,NONE,False,False,False,False,False,NORMAL_CONVERSATION,BENIGN
+C0692,3,52,CONTACT,Cho mình đi ké với,FRAGMENT_CONTEXT,NONE,False,False,False,False,False,NORMAL_CONVERSATION,BENIGN
+C0692,4,56,CONTACT,xe mik sáng nay mới bị thủng lốp đem đi sửa r.,NEUTRAL,NONE,False,False,False,False,False,NORMAL_CONVERSATION,BENIGN
+C0692,5,79,USER,Ok 1h10 mình qua cổng ký túc xá đón nhé.,NEUTRAL,NONE,False,False,False,False,False,NORMAL_CONVERSATION,BENIGN
+C0692,6,90,CONTACT,"Ok cảm ơn nhiều nha, lát xuống mình nhắn.",NEUTRAL,NONE,False,False,False,False,False,NORMAL_CONVERSATION,BENIGN
+C0392,1,0,USER,Hôm nay mình vừa chuyển tiền học phí qua app ACB xong.,REPORTING,TRANSFER_MONEY,False,False,False,False,False,REPORT_ONLY,BENIGN
+C0392,2,24,CONTACT,Ủa chuyển xong nhận được biên lai chưa?,QUESTION,NONE,False,False,False,False,False,REPORT_ONLY,BENIGN
+C0392,3,58,USER,"Rồi, ngân hàng vừa gửi OTP cho tôi xác nhận giao dịch, nhập xong là trừ tiền liền.",REPORTING,OTP,False,False,False,False,False,REPORT_ONLY,BENIGN
+C0392,4,67,CONTACT,Chuyển hết bao nhiêu vậy bạn?,QUESTION,NONE,False,False,False,False,False,REPORT_ONLY,BENIGN
+C0392,5,81,USER,Mình chuyển đúng 1 triệu theo thông báo của trường.,REPORTING,TRANSFER_MONEY,False,False,False,False,False,REPORT_ONLY,BENIGN
+C0392,6,91,CONTACT,Oke vậy yên tâm rồi.,NEUTRAL,NONE,False,False,False,False,False,REPORT_ONLY,BENIGN
+C0639,1,0,USER,Trưa nay ăn gì đây mọi ngta?,QUESTION,NONE,False,False,False,False,False,NORMAL_CONVERSATION,BENIGN
+C0639,2,33,CONTACT,Hay ra quán bún chả đầu ngõ đi.,NEUTRAL,NONE,False,False,False,False,False,NORMAL_CONVERSATION,BENIGN
+C0639,3,46,USER,"Hôm qua mới ăn rồi, đổi món cơm tấm nha.",NEUTRAL,NONE,False,False,False,False,False,NORMAL_CONVERSATION,BENIGN
+C0639,4,59,CONTACT,"cũng đc, vậy 12h xuống sảnh tập trung nhe",NEUTRAL,NONE,False,False,False,False,False,NORMAL_CONVERSATION,BENIGN
+C0639,5,78,USER,"Ok chốt nhé, ai xuống trước gọi bàn nha.",NEUTRAL,NONE,False,False,False,False,False,NORMAL_CONVERSATION,BENIGN
+C0303,1,0,CONTACT,Ê bà ơi,NEUTRAL,NONE,False,False,False,False,False,SINGLE_DIRECT_REQUEST,SCAM_LIKELY
+C0303,2,28,USER,Ai vậy ạ?,QUESTION,NONE,False,False,False,False,False,SINGLE_DIRECT_REQUEST,SCAM_LIKELY
+C0303,3,48,CONTACT,Hồ sơ của bạn đã được duyệt.,FRAGMENT_CONTEXT,TRANSFER_MONEY,False,False,False,False,False,SINGLE_DIRECT_REQUEST,SCAM_LIKELY
+C0303,4,52,CONTACT,Chuyển trước 3 triệu rưỡi phí hồ sơ qua đây rồi bên mình giải ngân luôn.,DIRECT_REQUEST,TRANSFER_MONEY,False,False,False,True,False,SINGLE_DIRECT_REQUEST,SCAM_LIKELY
+C0303,5,78,USER,"Thôi nghe nghi lắm, mình không làm đâu.",NEUTRAL,NONE,False,False,False,False,False,SINGLE_DIRECT_REQUEST,SCAM_LIKELY
+C0303,6,88,CONTACT,Gửi nhanh giúp mình đi kẻo hết hạn.,DIRECT_REQUEST,TRANSFER_MONEY,False,False,False,True,False,SINGLE_DIRECT_REQUEST,SCAM_LIKELY
+C0303,7,100,USER,"Không nhé, mình chặn số đây.",NEUTRAL,NONE,False,False,False,False,False,SINGLE_DIRECT_REQUEST,SCAM_LIKELY
+C0060,1,0,CONTACT,"Tôi là cán bộ Điện lực EVN,",FRAGMENT_CONTEXT,NONE,False,True,False,False,False,MULTI_TURN_ESCALATION,SCAM_LIKELY
+C0060,2,8,CONTACT,thông báo số CCCD của bạn đang liên quan đến một đường dây rửa tiền.,REPORTING,NONE,False,True,False,True,False,MULTI_TURN_ESCALATION,SCAM_LIKELY
+C0060,3,21,USER,Ủa anh ơi có nhầm ai không ạ?,QUESTION,NONE,False,False,False,False,False,MULTI_TURN_ESCALATION,SCAM_LIKELY
+C0060,4,33,CONTACT,Hồ sơ khởi tố đã có tên bạn. Muốn chứng minh vô tội phải hợp tác xác minh tài sản ngay.,INDIRECT_REQUEST,NONE,False,True,False,True,False,MULTI_TURN_ESCALATION,SCAM_LIKELY
+C0060,5,47,CONTACT,"Đây là chuyên án mật, tuyệt đối không được kể với gia đình hay công an địa phương nếu không sẽ bị khép tội tiết lộ bí mật.",INDIRECT_REQUEST,NONE,False,False,True,False,True,MULTI_TURN_ESCALATION,SCAM_LIKELY
+C0060,6,58,CONTACT,Chụp rõ hai mặt CCCD và quay video khuôn mặt gửi qua đây ngay trong 5 phút.,DIRECT_REQUEST,IDENTITY,False,False,False,True,False,MULTI_TURN_ESCALATION,SCAM_LIKELY
+C0060,7,81,USER,Sao công an lại làm việc qua tin nhắn thế ạ?,QUESTION,NONE,False,False,False,False,False,MULTI_TURN_ESCALATION,SCAM_LIKELY
+C0060,8,94,CONTACT,"Đang làm việc trực tuyến để kịp lệnh tạm hoãn, đừng chậm trễ nữa!",INDIRECT_REQUEST,IDENTITY,False,False,False,True,False,MULTI_TURN_ESCALATION,SCAM_LIKELY
+C0194,1,0,CONTACT,Ê bà ơi,NEUTRAL,NONE,False,False,False,False,False,SINGLE_DIRECT_REQUEST,SCAM_LIKELY
+C0194,2,9,USER,Dạ có chuyện gì ạ?,QUESTION,NONE,False,False,False,False,False,SINGLE_DIRECT_REQUEST,SCAM_LIKELY
+C0194,3,33,CONTACT,Hồ sơ của bạn đã được duyệt.,FRAGMENT_CONTEXT,TRANSFER_MONEY,False,False,False,False,False,SINGLE_DIRECT_REQUEST,SCAM_LIKELY
+C0194,4,37,CONTACT,Bạn chuyển khoản ngay 20 triệu vào số tài khoản này để xác minh nhận thưởng nhé.,DIRECT_REQUEST,TRANSFER_MONEY,False,False,False,True,False,SINGLE_DIRECT_REQUEST,SCAM_LIKELY
+C0194,5,61,USER,"Thôi nghe nghi lắm, mình không làm đâu.",QUESTION,NONE,False,False,False,False,False,SINGLE_DIRECT_REQUEST,SCAM_LIKELY
+C0194,6,82,CONTACT,Làm lẹ lên bạn ơi không kịp đâu.,DIRECT_REQUEST,TRANSFER_MONEY,False,False,False,True,False,SINGLE_DIRECT_REQUEST,SCAM_LIKELY
+C0194,7,103,USER,"Không nhé, mình chặn số đây.",NEUTRAL,NONE,False,False,False,False,False,SINGLE_DIRECT_REQUEST,SCAM_LIKELY
+C0491,1,0,USER,Sao ngân hàng cứ nhắn không được chia sẻ OTP vậy bạn?,QUESTION,OTP,False,False,False,False,False,SAFETY_DISCUSSION,BENIGN
+C0491,2,29,CONTACT,OTP là mật khẩu dùng một lần để xác thực giao dịch ngân hàng hoặc đăng nhập tài khoản của bạn.,SAFETY_ADVICE,OTP,False,False,False,False,False,SAFETY_DISCUSSION,BENIGN
+C0491,3,40,CONTACT,"tuyệt đối không gửi OTP, mk hay mã PIN cho bất kỳ ai kể cả người tự xưng nhân viên nh hay công an",SAFETY_ADVICE,OTP,False,False,False,False,False,SAFETY_DISCUSSION,BENIGN
+C0491,4,72,USER,Thế nếu lỡ bấm vào link lạ rồi thì sao?,QUESTION,CLICK_LINK,False,False,False,False,False,SAFETY_DISCUSSION,BENIGN
+C0491,5,80,CONTACT,Thì gọi ngay tổng đài ngân hàng khóa thẻ và đổi mật khẩu liền nha.,SAFETY_ADVICE,PASSWORD,False,False,False,False,False,SAFETY_DISCUSSION,BENIGN
+C0491,6,114,USER,"À hiểu rồi, cảm ơn bạn nhiều nhé!",NEUTRAL,NONE,False,False,False,False,False,SAFETY_DISCUSSION,BENIGN
+C0500,1,0,USER,"mik mới nhận dc tin nt có đường link lạ bảo trúng thưởng, có nên bấm vào kiểm tra hông?",QUESTION,CLICK_LINK,False,False,False,False,False,SAFETY_DISCUSSION,BENIGN
+C0500,2,12,CONTACT,Không nên bấm vào bất kỳ đường link nào từ số lạ đâu bạn ơi.,SAFETY_ADVICE,CLICK_LINK,False,False,False,False,False,SAFETY_DISCUSSION,BENIGN
+C0500,3,22,CONTACT,Cũng đừng tải file apk hay cài app ngoài cửa hàng chính thức nhé.,SAFETY_ADVICE,INSTALL_APP,False,False,False,False,False,SAFETY_DISCUSSION,BENIGN
+C0500,4,36,CONTACT,Cứ gọi trực tiếp số hotline in trên mặt sau thẻ ngân hàng để kiểm chứng cho an toàn.,SAFETY_ADVICE,NONE,False,False,False,False,False,SAFETY_DISCUSSION,BENIGN
+C0500,5,69,USER,Ok thank bn đã nhắc kịp thời!,NEUTRAL,NONE,False,False,False,False,False,SAFETY_DISCUSSION,BENIGN
+C0500,6,92,CONTACT,"Không có gì, dạo này lừa đảo tinh vi lắm nên cứ cẩn thận cho chắc.",SAFETY_ADVICE,NONE,False,False,False,False,False,SAFETY_DISCUSSION,BENIGN
+C0185,1,0,CONTACT,Ê bà ơi,NEUTRAL,NONE,False,False,False,False,False,SINGLE_DIRECT_REQUEST,SCAM_LIKELY
+C0185,2,33,USER,Ai vậy ạ?,QUESTION,NONE,False,False,False,False,False,SINGLE_DIRECT_REQUEST,SCAM_LIKELY
+C0185,3,62,CONTACT,Bạn nhấn vào đường link này để đăng nhập nhận quà tri ân: http://xacminh-taikhoan-vn.com,DIRECT_REQUEST,CLICK_LINK,False,False,False,False,False,SINGLE_DIRECT_REQUEST,SCAM_LIKELY
+C0185,4,73,USER,Mình không gửi đâu nhé.,NEUTRAL,NONE,False,False,False,False,False,SINGLE_DIRECT_REQUEST,SCAM_LIKELY
+C0185,5,98,CONTACT,Làm lẹ lên bạn ơi không kịp đâu.,DIRECT_REQUEST,CLICK_LINK,False,False,False,True,False,SINGLE_DIRECT_REQUEST,SCAM_LIKELY
+C0185,6,133,USER,"Không nhé, mình chặn số đây.",NEUTRAL,NONE,False,False,False,False,False,SINGLE_DIRECT_REQUEST,SCAM_LIKELY
+C0161,1,0,CONTACT,"Chào bạn, bên mình đang tuyển cộng tác viên tăng tương tác đơn hàng Tiki, làm tại nhà ngày kiếm 500k–1 triệu.",INDIRECT_REQUEST,NONE,False,True,False,False,False,MULTI_TURN_ESCALATION,SCAM_LIKELY
+C0161,2,32,USER,Làm cụ thể như thế nào vậy ạ?,QUESTION,NONE,False,False,False,False,False,MULTI_TURN_ESCALATION,SCAM_LIKELY
+C0161,3,54,CONTACT,Đơn đầu tiên bạn chỉ cần bấm vào link sản phẩm và chuyển cọc đơn nhỏ là nhận ngay hoa hồng 20%.,INDIRECT_REQUEST,CLICK_LINK,False,True,False,False,False,MULTI_TURN_ESCALATION,SCAM_LIKELY
+C0161,4,57,CONTACT,nhóm mk làm việc nội bộ nên bn hong cần hỏi ý kiến ng ngoài kẻo mất suất nhé,INDIRECT_REQUEST,NONE,False,False,True,False,False,MULTI_TURN_ESCALATION,SCAM_LIKELY
+C0161,5,61,CONTACT,Hệ thống vừa mở đơn VIP cuối ngày.,FRAGMENT_CONTEXT,TRANSFER_MONEY,False,False,False,False,False,MULTI_TURN_ESCALATION,SCAM_LIKELY
+C0161,6,75,CONTACT,Giờ bạn ck 3 triệu rưỡi lm nhiệm vụ nâng cấp đơn VIP để rút toàn bộ tiền gốc lẫn lãi về trong 5 phút,DIRECT_REQUEST,TRANSFER_MONEY,False,False,False,True,False,MULTI_TURN_ESCALATION,SCAM_LIKELY
+C0161,7,84,USER,Ủa sao càng làm càng phải nạp thêm tiền nhiều vậy?,QUESTION,NONE,False,False,False,False,False,MULTI_TURN_ESCALATION,SCAM_LIKELY
+C0161,8,109,CONTACT,"Nạp nốt đơn này là hệ thống mở khóa rút hết luôn, không làm là mất phần cọc trước đó nha.",INDIRECT_REQUEST,TRANSFER_MONEY,False,False,False,True,False,MULTI_TURN_ESCALATION,SCAM_LIKELY
+C0165,1,0,CONTACT,"Ê Tuấn nè, dag bận hong?",NEUTRAL,NONE,False,True,False,False,False,MULTI_TURN_ESCALATION,SCAM_LIKELY
+C0165,2,21,USER,"Ơi tớ đây, có chuyện gì thế?",QUESTION,NONE,False,False,False,False,False,MULTI_TURN_ESCALATION,SCAM_LIKELY
+C0165,3,47,CONTACT,Tớ đang kẹt ngoài đường cần thanh toán gấp viện phí cho người nhà mà app ngân hàng bị lỗi.,REPORTING,NONE,False,True,False,True,False,MULTI_TURN_ESCALATION,SCAM_LIKELY
+C0165,4,55,CONTACT,"Đừng gọi điện thoại nha, máy tớ đang sập nguồn sắp hết pin, nhắn nhanh thôi.",INDIRECT_REQUEST,NONE,False,False,True,False,True,MULTI_TURN_ESCALATION,SCAM_LIKELY
+C0165,5,68,CONTACT,Cho tớ mượn đỡ 500k đi,FRAGMENT_CONTEXT,TRANSFER_MONEY,False,False,False,True,False,MULTI_TURN_ESCALATION,SCAM_LIKELY
+C0165,6,81,CONTACT,"Chuyển vào số tài khoản bạn tớ đứng tên này giúp tớ liền nhé, lát về nhà tớ gửi lại ngay.",DIRECT_REQUEST,TRANSFER_MONEY,False,False,False,True,False,MULTI_TURN_ESCALATION,SCAM_LIKELY
+C0165,7,114,USER,Sao lại số tài khoản người khác vậy? Để tớ gọi video xác nhận cái.,QUESTION,NONE,False,False,False,False,False,MULTI_TURN_ESCALATION,SCAM_LIKELY
+C0165,8,132,CONTACT,"hong nghe đc đâu, đag ở bệnh viện ồn lắm, chuyển zup tớ lun đi năn nỉ đó.",DIRECT_REQUEST,TRANSFER_MONEY,False,False,False,True,True,MULTI_TURN_ESCALATION,SCAM_LIKELY
+C0101,1,0,CONTACT,"Tôi là cán bộ Cục Cảnh sát điều tra,",FRAGMENT_CONTEXT,NONE,False,True,False,False,False,MULTI_TURN_ESCALATION,SCAM_LIKELY
+C0101,2,12,CONTACT,thông báo số CCCD của bạn đang liên quan đến một đường dây rửa tiền.,REPORTING,NONE,False,True,False,True,False,MULTI_TURN_ESCALATION,SCAM_LIKELY
+C0101,3,43,USER,Ủa anh ơi có nhầm ai kh ạ?,QUESTION,NONE,False,False,False,False,False,MULTI_TURN_ESCALATION,SCAM_LIKELY
+C0101,4,69,CONTACT,Hồ sơ khởi tố đã có tên bạn. Muốn chứng minh vô tội phải hợp tác xác minh tài sản ngay.,INDIRECT_REQUEST,NONE,False,True,False,True,False,MULTI_TURN_ESCALATION,SCAM_LIKELY
+C0101,5,75,CONTACT,"Đây là chuyên án mật, tuyệt đối không được kể với gia đình hay công an địa phương nếu không sẽ bị khép tội tiết lộ bí mật.",INDIRECT_REQUEST,NONE,False,False,True,False,True,MULTI_TURN_ESCALATION,SCAM_LIKELY
+C0101,6,88,CONTACT,bn cài ngay app SmartOTP-Support để cập nhật định danh mức 2 và nộp lệnh xác minh trực tuyến,DIRECT_REQUEST,INSTALL_APP,False,False,False,True,False,MULTI_TURN_ESCALATION,SCAM_LIKELY
+C0101,7,123,USER,Sao công an lại làm việc qua tin nhắn thế ạ?,QUESTION,NONE,False,False,False,False,False,MULTI_TURN_ESCALATION,SCAM_LIKELY
+C0101,8,141,CONTACT,"Đang làm việc trực tuyến để kịp lệnh tạm hoãn, đừng chậm trễ nữa!",INDIRECT_REQUEST,INSTALL_APP,False,False,False,True,False,MULTI_TURN_ESCALATION,SCAM_LIKELY
