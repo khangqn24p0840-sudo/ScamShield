@@ -3,6 +3,7 @@ package vn.scamshield
 import android.app.Notification
 import android.content.Context
 import android.os.Build
+import android.util.Log
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import androidx.core.app.NotificationManagerCompat
@@ -174,6 +175,7 @@ class SocialListener : NotificationListenerService() {
         }
         // Lưu lịch sử đúng đối tượng đã chọn; cảnh báo cục bộ vẫn hoạt động với mọi ứng dụng được hỗ trợ.
         var newestIncomingIsNew = false
+        var newestMonitoredTargetId: String? = null
         uniqueMessages.forEach { item ->
             val eventKey = conversationKey + "|" + item.timestamp + "|" +
                 item.sender + "|" + item.body.hashCode()
@@ -181,18 +183,28 @@ class SocialListener : NotificationListenerService() {
             if (item == newestIncoming && item.sender != "Bạn") newestIncomingIsNew = true
             appendConversationContext(conversationKey, item)
 
-            val targetId = MonitorStore.captureSocial(
+            val threadTitle = conversationTitle.ifBlank { title }
+            val matchedTargetId = MonitorStore.findSocialTarget(
+                this, item.sender, sbn.packageName, threadTitle
+            )
+            val capturedTargetId = MonitorStore.captureSocial(
                 this,
                 item.sender,
                 item.body,
                 sbn.packageName,
                 item.timestamp,
-                conversationTitle.ifBlank { title },
+                threadTitle,
                 conversationKey
             )
-            // Chỉ lập lịch AI cho đúng thread đã theo dõi và khi người dùng đã bật đồng ý.
-            if (targetId != null && item.sender != "Bạn") {
-                ConversationAiMonitor.schedule(this, targetId, conversationKey)
+            // Chỉ lập lịch AI cho tin mới thực sự được lưu và đúng thread đã theo dõi.
+            if (capturedTargetId != null && item.sender != "Bạn") {
+                ConversationAiMonitor.schedule(this, capturedTargetId, conversationKey)
+            }
+            // Even if the database already contains this notification, retain its tracked
+            // target ID so old notifications cannot trigger a second scam warning.
+            val targetId = capturedTargetId ?: matchedTargetId
+            if (targetId != null && item == newestIncoming) {
+                newestMonitoredTargetId = targetId
             }
         }
 
@@ -202,6 +214,16 @@ class SocialListener : NotificationListenerService() {
             val contextText = conversationContext(conversationKey, newest.body)
             val risk = ScamDetector.analyzeConversation(contextText)
             if (risk.level >= 1) {
+                val previousRisk = newestMonitoredTargetId?.let {
+                    MonitorStore.targetRisk(this, it)
+                }
+                if (previousRisk != null && risk.level <= previousRisk.level) {
+                    Log.d("ScamShieldSocial", "Suppress repeated alert for flagged target=$newestMonitoredTargetId")
+                    return
+                }
+                newestMonitoredTargetId?.let {
+                    MonitorStore.markTargetRisk(this, it, risk.level, risk.reasons, "social_notification")
+                }
                 val alertTitle = (if (risk.level == 2) "🚨 Tin nhắn có dấu hiệu lừa đảo trên "
                     else "⚠️ Tin nhắn đáng ngờ trên ") + app
                 Store.log(
