@@ -21,8 +21,13 @@ class SmsReceiver : BroadcastReceiver() {
             }
             val r = ScamDetector.analyze(body)
             val recent = Store.calledRecently(c, from) && r.score > 0   // số lạ vừa gọi rồi nhắn tin có link/từ khóa lạ
-            if (r.level >= 1 || recent || Store.isBlocked(c, from)) {
-                val high = r.level == 2 || recent
+            val blocked = Store.isBlocked(c, from)
+            if (r.level >= 1 || recent || blocked) {
+                val high = r.level == 2 || recent || blocked
+                val flagReasons = r.reasons.ifEmpty {
+                    listOf(if (blocked) "Số này đã nằm trong danh sách chặn" else "Số này vừa gọi rồi gửi tin nhắn đáng ngờ")
+                }
+                MonitorStore.markSmsTargetRisk(c, from, if (high) 2 else 1, flagReasons)
                 val t = when { recent -> "🚨 Số lạ vừa gọi đã nhắn tin đáng ngờ"; r.level == 2 -> "🚨 Tin nhắn có dấu hiệu LỪA ĐẢO"; else -> "⚠️ Tin nhắn đáng ngờ" }
                 Store.log(c, if (high) 2 else 1, "$t từ $from", body)
                 val advice = if (recent) " Số này vừa gọi cho bạn – nên CHẶN ngay, không bấm link." else " Không bấm link, không cung cấp OTP."
