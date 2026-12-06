@@ -1,0 +1,15 @@
+{
+  "source_file": "ml/du_lieu_mau.csv",
+  "total_rows": 120,
+  "label_counts": {
+    "0": 60,
+    "1": 60
+  },
+  "source_field_counts": {
+    "khang": 120
+  },
+  "candidate_rows_after_whitespace_cleanup": 90,
+  "rows_flagged_for_encoding_review": 30,
+  "encoding_rule": "Flag rows where ASCII '?' occurs between letters; preserve raw text for human correction and do not auto-reconstruct.",
+  "provenance_note": "The source field is 'khang'. The repository alone does not verify that each row is an authentic received SMS. Keep this binary single-message data separate from multi-turn conversations."
+}

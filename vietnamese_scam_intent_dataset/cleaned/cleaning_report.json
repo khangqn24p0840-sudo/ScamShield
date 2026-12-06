@@ -1,0 +1,163 @@
+{
+  "title": "ScamShield conversation dataset cleaning and grouped split",
+  "source": {
+    "path": "vietnamese_scam_intent_dataset/full_dataset.jsonl",
+    "conversations": 795,
+    "messages": 5112,
+    "provenance": "A matching generate_dataset.py exists in the repository. Treat this corpus as synthetic/template-generated, not verified real-world collected conversations."
+  },
+  "method": {
+    "normalization": "lowercase/casefold, strip Vietnamese diacritics, convert đ to d, replace URLs/domains/numbers with placeholders",
+    "similarity": "Jaccard over within-message 3-token shingles",
+    "threshold": 0.9,
+    "minimum_shared_shingles": 5,
+    "grouping": "Near-duplicate conversations are grouped only when conversation_label and conversation_risk agree; all conversations are retained and each group stays in one split.",
+    "split": "Stratified by conversation_label at template-group level; fixed seed; target 80/10/10."
+  },
+  "audit": {
+    "near_duplicate_pair_links": 1096,
+    "conflicting_near_duplicate_pairs": 0,
+    "template_groups": 536,
+    "repeated_template_groups": 54,
+    "conversations_in_repeated_template_groups": 313,
+    "largest_template_group": 33,
+    "template_group_size_distribution": {
+      "1": 482,
+      "2": 23,
+      "3": 11,
+      "4": 2,
+      "5": 1,
+      "6": 3,
+      "7": 2,
+      "9": 2,
+      "10": 1,
+      "12": 1,
+      "13": 4,
+      "17": 1,
+      "23": 1,
+      "24": 1,
+      "33": 1
+    },
+    "original_groups_spanning_multiple_splits": 28,
+    "conversations_removed": 0,
+    "cross_split_group_leakage_after_cleaning": 0
+  },
+  "split_stats": {
+    "train": {
+      "conversations": 640,
+      "messages": 4098,
+      "template_groups": 426,
+      "conversation_label_counts": {
+        "MULTI_TURN_ESCALATION": 144,
+        "SINGLE_DIRECT_REQUEST": 116,
+        "REPORT_ONLY": 108,
+        "SAFETY_DISCUSSION": 104,
+        "NORMAL_CONVERSATION": 100,
+        "INSUFFICIENT_CONTEXT": 68
+      },
+      "conversation_risk_counts": {
+        "SCAM_LIKELY": 260,
+        "BENIGN": 312,
+        "UNCERTAIN": 68
+      }
+    },
+    "val": {
+      "conversations": 80,
+      "messages": 533,
+      "template_groups": 55,
+      "conversation_label_counts": {
+        "MULTI_TURN_ESCALATION": 18,
+        "SINGLE_DIRECT_REQUEST": 15,
+        "REPORT_ONLY": 14,
+        "SAFETY_DISCUSSION": 11,
+        "NORMAL_CONVERSATION": 13,
+        "INSUFFICIENT_CONTEXT": 9
+      },
+      "conversation_risk_counts": {
+        "SCAM_LIKELY": 33,
+        "BENIGN": 38,
+        "UNCERTAIN": 9
+      }
+    },
+    "test": {
+      "conversations": 75,
+      "messages": 481,
+      "template_groups": 55,
+      "conversation_label_counts": {
+        "MULTI_TURN_ESCALATION": 18,
+        "SINGLE_DIRECT_REQUEST": 14,
+        "REPORT_ONLY": 13,
+        "SAFETY_DISCUSSION": 10,
+        "NORMAL_CONVERSATION": 12,
+        "INSUFFICIENT_CONTEXT": 8
+      },
+      "conversation_risk_counts": {
+        "SCAM_LIKELY": 32,
+        "BENIGN": 35,
+        "UNCERTAIN": 8
+      }
+    }
+  },
+  "per_class_template_groups": {
+    "INSUFFICIENT_CONTEXT": {
+      "groups": 45,
+      "conversations": 85,
+      "split_counts": {
+        "train": 68,
+        "val": 9,
+        "test": 8
+      }
+    },
+    "MULTI_TURN_ESCALATION": {
+      "groups": 125,
+      "conversations": 180,
+      "split_counts": {
+        "train": 144,
+        "val": 18,
+        "test": 18
+      }
+    },
+    "NORMAL_CONVERSATION": {
+      "groups": 73,
+      "conversations": 125,
+      "split_counts": {
+        "train": 100,
+        "val": 13,
+        "test": 12
+      }
+    },
+    "REPORT_ONLY": {
+      "groups": 95,
+      "conversations": 135,
+      "split_counts": {
+        "train": 108,
+        "val": 14,
+        "test": 13
+      }
+    },
+    "SAFETY_DISCUSSION": {
+      "groups": 56,
+      "conversations": 125,
+      "split_counts": {
+        "train": 104,
+        "val": 11,
+        "test": 10
+      }
+    },
+    "SINGLE_DIRECT_REQUEST": {
+      "groups": 142,
+      "conversations": 145,
+      "split_counts": {
+        "train": 116,
+        "val": 15,
+        "test": 14
+      }
+    }
+  },
+  "limitations": [
+    "Grouping is a text-based near-duplicate heuristic; review template_groups.csv.",
+    "Report independent template-group support alongside conversation counts.",
+    "This generated corpus does not replace verified real-world collected conversations.",
+    "These files prepare data; they do not train PhoBERT."
+  ]
+}
