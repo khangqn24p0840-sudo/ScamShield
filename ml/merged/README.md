@@ -50,7 +50,7 @@ To change the validation recall constraint:
 python ml\\merged\\train_merged.py --min-validation-recall 0.95
 \`\`\`
 
-The test, external-test and robustness sets must never be used for threshold selection or model fitting. Synthetic robustness results should be reported separately from the clean external test.
+The test, external-test and robustness sets must never be used for threshold selection or model fitting. Synthetic robustness results should be reported separately from the clean external test. The lexical-substitution set may contain fewer rows because the generator does not invent synonyms for text that has no safe substitution.
 
 ## Error analysis
 
