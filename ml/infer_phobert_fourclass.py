@@ -16,6 +16,21 @@ class FourClassFraudDetector:
         self.device = torch.device(device or ("cuda" if torch.cuda.is_available() else "cpu"))
         self.tokenizer = AutoTokenizer.from_pretrained(model_dir)
         self.model = AutoModelForSequenceClassification.from_pretrained(model_dir).to(self.device)
+        configured = self.model.config.id2label or {}
+        self.labels = [
+            str(configured.get(index, configured.get(str(index), ""))).lower()
+            for index in range(int(self.model.config.num_labels))
+        ]
+        if (
+            len(self.labels) != len(LABELS)
+            or set(self.labels) != set(LABELS)
+            or len(set(self.labels)) != len(self.labels)
+        ):
+            raise ValueError(
+                "Checkpoint label mapping is missing/invalid. "
+                f"Expected exactly {LABELS}; found {self.labels}. "
+                "Refuse to guess class order."
+            )
         self.model.eval()
 
     @torch.inference_mode()
@@ -32,9 +47,9 @@ class FourClassFraudDetector:
         values = [float(value) for value in probabilities]
         index = max(range(len(values)), key=values.__getitem__)
         return {
-            "label": LABELS[index],
+            "label": self.labels[index],
             "confidence": values[index],
-            "scores": {label: values[i] for i, label in enumerate(LABELS)},
+            "scores": {label: values[i] for i, label in enumerate(self.labels)},
             "model": "PhoBERT four-class research model",
         }
 
