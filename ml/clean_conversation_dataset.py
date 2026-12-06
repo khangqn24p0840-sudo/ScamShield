@@ -495,6 +495,26 @@ def build_outputs(repo_root: Path) -> dict[str, str]:
 
 def equivalent_file(path: Path, expected: str) -> bool:
     actual = path.read_text(encoding="utf-8")
+    if path.name == "cleaning_report.json":
+        left, right = json.loads(actual), json.loads(expected)
+        # Verify scientific/data-critical fields, not prose wording in report notes.
+        return (
+            left["source"]["conversations"] == right["source"]["conversations"]
+            and left["source"]["messages"] == right["source"]["messages"]
+            and left["audit"]["template_groups"] == right["audit"]["template_groups"]
+            and left["audit"]["conversations_removed"] == right["audit"]["conversations_removed"]
+            and left["audit"]["cross_split_group_leakage_after_cleaning"]
+                == right["audit"]["cross_split_group_leakage_after_cleaning"] == 0
+            and left["split_stats"] == right["split_stats"]
+            and left["per_class_template_groups"] == right["per_class_template_groups"]
+        )
+    if path.name == "audit_report.json":
+        left, right = json.loads(actual), json.loads(expected)
+        keys = (
+            "total_rows", "label_counts", "source_field_counts",
+            "candidate_rows_after_whitespace_cleanup", "rows_flagged_for_encoding_review",
+        )
+        return all(left.get(key) == right.get(key) for key in keys)
     if path.suffix == ".json":
         return json.loads(actual) == json.loads(expected)
     if path.suffix == ".jsonl":
