@@ -162,7 +162,7 @@ object SentenceIntentAnalyzer {
         // sentence independently addresses the recipient with a live instruction.
         val directRequest = activeTargets.isNotEmpty() &&
             (addressed || imperative || politeRequest) &&
-            activeActionVerb
+            directSensitiveActionVerb.containsMatchIn(activeText)
 
         val intent = when {
             directRequest -> SentenceIntent.DIRECT_REQUEST
