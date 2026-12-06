@@ -77,10 +77,12 @@ object SentenceIntentAnalyzer {
         ),
         "app_or_remote_access" to Regex(
             """\b(anydesk|ultraviewer|teamviewer|chia se man hinh|cai dat ung dung|tai ung dung|ung dung ngan hang|cap quyen dieu khien|truy cap tu xa)\b"""
-
+        )
+    )
 
     private val directSensitiveActionVerb = Regex(
         """\b(gui|doc|cung cap|nhap|cho|xin|chuyen tien|chuyen khoan|nap tien|dat coc|dong phi|cai dat|tai ung dung|chia se man hinh|cap quyen)\b"""
+    )
 
     private val indirectImperativeFrame = Regex(
         """^\s*(?:(hay|vui long|de nghi)\s+)?(mo|truy cap|dang nhap|bam vao|nhan vao|kiem tra|cai dat|tai ung dung|vao link)\b"""
