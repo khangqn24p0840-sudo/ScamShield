@@ -3,7 +3,7 @@ package vn.scamshield
 import android.app.Application
 import app.rive.runtime.kotlin.core.Rive
 
-/** Khởi tạo sớm để mọi nơi gọi ScamDetector (tin nhắn, cuộc gọi, thông báo) đều dùng được mô hình TFLite. */
+/** Khởi tạo sớm để mọi nơi gọi ScamDetector (tin nhắn, cuộc gọi, thông báo) đều dùng được mô hình học máy văn bản. */
 class ScamApp : Application() {
     override fun onCreate() {
         super.onCreate()

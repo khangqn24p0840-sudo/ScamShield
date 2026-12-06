@@ -92,7 +92,7 @@ object ScamDetector {
             val strength = ((probability - threshold) / (1f - threshold))
                 .coerceIn(0f, 1f)
             score += (strength * 30f).toInt()
-            reasons += "Mô hình học máy (TFLite): " + (probability * 100).toInt() +
+            reasons += "Mô hình học máy: " + (probability * 100).toInt() +
                 "% giống mẫu lừa đảo (ngưỡng " + (threshold * 100).toInt() + "%)"
         }
         return Result(score.coerceAtMost(100), reasons)

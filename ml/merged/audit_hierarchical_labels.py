@@ -12,6 +12,7 @@ ROOT = Path(__file__).resolve().parents[2]
 DATA = Path(__file__).resolve().parent
 TRAIN_FILE = DATA / "hierarchical_label_review_autolabeled.csv"
 EXTERNAL_FILE = DATA / "hierarchical_external_test_review.csv"
+USER_FEEDBACK_FILE = DATA / "hierarchical_label_review_user_feedback.csv"
 QUEUE_FILE = DATA / "hierarchical_manual_review_queue.csv"
 REPORT_FILE = DATA / "hierarchical_review_audit.md"
 
@@ -38,6 +39,9 @@ def required_evidence(row: pd.Series) -> str:
 
 def main() -> None:
     df = pd.read_csv(TRAIN_FILE, dtype=str, keep_default_na=False, encoding="utf-8-sig")
+    if USER_FEEDBACK_FILE.exists():
+        user_rows = pd.read_csv(USER_FEEDBACK_FILE, dtype=str, keep_default_na=False, encoding="utf-8-sig")
+        df = pd.concat([df, user_rows], ignore_index=True, sort=False).fillna("")
     required = {"review_id", "content", "review_status", "review_reason", "final_stage1_label", "final_stage2_label"}
     missing = required - set(df.columns)
     if missing:

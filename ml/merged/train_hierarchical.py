@@ -31,6 +31,7 @@ from features import DIM, featurize_many, norm  # noqa: E402
 
 REVIEW_FILE = DATA_DIR / "hierarchical_label_review_autolabeled.csv"
 EXTERNAL_REVIEW_FILE = DATA_DIR / "hierarchical_external_test_review.csv"
+USER_FEEDBACK_FILE = DATA_DIR / "hierarchical_label_review_user_feedback.csv"
 STAGE1_LABELS = {"legitimate", "spam", "scam"}
 STAGE2_LABELS = {"phishing", "financial_scam", "job_scam", "impersonation_scam"}
 
@@ -43,6 +44,11 @@ def load_confirmed(path=REVIEW_FILE, allow_empty=False):
     if not path.exists():
         raise FileNotFoundError(f"Missing review file: {path}")
     df = pd.read_csv(path, dtype=str, keep_default_na=False, encoding="utf-8-sig")
+    # Append reviewed user-feedback queue only to the training review pool.
+    # Never merge it into the independent external test.
+    if Path(path).resolve() == REVIEW_FILE.resolve() and USER_FEEDBACK_FILE.exists():
+        user_rows = pd.read_csv(USER_FEEDBACK_FILE, dtype=str, keep_default_na=False, encoding="utf-8-sig")
+        df = pd.concat([df, user_rows], ignore_index=True, sort=False).fillna("")
     required = {"content", "final_stage1_label", "final_stage2_label", "review_status"}
     missing = required - set(df.columns)
     if missing:

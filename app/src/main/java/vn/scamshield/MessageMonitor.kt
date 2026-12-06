@@ -47,6 +47,9 @@ fun MessageMonitorScreen(c: Context, openSocialSettings: () -> Unit, back: () ->
     var journalTarget by remember { mutableStateOf<MonitoredTarget?>(null) }
     var aiAnalysisLoading by remember { mutableStateOf(false) }
     var aiAnalysisMessage by remember { mutableStateOf("") }
+    var feedbackItem by remember { mutableStateOf<MonitoredMessage?>(null) }
+    var feedbackStage1Label by remember(feedbackItem?.id) { mutableStateOf("uncertain") }
+    var feedbackStage2Label by remember(feedbackItem?.id) { mutableStateOf("") }
 
     val installedSocialApps = remember(c) {
         SocialListener.apps.entries.mapNotNull { (pkg, _) ->
@@ -626,6 +629,14 @@ fun MessageMonitorScreen(c: Context, openSocialSettings: () -> Unit, back: () ->
                                                 lineHeight = 14.sp
                                             )
                                         }
+                                        TextButton(
+                                            onClick = { feedbackItem = item },
+                                            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)
+                                        ) {
+                                            Icon(Icons.Rounded.RateReview, null, modifier = Modifier.size(14.dp))
+                                            Spacer(Modifier.width(5.dp))
+                                            Text("Góp ý kết quả để cải thiện mô hình", fontSize = 10.sp)
+                                        }
                                     }
                                 }
                             }
@@ -635,6 +646,68 @@ fun MessageMonitorScreen(c: Context, openSocialSettings: () -> Unit, back: () ->
                 confirmButton = {
                     TextButton(onClick = { journalTarget = null }) { Text("Đóng") }
                 }
+            )
+        }
+
+        if (feedbackItem != null) {
+            val selectedMessage = feedbackItem!!
+            AlertDialog(
+                onDismissRequest = { feedbackItem = null },
+                title = { Text("Góp ý cho mô hình ScamShield") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(selectedMessage.body.take(240), color = C.Sub, fontSize = 11.sp, lineHeight = 15.sp)
+                        Text("Nhãn bạn đề xuất", color = C.Text, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                        listOf(
+                            "scam" to "Lừa đảo",
+                            "spam" to "Spam / quảng cáo",
+                            "legitimate" to "Hợp lệ",
+                            "uncertain" to "Chưa chắc"
+                        ).forEach { choice ->
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                RadioButton(
+                                    selected = feedbackStage1Label == choice.first,
+                                    onClick = {
+                                        feedbackStage1Label = choice.first
+                                        if (choice.first != "scam") feedbackStage2Label = ""
+                                    }
+                                )
+                                Text(choice.second, color = C.Text, fontSize = 12.sp)
+                            }
+                        }
+                        if (feedbackStage1Label == "scam") {
+                            Text("Loại lừa đảo (không bắt buộc)", color = C.Text, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                            listOf(
+                                "" to "Chưa rõ",
+                                "phishing" to "Lấy thông tin / tài khoản",
+                                "financial_scam" to "Chiếm đoạt tiền",
+                                "job_scam" to "Lừa việc làm",
+                                "impersonation_scam" to "Giả danh"
+                            ).forEach { choice ->
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    RadioButton(selected = feedbackStage2Label == choice.first, onClick = { feedbackStage2Label = choice.first })
+                                    Text(choice.second, color = C.Text, fontSize = 11.sp)
+                                }
+                            }
+                        }
+                        Text(
+                            "Góp ý được lưu trên thiết bị và cần rà soát trước khi huấn luyện. Một lần bấm không tự thay đổi mô hình.",
+                            color = C.Sub, fontSize = 10.sp, lineHeight = 14.sp
+                        )
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        val saved = UserTrainingFeedback.add(
+                            c, selectedMessage.body, feedbackStage1Label,
+                            if (feedbackStage1Label == "scam") feedbackStage2Label else "",
+                            selectedMessage.channel, selectedMessage.riskScore, selectedMessage.riskLevel
+                        )
+                        message = if (saved) "Đã lưu góp ý trên thiết bị; có thể xuất CSV tại mục Tài khoản." else "Nội dung và nhãn này đã có trong danh sách góp ý."
+                        feedbackItem = null
+                    }) { Text("Lưu góp ý") }
+                },
+                dismissButton = { TextButton(onClick = { feedbackItem = null }) { Text("Hủy") } }
             )
         }
 

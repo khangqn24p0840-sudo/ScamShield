@@ -275,7 +275,22 @@ import java.util.Locale
             }
             Text("Tải các số lừa đảo do máy chủ của bạn tổng hợp (cần đăng nhập).", fontSize = 12.sp, color = C.Sub)
             GhostButton("Tải danh sách số lừa đảo cộng đồng", leading = Icons.Rounded.Download) { syncCommunity(c) { m -> msg = m; rev++ } }
-            if (msg.isNotEmpty()) Text(msg, fontSize = 13.sp, color = C.Warn)
+            CardX {
+            val feedbackCount = UserTrainingFeedback.count(c)
+            Text("Dữ liệu góp ý cho mô hình", color = C.Text, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+            Text(
+                "Có " + feedbackCount + " mẫu do người dùng đề xuất nhãn. Nội dung vẫn ở trên thiết bị cho đến khi bạn chủ động xuất tệp.",
+                color = C.Sub, fontSize = 12.sp, lineHeight = 17.sp
+            )
+            GhostButton("Xuất CSV phản hồi mô hình (" + feedbackCount + ")", leading = Icons.Rounded.FileDownload) {
+                if (feedbackCount > 0) h.exportFeedback() else msg = "Chưa có phản hồi nào để xuất."
+            }
+            Text(
+                "Các mẫu xuất ra cần được kiểm tra trước khi đưa vào huấn luyện; nhãn đề xuất không tự động trở thành nhãn đúng.",
+                color = C.Dim, fontSize = 10.5.sp, lineHeight = 14.sp
+            )
+        }
+        if (msg.isNotEmpty()) Text(msg, fontSize = 13.sp, color = C.Warn)
         }
     }
 }
@@ -490,7 +505,7 @@ fun linkCheck(u: String): Result {
 
 // ───────────────────────── Tài khoản ─────────────────────────
 
-@Composable fun AccountTab(c: Context, onLogin: () -> Unit, open: (String) -> Unit) {
+@Composable fun AccountTab(c: Context, h: Hooks, onLogin: () -> Unit, open: (String) -> Unit) {
     var logged by remember { mutableStateOf(Store.str(c, "token").isNotEmpty()) }
     var consent by remember { mutableStateOf(Store.flag(c, "consent")) }
     var msg by remember { mutableStateOf("") }

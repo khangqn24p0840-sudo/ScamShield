@@ -4,6 +4,7 @@ import android.content.Context
 import org.tensorflow.lite.Interpreter
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import kotlin.math.exp
 import kotlin.math.ln
 import kotlin.math.sqrt
 
@@ -15,11 +16,20 @@ import kotlin.math.sqrt
  */
 object TextModel {
     private const val DIM = 4096
+    private const val STAGE1_ASSET = "scam_stage1_logreg_int8.bin"
     private const val LEGACY_ASSET = "scam_text.tflite"
     private const val MERGED_ASSET = "scam_text_merged.tflite"
     private const val MERGED_THRESHOLD_ASSET = "scam_text_merged_threshold.txt"
     private val TOKEN = Regex("[a-z0-9]+")
     private var appCtx: Context? = null
+    private data class LinearModel(
+        val labels: List<String>,
+        val weights: Array<FloatArray>,
+        val bias: FloatArray,
+        val scamIndex: Int
+    )
+
+    @Volatile private var linearModel: LinearModel? = null
     private var interp: Interpreter? = null
     private var tried = false
 
@@ -39,7 +49,22 @@ object TextModel {
         tried = true
         var lastError: Throwable? = null
 
-        // If the new model is absent or invalid, continue and try the legacy model.
+        // Prefer the trained Stage-1 LogisticRegression preview model.
+        // It uses the same hashed features and needs no TensorFlow runtime.
+        try {
+            val bytes = c.assets.open(STAGE1_ASSET).use { it.readBytes() }
+            val loaded = readLinearModel(bytes)
+            if (loaded != null) {
+                linearModel = loaded
+                threshold = 0.5f
+                status = "đã nạp " + STAGE1_ASSET + " (Stage 1; ngưỡng 50%)"
+                return null
+            }
+        } catch (e: Throwable) {
+            lastError = e
+        }
+
+        // If the preview asset is absent or invalid, fall back to existing TFLite assets.
         for (asset in listOf(MERGED_ASSET, LEGACY_ASSET)) {
             val bytes = try {
                 c.assets.open(asset).use { it.readBytes() }
@@ -85,6 +110,61 @@ object TextModel {
         return null
     }
 
+    /** Đọc mô hình SSQ2: mỗi lớp có thang int8 riêng để giảm sai số lượng tử hóa. */
+    private fun readLinearModel(bytes: ByteArray): LinearModel? {
+        val input = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
+        require(input.remaining() >= 16) { "Tệp mô hình quá ngắn" }
+        val magic = ByteArray(4)
+        input.get(magic)
+        require(String(magic, Charsets.US_ASCII) == "SSQ2") { "Sai định dạng mô hình" }
+        val version = input.int
+        val dimension = input.int
+        val classCount = input.int
+        require(version == 1 && dimension == DIM && classCount in 2..8) { "Header mô hình không hợp lệ" }
+        val labels = ArrayList<String>(classCount)
+        repeat(classCount) {
+            require(input.remaining() >= 2) { "Thiếu nhãn lớp" }
+            val length = input.short.toInt() and 0xFFFF
+            require(length in 1..64 && input.remaining() >= length) { "Nhãn lớp không hợp lệ" }
+            val raw = ByteArray(length)
+            input.get(raw)
+            labels += String(raw, Charsets.UTF_8)
+        }
+        val expected = classCount * (4 + DIM) + classCount * 4
+        require(input.remaining() == expected) { "Kích thước trọng số không hợp lệ" }
+        val weights = Array(classCount) {
+            val scale = input.float
+            require(scale.isFinite() && scale > 0f) { "Thang lượng tử hóa không hợp lệ" }
+            FloatArray(DIM) { input.get().toInt().toFloat() * scale }
+        }
+        val bias = FloatArray(classCount) { input.float }
+        require(bias.all { it.isFinite() }) { "Bias mô hình không hợp lệ" }
+        val scamIndex = labels.indexOf("scam")
+        if (scamIndex < 0) return null
+        return LinearModel(labels, weights, bias, scamIndex)
+    }
+
+    private fun predictLinear(text: String, model: LinearModel): Float {
+        val x = features(text)
+        val logits = FloatArray(model.labels.size)
+        for (classIndex in model.labels.indices) {
+            var sum = model.bias[classIndex]
+            val row = model.weights[classIndex]
+            for (i in 0 until DIM) sum += row[i] * x[i]
+            logits[classIndex] = sum
+        }
+        val maxLogit = logits.maxOrNull() ?: return 0f
+        val expScores = DoubleArray(logits.size)
+        var denominator = 0.0
+        for (i in logits.indices) {
+            val value = exp((logits[i] - maxLogit).toDouble())
+            expScores[i] = value
+            denominator += value
+        }
+        if (!denominator.isFinite() || denominator <= 0.0) return 0f
+        return (expScores[model.scamIndex] / denominator).toFloat().coerceIn(0f, 1f)
+    }
+
     private fun hash(s: String): Int {
         var h = 0x811C9DC5L
         for (b in s.toByteArray(Charsets.UTF_8)) {
@@ -121,7 +201,17 @@ object TextModel {
     /** Xác suất lừa đảo 0..1, hoặc null nếu chưa có mô hình / lỗi. */
     @Synchronized fun predict(text: String): Float? {
         if (text.isBlank()) return null
-        val model = load() ?: return null
+        load()
+        val linear = linearModel
+        if (linear != null) {
+            return try {
+                predictLinear(text, linear)
+            } catch (e: Throwable) {
+                status = "lỗi: " + e.message
+                null
+            }
+        }
+        val model = interp ?: return null
         return try {
             val output = Array(1) { FloatArray(1) }
             model.run(arrayOf(features(text)), output)
