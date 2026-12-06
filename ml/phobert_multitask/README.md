@@ -1,0 +1,151 @@
+# ScamShield PhoBERT Multi-task Conversation Model
+
+This folder implements supervised fine-tuning of the existing pretrained
+PhoBERT encoder. It does **not** pretrain a new language model and does not
+generate chat responses. The task-specific heads predict message intent,
+requested action, message flags, conversation type, and conversation risk.
+
+## Architecture
+
+1. Each message is processed independently by the pretrained
+   \`vinai/phobert-base-v2\` encoder.
+2. The message representation is enriched with speaker, turn-position, and
+   time-gap embeddings.
+3. A small Transformer encoder reads the sequence of message representations
+   to learn the relationship between earlier and later turns.
+4. Five supervised outputs are trained jointly:
+
+| Level | Output | Labels |
+|---|---|---:|
+| Message | Intent | 7 |
+| Message | Target action | 9 |
+| Message | Behaviour flags | 5 binary flags |
+| Conversation | Conversation label | 6 |
+| Conversation | Risk | 3 |
+
+The model predicts each message label in its conversation context, so a short
+fragment can be interpreted alongside nearby messages. The training data is
+not rewritten or automatically relabelled by this script.
+
+## Dataset
+
+The scripts use only:
+
+- vietnamese_scam_intent_dataset/cleaned/splits/train.jsonl
+- vietnamese_scam_intent_dataset/cleaned/splits/val.jsonl
+- vietnamese_scam_intent_dataset/cleaned/splits/test.jsonl
+- vietnamese_scam_intent_dataset/cleaned/template_groups.csv
+
+The train/validation/test split is grouped by near-duplicate template. The
+current cleaned corpus contains 795 conversations, 5,112 messages, and 536
+template groups. Its current split sizes are 640/80/75 conversations and
+426/55/55 independent template groups.
+
+**Important limitation:** this corpus is generated from templates. It is not
+795 verified real-world user conversations. Repeated templates are grouped
+before splitting, but the independent validation and test support is only 55
+template groups each. Report both the conversation count and group count.
+These metrics do not establish generalisation to new, real-world scam patterns.
+Collect more consented, anonymised, naturally occurring examples before making
+deployment claims. Keep the separate single-message SMS set separate; do not
+merge it into this multi-turn corpus without a reviewed task design.
+
+## Why word segmentation is included
+
+PhoBERT expects Vietnamese input that has already been word-segmented. This
+pipeline uses the VnCoreNLP RDRSegmenter through py-vncorenlp, rather than
+silently feeding raw unsegmented text to the tokenizer. Message spelling,
+accents, and teencode are otherwise kept as supplied by the dataset.
+
+## Run in Google Colab
+
+Use a GPU runtime. Mount Google Drive first if the model output should persist
+after the Colab session ends.
+
+\`\`\`python
+from google.colab import drive
+drive.mount('/content/drive')
+\`\`\`
+
+Clone the experiment branch and install dependencies:
+
+\`\`\`bash
+!git clone -b ml/conversation-clean-2026-12-06 https://github.com/khangqn24p0840-sudo/ScamShield.git
+%cd /content/ScamShield
+!apt-get update -qq
+!apt-get install -y openjdk-11-jdk-headless
+!pip install -r ml/phobert_multitask/requirements.txt
+\`\`\`
+
+Validate the cleaned data before training:
+
+\`\`\`bash
+!python ml/phobert_multitask/validate_dataset.py --repo-root .
+\`\`\`
+
+Run fine-tuning (the segmenter and trained checkpoint are stored on Drive):
+
+\`\`\`bash
+!python ml/phobert_multitask/train.py \\
+  --repo-root . \\
+  --model-id vinai/phobert-base-v2 \\
+  --output-dir /content/drive/MyDrive/ScamShield/PhoBERT_Multitask_Run1 \\
+  --segmenter-dir /content/drive/MyDrive/ScamShield/VnCoreNLP \\
+  --epochs 6 \\
+  --batch-size 2 \\
+  --gradient-accumulation 8 \\
+  --max-length 128 \\
+  --max-messages 16
+\`\`\`
+
+If the GPU reports out-of-memory, use batch size 1 and increase gradient
+accumulation to 16. The script refuses CPU training by default; \`--allow-cpu\`
+is intended only for a deliberate diagnostic run.
+
+## Evaluation and model selection
+
+- The validation set selects the checkpoint using the unweighted mean of
+  macro-F1 for all five outputs.
+- The test split is held out during training and evaluated once after the best
+  validation checkpoint has been restored.
+- Reports include macro-F1, accuracy, and per-class precision/recall/F1/support.
+- Class weighting is computed from the training split only.
+- Early stopping uses validation metrics only.
+
+The output folder contains \`best_model.pt\`, the PhoBERT tokenizer and encoder
+config, \`model_config.json\`, \`training_history.json\`, \`test_metrics.json\`,
+and \`run_metadata.json\`.
+
+## Run inference
+
+Create a UTF-8 JSON file with one conversation:
+
+\`\`\`json
+{
+  "conversation_id": "demo-001",
+  "messages": [
+    {"turn_id": 1, "speaker": "CONTACT", "time_seconds": 0, "text": "Chào bạn, tôi cần xác minh tài khoản."},
+    {"turn_id": 2, "speaker": "USER", "time_seconds": 12, "text": "Tôi sẽ gọi tổng đài để kiểm tra."},
+    {"turn_id": 3, "speaker": "CONTACT", "time_seconds": 25, "text": "Không cần gọi, hãy bấm vào đường dẫn này ngay."}
+  ]
+}
+\`\`\`
+
+Then run:
+
+\`\`\`bash
+python -m ml.phobert_multitask.infer \\
+  --model-dir /path/to/PhoBERT_Multitask_Run1 \\
+  --input-json conversation.json \\
+  --segmenter-dir /path/to/VnCoreNLP
+\`\`\`
+
+The output is structured JSON and can be used later by a server-side API.
+This branch does not change Android code, the production server, or the app UI.
+
+## Important model licence note
+
+The selected \`vinai/phobert-base-v2\` repository declares AGPL-3.0. Review the
+licence and its obligations before redistributing the fine-tuned weights or
+integrating the model into a distributed product. Do not treat this repository
+note as legal advice.

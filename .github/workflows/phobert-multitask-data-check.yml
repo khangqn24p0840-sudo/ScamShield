@@ -1,0 +1,33 @@
+name: PhoBERT multi-task data validation
+
+on:
+  push:
+    branches:
+      - "ml/conversation-clean-*"
+      - "ml/phobert-*"
+    paths:
+      - "ml/phobert_multitask/**"
+      - "vietnamese_scam_intent_dataset/cleaned/**"
+      - ".github/workflows/phobert-multitask-data-check.yml"
+  pull_request:
+    paths:
+      - "ml/phobert_multitask/**"
+      - "vietnamese_scam_intent_dataset/cleaned/**"
+      - ".github/workflows/phobert-multitask-data-check.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate-data-and-syntax:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Validate data schema and grouped split
+        run: python ml/phobert_multitask/validate_dataset.py --repo-root .
+      - name: Compile Python files
+        run: python -m py_compile ml/phobert_multitask/*.py

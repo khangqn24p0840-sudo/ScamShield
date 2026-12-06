@@ -1,0 +1,52 @@
+"""Label definitions for the ScamShield PhoBERT multi-task model."""
+
+MESSAGE_INTENTS = [
+    "DIRECT_REQUEST",
+    "INDIRECT_REQUEST",
+    "REPORTING",
+    "SAFETY_ADVICE",
+    "QUESTION",
+    "NEUTRAL",
+    "FRAGMENT_CONTEXT",
+]
+
+TARGET_ACTIONS = [
+    "OTP",
+    "TRANSFER_MONEY",
+    "PASSWORD",
+    "IDENTITY",
+    "INSTALL_APP",
+    "CLICK_LINK",
+    "SHARE_SCREEN",
+    "NONE",
+    "OTHER",
+]
+
+MESSAGE_FLAGS = [
+    "contains_quote",
+    "trust_building",
+    "secrecy",
+    "pressure",
+    "blocks_verification",
+]
+
+CONVERSATION_LABELS = [
+    "MULTI_TURN_ESCALATION",
+    "SINGLE_DIRECT_REQUEST",
+    "REPORT_ONLY",
+    "SAFETY_DISCUSSION",
+    "NORMAL_CONVERSATION",
+    "INSUFFICIENT_CONTEXT",
+]
+
+CONVERSATION_RISKS = [
+    "SCAM_LIKELY",
+    "BENIGN",
+    "UNCERTAIN",
+]
+
+SPEAKER_TO_ID = {
+    "USER": 0,
+    "CONTACT": 1,
+    "UNKNOWN": 2,
+}
