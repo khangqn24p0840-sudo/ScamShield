@@ -1,0 +1,67 @@
+{
+  "total_conversations": 795,
+  "total_messages": 5112,
+  "avg_messages_per_conversation": 6.43,
+  "splits": {
+    "train": 639,
+    "val": 78,
+    "test": 78
+  },
+  "conversation_label_distribution": {
+    "MULTI_TURN_ESCALATION": 180,
+    "SINGLE_DIRECT_REQUEST": 145,
+    "REPORT_ONLY": 135,
+    "SAFETY_DISCUSSION": 125,
+    "NORMAL_CONVERSATION": 125,
+    "INSUFFICIENT_CONTEXT": 85
+  },
+  "conversation_risk_distribution": {
+    "SCAM_LIKELY": 325,
+    "BENIGN": 385,
+    "UNCERTAIN": 85
+  },
+  "message_intent_distribution": {
+    "NEUTRAL": 1150,
+    "REPORTING": 703,
+    "QUESTION": 1057,
+    "FRAGMENT_CONTEXT": 629,
+    "INDIRECT_REQUEST": 545,
+    "DIRECT_REQUEST": 531,
+    "SAFETY_ADVICE": 497
+  },
+  "target_action_distribution": {
+    "NONE": 3307,
+    "CLICK_LINK": 252,
+    "TRANSFER_MONEY": 523,
+    "INSTALL_APP": 201,
+    "IDENTITY": 119,
+    "SHARE_SCREEN": 73,
+    "OTP": 493,
+    "PASSWORD": 128,
+    "OTHER": 16
+  },
+  "message_flag_counts": {
+    "contains_quote": 125,
+    "trust_building": 504,
+    "secrecy": 153,
+    "pressure": 733,
+    "blocks_verification": 225
+  },
+  "teencode_ratio_by_risk": {
+    "SCAM_LIKELY": {
+      "teencode_messages": 565,
+      "total_messages": 2564,
+      "percentage": 22.04
+    },
+    "BENIGN": {
+      "teencode_messages": 577,
+      "total_messages": 2293,
+      "percentage": 25.16
+    },
+    "UNCERTAIN": {
+      "teencode_messages": 58,
+      "total_messages": 255,
+      "percentage": 22.75
+    }
+  }
+}
