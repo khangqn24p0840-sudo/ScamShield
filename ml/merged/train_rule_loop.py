@@ -68,6 +68,11 @@ COMPILED_RULES = [(re.compile(pattern), points, reason) for pattern, points, rea
 JOB_RE = re.compile(r"viec nhe luong cao|lam nhiem vu|cong tac vien|hoa hong|chot don|tang don|tha tim|like video")
 JOB_FEE_RE = re.compile(r"ung tien coc|tien coc|phi nhan viec|dat coc nhan viec|dong phi truoc|viec lam.{0,30}(coc|phi)")
 OTP_ASK_RE = re.compile(r"(gui|doc|cung cap|nhap).{0,24}(ma )?otp|otp.{0,24}(gui|doc|cung cap|nhap)")
+OTP_THIRD_PARTY_RE = re.compile(r"shipper|buu cuc|buu dien|ben kho|kho giao hang|nhan vien giao hang|don vi giao hang")
+AWARENESS_WARNING_RE = re.compile(
+    r"nang cao canh giac|khuyen cao nguoi dan|canh bao nguoi dan|"
+    r"trinh bao co quan cong an|phan anh qua ung dung|neu phat hien dau hieu"
+)
 CREDENTIAL_ASK_RE = re.compile(
     r"(gui|doc|cung cap|nhap|xac minh|cap nhat|dang nhap).{0,35}"
     r"(ma xac thuc|ma xac minh|mat khau|so the|cvv|tai khoan)"
@@ -94,9 +99,12 @@ def app_rule_score(text: str) -> tuple[int, list[str], str | None]:
             reasons.append(reason)
     score = min(score, 100)
 
-    # A single keyword is not ground truth. Require multiple cues for a leaf label.
+    # Public-awareness messages can quote scam tactics and trigger several raw
+    # rules. Keep them unlabelled rather than teaching the model the quoted scam text.
     subtype = None
-    if JOB_RE.search(t) and JOB_FEE_RE.search(t) and score >= MIN_RULE_SCORE:
+    if AWARENESS_WARNING_RE.search(t):
+        subtype = None
+    elif JOB_RE.search(t) and JOB_FEE_RE.search(t) and score >= MIN_RULE_SCORE:
         subtype = "job_scam"
     elif (OTP_ASK_RE.search(t) or CREDENTIAL_ASK_RE.search(t)) and score >= MIN_RULE_SCORE:
         subtype = "phishing"
@@ -201,6 +209,7 @@ def get_rule_student_predictions(stage1, stage2, pool, already_used):
     stage2_classes = list(stage2.classes_)
     records = []
     accepted = []
+    override_token_sets = []
     for i, (_, row) in enumerate(pool.iterrows()):
         rule_score, reasons, teacher_subtype = app_rule_score(row["content"])
         student_subtype = str(pred2[i])
@@ -230,12 +239,52 @@ def get_rule_student_predictions(stage1, stage2, pool, already_used):
                 "teacher_stage1": "scam",
                 "teacher_stage2": teacher_subtype,
                 "app_rule_score": int(rule_score),
+                "student_stage1_before_correction": str(pred1[i]),
+                "student_stage2_before_correction": student_subtype,
                 "student_p_scam": float(p_scam[i]),
                 "student_p_subtype": p_subtype,
                 "consensus_score": float(consensus),
                 "sample_weight": float(PSEUDO_WEIGHT * consensus),
+                "pseudo_method": "rule_student_consensus",
+                "correction_reason": "Rule teacher and student independently agree on the same scam subtype.",
                 "iteration": -1,
             })
+        elif (
+            teacher_subtype == "phishing"
+            and rule_score >= 80
+            and OTP_ASK_RE.search(norm(str(row["content"])[:2000]))
+            and OTP_THIRD_PARTY_RE.search(norm(str(row["content"])[:2000]))
+        ):
+            # Direct request to read/share an OTP with a delivery party is a
+            # decisive phishing signal. It may override a wrong student subtype,
+            # but the pseudo-label remains low-weight and is validation-gated.
+            override_tokens = set(re.findall(r"[a-z0-9]+", norm(str(row["content"])[:2000])))
+            near_override = any(
+                len(override_tokens & prior) / max(1, len(override_tokens | prior)) >= 0.85
+                for prior in override_token_sets
+            )
+            if near_override:
+                reason = "near_duplicate_of_otp_override_candidate"
+            else:
+                status = "accepted"
+                reason = "rule_override_explicit_otp_to_third_party"
+                override_token_sets.append(override_tokens)
+                accepted.append({
+                    "review_id": str(row.get("review_id", "")),
+                    "content": str(row["content"]),
+                    "teacher_stage1": "scam",
+                    "teacher_stage2": "phishing",
+                    "app_rule_score": int(rule_score),
+                    "student_stage1_before_correction": str(pred1[i]),
+                    "student_stage2_before_correction": student_subtype,
+                    "student_p_scam": float(p_scam[i]),
+                    "student_p_subtype": p_subtype,
+                    "consensus_score": float(consensus),
+                    "sample_weight": 0.15,
+                    "pseudo_method": "explicit_rule_override",
+                    "correction_reason": "App rules identify a request to read/share an OTP with a delivery third party; correct the student's wrong subtype at low weight.",
+                    "iteration": -1,
+                })
         else:
             reason = "teacher_student_disagreement_or_confidence_below_gate"
 
@@ -451,6 +500,7 @@ def main():
         "rounds": round_logs,
         "accepted_pseudo_total": int(len(pseudo_out)),
         "pseudo_class_counts": pseudo_out["teacher_stage2"].value_counts().to_dict() if not pseudo_out.empty else {},
+        "pseudo_method_counts": pseudo_out["pseudo_method"].value_counts().to_dict() if not pseudo_out.empty and "pseudo_method" in pseudo_out.columns else {},
         "rule_teacher_disagreement_count": int(len(disagreements_all)),
         "baseline_validation": baseline_val,
         "final_validation": best_val,
@@ -485,7 +535,9 @@ def main():
         f"- Unresolved rows before duplicate filtering: {len(pool_raw)}",
         f"- Eligible rows after duplicate filtering: {len(pool)}",
         f"- Accepted low-weight pseudo-labels: {len(pseudo_out)}",
+        f"- Pseudo-label methods: {metrics['pseudo_method_counts']}",
         f"- Rule/student disagreements: {len(disagreements_all)}",
+        "- Explicit OTP-to-delivery-party requests can override the student's wrong subtype at low weight; public-awareness warnings are excluded from automatic subtype labeling.",
         f"- Baseline Stage-1 test Macro-F1: {baseline_test['stage1_macro_f1']:.4f}",
         f"- Final Stage-1 test Macro-F1: {final_test['stage1_macro_f1']:.4f}",
         f"- Baseline Stage-2 test Macro-F1: {baseline_test['stage2_macro_f1']:.4f}",
