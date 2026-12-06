@@ -54,12 +54,12 @@ data class ConversationTrajectoryAssessment(
 )
 
 object SentenceIntentAnalyzer {
-    private val marks = Regex("\\\\p{Mn}+")
+    private val marks = Regex("\\p{Mn}+")
     private fun norm(value: String): String =
         Normalizer.normalize(value.lowercase(Locale.ROOT), Normalizer.Form.NFD)
             .replace(marks, "")
             .replace('đ', 'd')
-            .replace(Regex("\\\\s+"), " ")
+            .replace(Regex("\\s+"), " ")
             .trim()
 
     private val actionTargetPatterns = linkedMapOf(
@@ -159,13 +159,15 @@ object SentenceIntentAnalyzer {
         val addressed = directAddressFrame.containsMatchIn(activeText)
         val imperative = imperativeFrame.containsMatchIn(activeText)
         val politeRequest = politeQuestionRequest.containsMatchIn(activeText)
+        val metaQuestion = Regex("""\\b(cho toi hoi|cho minh hoi|toi muon hoi)\\b""").containsMatchIn(activeText)
         val indirect = (indirectFrame.containsMatchIn(activeText) || indirectImperativeFrame.containsMatchIn(activeText)) && activeTargets.isNotEmpty()
 
         // A reporting frame wins over quoted/retold action verbs unless the current
         // sentence independently addresses the recipient with a live instruction.
         val directRequest = activeTargets.isNotEmpty() &&
             (addressed || imperative || politeRequest) &&
-            directSensitiveActionVerb.containsMatchIn(activeText)
+            directSensitiveActionVerb.containsMatchIn(activeText) &&
+            !metaQuestion
 
         val intent = when {
             directRequest -> SentenceIntent.DIRECT_REQUEST
