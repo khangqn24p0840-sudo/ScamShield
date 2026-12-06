@@ -367,7 +367,9 @@ def main():
         confirmed[["content"]].assign(is_confirmed=True),
         pool_raw[["content"]].assign(is_confirmed=False),
     ], ignore_index=True)
-    groups = near_duplicate_groups(combined)
+    # Use a stricter 0.85 token-Jaccard threshold for pseudo-label candidate deduplication,
+    # so near-identical message variants cannot be re-added in separate loop rounds.
+    groups = near_duplicate_groups(combined, threshold=0.85)
     confirmed_groups = set(groups[:len(confirmed)])
     seen_pool_groups = set()
     keep_indices = []
@@ -486,6 +488,7 @@ def main():
         "eligible_pool_after_near_duplicate_filter": int(len(pool)),
         "excluded_near_duplicate_of_confirmed": int(excluded_confirmed),
         "excluded_near_duplicate_inside_unresolved_pool": int(excluded_pool_dup),
+        "pseudo_pool_near_duplicate_jaccard_threshold": 0.85,
         "teacher": "Static ScamDetector.kt rules, exact points and regex, excluding TextModel's ML score to avoid circular labels.",
         "app_score_levels": {"safe": "score < 30", "suspicious": "30 <= score < 60", "danger": "score >= 60"},
         "pseudo_label_gate": {
