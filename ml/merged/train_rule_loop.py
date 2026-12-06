@@ -3,7 +3,7 @@
 
 Ports the static text scoring rules from ScamDetector.kt without modifying Android.
 Confirmed labels seed the student model. Static rules act as teacher. Unresolved rows
-are pseudo-labelled only when teacher and student agree at high confidence.
+are pseudo-labelled only when teacher and student agree at agreement threshold.
 External test is held out and is never used in training or loop selection.
 """
 from __future__ import annotations
@@ -32,11 +32,11 @@ from train_hierarchical import (
 
 UNRESOLVED_STATUSES = {"pending_review", "pending_subtype", "uncertain"}
 MAX_ROUNDS = 5
-PSEUDO_WEIGHT = 0.25
+PSEUDO_WEIGHT = 0.10
 MIN_RULE_SCORE = 60
-MIN_P_SCAM = 0.80
-MIN_P_SUBTYPE = 0.80
-MIN_CONSENSUS = 0.82
+MIN_P_SCAM = 0.55
+MIN_P_SUBTYPE = 0.55
+MIN_CONSENSUS = 0.59
 
 # Exact static rule patterns, point values and reason labels from ScamDetector.kt.
 # TextModel's ML contribution is excluded to prevent circular teacher labels.
@@ -223,7 +223,7 @@ def get_rule_student_predictions(stage1, stage2, pool, already_used):
             and consensus >= MIN_CONSENSUS
         ):
             status = "accepted"
-            reason = "high_confidence_rule_student_agreement"
+            reason = "rule_student_agreement_low_weight_pseudo"
             accepted.append({
                 "review_id": str(row.get("review_id", "")),
                 "content": str(row["content"]),
