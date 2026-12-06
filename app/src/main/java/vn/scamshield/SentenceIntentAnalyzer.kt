@@ -169,7 +169,7 @@ object SentenceIntentAnalyzer {
             indirect -> SentenceIntent.INDIRECT_REQUEST
             hasReportFrame -> SentenceIntent.REPORTED_SCAM
             hasAdviceFrame && (hasNegatedAction || !directRequest) -> SentenceIntent.SAFETY_ADVICE
-            hasNegatedAction && activeTargets.isEmpty() -> SentenceIntent.NEGATED_REQUEST
+            hasNegatedAction -> SentenceIntent.NEGATED_REQUEST
             hasPressure -> SentenceIntent.PRESSURE
             text.contains("?") || Regex("""\b(co phai|lieu|co nen|tai sao|lam sao|la gi)\b""").containsMatchIn(text) ->
                 SentenceIntent.QUESTION
