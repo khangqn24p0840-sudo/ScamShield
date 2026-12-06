@@ -120,9 +120,8 @@ def verify_robustness_variants(external_df: pd.DataFrame, variants_df: pd.DataFr
     if missing:
         raise ValueError(f"Robustness data missing columns: {sorted(missing)}")
 
-    expected_types = {
-        "accentless", "spacing_noise", "typo_or_abbreviation", "lexical_substitution"
-    }
+    required_types = {"accentless", "spacing_noise", "typo_or_abbreviation"}
+    allowed_types = required_types | {"lexical_substitution"}
     expected_bases = {
         f"source-test-{index + 1:04d}": row
         for index, (_, row) in enumerate(external_df.reset_index(drop=True).iterrows())
@@ -138,9 +137,14 @@ def verify_robustness_variants(external_df: pd.DataFrame, variants_df: pd.DataFr
     for base_id, group in grouped:
         base = expected_bases[base_id]
         types = group["variant_type"].astype(str).tolist()
-        if len(types) != len(expected_types) or set(types) != expected_types:
+        if (
+            len(types) != len(set(types))
+            or not required_types.issubset(set(types))
+            or not set(types).issubset(allowed_types)
+        ):
             raise ValueError(
-                f"{base_id}: expected one row for each of {sorted(expected_types)}, got {types}"
+                f"{base_id}: require one each of {sorted(required_types)}; "
+                f"lexical_substitution is optional when no safe synonym exists; got {types}"
             )
         if group["label"].astype(str).ne(str(base["label"])).any():
             raise ValueError(f"{base_id}: robustness variant label differs from its base")
@@ -156,8 +160,9 @@ def verify_robustness_variants(external_df: pd.DataFrame, variants_df: pd.DataFr
         transformed = [
             by_type["spacing_noise"],
             by_type["typo_or_abbreviation"],
-            by_type["lexical_substitution"],
         ]
+        if "lexical_substitution" in by_type:
+            transformed.append(by_type["lexical_substitution"])
         if any(value == str(base["content"]) for value in transformed):
             raise ValueError(f"{base_id}: a non-accent robustness variant was not changed")
         if len(set(transformed)) != len(transformed):
