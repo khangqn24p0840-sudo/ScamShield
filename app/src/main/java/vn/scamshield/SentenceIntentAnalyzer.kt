@@ -80,8 +80,8 @@ object SentenceIntentAnalyzer {
         )
     )
 
-    private val directSensitiveActionVerb = Regex(
-        """\b(gui|doc|cung cap|nhap|cho|xin|chuyen tien|chuyen khoan|nap tien|dat coc|dong phi|cai dat|tai ung dung|chia se man hinh|cap quyen)\b"""
+    private val directRequestFrame = Regex(
+        """^\s*(?:(?:(?:yeu cau|de nghi)\s+)?(?:ban|anh|chi|em|quy khach|ong|ba)\s+)?(?:(?:hay|vui long|de nghi|co the|can|phai|giup toi)\s+)?(?:gui|doc|cung cap|nhap|cho toi xin|cho minh xin|chuyen tien|chuyen khoan|nap tien|dat coc|dong phi|cai dat|tai ung dung|chia se man hinh|cap quyen|doc cho toi|gui cho toi)\b"""
     )
 
     private val indirectImperativeFrame = Regex(
@@ -100,20 +100,8 @@ object SentenceIntentAnalyzer {
         """\b(canh bao|luu y|tuyet doi khong|khong nen|khong bao gio|hay can trong|khuyen ban|de phong|phong tranh|bao cao tin nhan)\b"""
     )
 
-    private val directAddressFrame = Regex(
-        """\b(ban|anh|chi|em|quy khach|ong|ba)\b.{0,48}\b(hay|vui long|de nghi|can|phai|gui|doc|cung cap|nhap|chuyen|bam|nhan vao|mo|truy cap|dang nhap|cai dat|tai|chia se|cap quyen|xac minh|cho toi|giup toi)\b"""
-    )
-
-    private val imperativeFrame = Regex(
-        """^\s*(hay|vui long|de nghi|yeu cau ban|gui cho toi|doc cho toi|cung cap cho toi|nhap cho toi|cho toi xin)\b"""
-    )
-
     private val indirectFrame = Regex(
         """\b(ban|anh|chi|em|quy khach)\b.{0,50}\b(kiem tra|mo|truy cap|dang nhap|bam|nhan vao|vao|tai|cai dat|xac minh|cap nhat|ket noi|chia se man hinh)\b"""
-    )
-
-    private val politeQuestionRequest = Regex(
-        """\b(co the|giup minh|giup toi|cho minh hoi)\b.{0,55}\b(gui|doc|cung cap|nhap|chuyen|bam|truy cap|dang nhap)\b"""
     )
 
     private val pressurePattern = Regex(
@@ -156,17 +144,13 @@ object SentenceIntentAnalyzer {
         val hasAdviceFrame = adviceFrame.containsMatchIn(text)
         val activeTargets = actionTargets(activeText)
 
-        val addressed = directAddressFrame.containsMatchIn(activeText)
-        val imperative = imperativeFrame.containsMatchIn(activeText)
-        val politeRequest = politeQuestionRequest.containsMatchIn(activeText)
         val metaQuestion = Regex("""\b(cho toi hoi|cho minh hoi|toi muon hoi)\b""").containsMatchIn(activeText)
         val indirect = (indirectFrame.containsMatchIn(activeText) || indirectImperativeFrame.containsMatchIn(activeText)) && activeTargets.isNotEmpty()
 
-        // A reporting frame wins over quoted/retold action verbs unless the current
-        // sentence independently addresses the recipient with a live instruction.
+        // Require an instruction verb at the start of the request clause. This prevents
+        // a later past-tense phrase such as "mã vừa gửi đến" from looking like a request.
         val directRequest = activeTargets.isNotEmpty() &&
-            (addressed || imperative || politeRequest) &&
-            directSensitiveActionVerb.containsMatchIn(activeText) &&
+            directRequestFrame.containsMatchIn(activeText) &&
             !metaQuestion
 
         val intent = when {
