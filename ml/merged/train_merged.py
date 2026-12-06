@@ -68,6 +68,7 @@ def verify_no_internal_duplicates(name: str, df: pd.DataFrame) -> set[str]:
 
 
 def verify_splits(train_df, val_df, clean_df, adv_df, external_df) -> None:
+    """Validate independent splits while preserving the intentional clean/adversarial pairing."""
     split_keys = {
         "train": verify_no_internal_duplicates("train", train_df),
         "validation": verify_no_internal_duplicates("validation", val_df),
@@ -92,6 +93,75 @@ def verify_splits(train_df, val_df, clean_df, adv_df, external_df) -> None:
             raise ValueError(
                 f"Data leakage: {len(overlap)} exact overlap(s) between {left} and {right}"
             )
+
+    # Clean and adversarial test rows are paired examples from the same held-out
+    # cases. Overlap between those two sets is expected and must not be treated
+    # as train/test leakage. Their labels and source categories must align rowwise.
+    if len(clean_df) != len(adv_df):
+        raise ValueError(
+            "Clean/adversarial test pairing is incomplete: "
+            f"{len(clean_df)} clean rows versus {len(adv_df)} adversarial rows"
+        )
+    for index, (clean_row, adv_row) in enumerate(
+        zip(clean_df.itertuples(index=False), adv_df.itertuples(index=False)), start=1
+    ):
+        if clean_row.label != adv_row.label:
+            raise ValueError(f"Adversarial label mismatch at paired test row {index}")
+        clean_category = getattr(clean_row, "source_category", None)
+        adv_category = getattr(adv_row, "source_category", None)
+        if clean_category != adv_category:
+            raise ValueError(f"Adversarial source_category mismatch at paired test row {index}")
+
+
+def verify_robustness_variants(external_df: pd.DataFrame, variants_df: pd.DataFrame) -> None:
+    """Check generated stress variants are correctly paired, typed and genuinely transformed."""
+    required = {"content", "label", "source_category", "base_id", "variant_type"}
+    missing = required - set(variants_df.columns)
+    if missing:
+        raise ValueError(f"Robustness data missing columns: {sorted(missing)}")
+
+    expected_types = {
+        "accentless", "spacing_noise", "typo_or_abbreviation", "lexical_substitution"
+    }
+    expected_bases = {
+        f"source-test-{index + 1:04d}": row
+        for index, (_, row) in enumerate(external_df.reset_index(drop=True).iterrows())
+    }
+    grouped = variants_df.groupby("base_id", sort=False)
+    if set(grouped.groups) != set(expected_bases):
+        missing_ids = sorted(set(expected_bases) - set(grouped.groups))
+        extra_ids = sorted(set(grouped.groups) - set(expected_bases))
+        raise ValueError(
+            f"Robustness base_id mismatch: missing={missing_ids[:5]}, extra={extra_ids[:5]}"
+        )
+
+    for base_id, group in grouped:
+        base = expected_bases[base_id]
+        types = group["variant_type"].astype(str).tolist()
+        if len(types) != len(expected_types) or set(types) != expected_types:
+            raise ValueError(
+                f"{base_id}: expected one row for each of {sorted(expected_types)}, got {types}"
+            )
+        if group["label"].astype(str).ne(str(base["label"])).any():
+            raise ValueError(f"{base_id}: robustness variant label differs from its base")
+        if group["source_category"].astype(str).ne(str(base["source_category"])).any():
+            raise ValueError(f"{base_id}: robustness variant category differs from its base")
+
+        by_type = {
+            str(row.variant_type): str(row.content)
+            for row in group.itertuples(index=False)
+        }
+        if normalized_key(by_type["accentless"]) != normalized_key(base["content"]):
+            raise ValueError(f"{base_id}: accentless variant changed more than diacritics/case")
+        transformed = [
+            by_type["spacing_noise"],
+            by_type["typo_or_abbreviation"],
+            by_type["lexical_substitution"],
+        ]
+        if any(value == str(base["content"]) for value in transformed):
+            raise ValueError(f"{base_id}: a non-accent robustness variant was not changed")
+        if len(set(transformed)) != len(transformed):
+            raise ValueError(f"{base_id}: spacing/typo/lexical variants are duplicated")
 
 
 def fit_model(df: pd.DataFrame) -> LogisticRegression:
@@ -395,8 +465,7 @@ def main() -> None:
     verify_splits(train, validation, clean_test, adversarial_test, external_test)
     if len(train) <= len(base_train):
         raise ValueError("Expanded training set must be larger than the preserved base set")
-    if len(robustness) != len(external_test) * 4:
-        raise ValueError("Expected exactly four robustness variants per external test row")
+    verify_robustness_variants(external_test, robustness)
 
     print(f"Original training rows: {len(base_train)}")
     print(f"Expanded training rows: {len(train)}")
