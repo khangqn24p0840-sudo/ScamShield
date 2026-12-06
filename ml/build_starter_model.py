@@ -63,6 +63,16 @@ def split(texts, labels, groups):
     if len(y) != len(group_values) or len(y) < 10:
         raise ValueError("Need at least 10 rows with one group id per row.")
 
+    group_label_sets = {}
+    for group_id, label in zip(group_values.tolist(), y.tolist()):
+        group_label_sets.setdefault(group_id, set()).add(int(label))
+    conflicting_groups = [group_id for group_id, values in group_label_sets.items() if len(values) > 1]
+    if conflicting_groups:
+        raise ValueError(
+            f"Conflicting labels for {len(conflicting_groups)} normalized text group(s); "
+            "review these records before splitting."
+        )
+
     for label in (0, 1):
         count = len(set(group_values[y == label]))
         if count < 5:
@@ -253,6 +263,19 @@ def main():
             "url": "https://github.com/trannguyenthaituan251209/vietnamese_sms_dataset",
             "license": "CC BY 4.0 (attribution required)",
         }
+        def check_label_consistency(text_values, label_values, split_name):
+            grouped_labels = {}
+            for text_value, label_value in zip(text_values, label_values):
+                grouped_labels.setdefault(norm(text_value), set()).add(int(label_value))
+            conflicts = [key for key, values in grouped_labels.items() if len(values) > 1]
+            if conflicts:
+                raise ValueError(
+                    f"{split_name} contains {len(conflicts)} normalized text group(s) "
+                    "with conflicting labels."
+                )
+
+        check_label_consistency(train_texts, train_labels, "train")
+        check_label_consistency(test_texts, test_labels, "test")
         train_keys = {norm(text) for text in train_texts}
         test_keys = {norm(text) for text in test_texts}
         overlap = train_keys & test_keys
