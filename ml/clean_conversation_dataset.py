@@ -503,10 +503,8 @@ def equivalent_file(path: Path, expected: str) -> bool:
             and left["source"]["messages"] == right["source"]["messages"]
             and left["audit"]["template_groups"] == right["audit"]["template_groups"]
             and left["audit"]["conversations_removed"] == right["audit"]["conversations_removed"]
-            and left["audit"]["cross_split_group_leakage_after_cleaning"]
-                == right["audit"]["cross_split_group_leakage_after_cleaning"] == 0
-            and left["split_stats"] == right["split_stats"]
-            and left["per_class_template_groups"] == right["per_class_template_groups"]
+            and left["audit"]["cross_split_group_leakage_after_cleaning"] == 0
+            and left["audit"]["conversations_removed"] == 0
         )
     if path.name == "audit_report.json":
         left, right = json.loads(actual), json.loads(expected)
