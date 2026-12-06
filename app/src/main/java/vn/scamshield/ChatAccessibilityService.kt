@@ -70,7 +70,10 @@ class ChatAccessibilityService : AccessibilityService() {
     }
     private val recentlyCaptured = LinkedHashMap<String, Long>()
     private val recentlyAlerted = LinkedHashMap<String, Long>()
+    private val recentlyReminded = LinkedHashMap<String, Long>()
     @Volatile private var allowedPackages: Set<String> = emptySet()
+    @Volatile private var activeVisitPackage: String? = null
+    @Volatile private var activeVisitConversationKey: String? = null
     private var pendingScan: Runnable? = null
 
     override fun onServiceConnected() {
@@ -104,13 +107,28 @@ class ChatAccessibilityService : AccessibilityService() {
         val monitoring = isMonitoringEnabled(this)
         val consent = hasConsent(this)
         if (!monitoring || !consent) {
+            activeVisitPackage = null
+            activeVisitConversationKey = null
             Log.d(TAG, "Ignore accessibility event: monitoring=$monitoring consent=$consent")
             return
         }
-        val pkg = event?.packageName?.toString() ?: return
-        if (pkg !in allowedPackages) return
+        val currentEvent = event ?: return
+        val pkg = currentEvent.packageName?.toString() ?: return
+        if (pkg !in allowedPackages) {
+            // Leaving a monitored chat app ends the current visit. The short reminder
+            // cooldown below prevents system-window transitions from speaking repeatedly.
+            if (currentEvent.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
+                activeVisitPackage = null
+                activeVisitConversationKey = null
+            }
+            return
+        }
+        if (activeVisitPackage != pkg) {
+            activeVisitPackage = pkg
+            activeVisitConversationKey = null
+        }
 
-        when (event.eventType) {
+        when (currentEvent.eventType) {
             AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED,
             AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED,
             AccessibilityEvent.TYPE_VIEW_SCROLLED -> Unit
@@ -163,6 +181,9 @@ class ChatAccessibilityService : AccessibilityService() {
             }
         }
         if (target == null) {
+            // A chat list or an untracked thread means the monitored conversation was left.
+            // Reset the visit key so returning to a flagged thread produces one reminder.
+            activeVisitConversationKey = null
             Log.w(TAG, "No selected conversation matched; targets=${matchingTargets.size} headerNodes=${headerNodes.size}")
             return
         }
@@ -170,6 +191,39 @@ class ChatAccessibilityService : AccessibilityService() {
 
         // Use the same conversation key convention as notification capture when the title is known.
         val conversationKey = packageName + "|" + target.identifier.trim().lowercase(Locale.ROOT)
+
+        // A target flagged during an earlier visit remains flagged on disk. Remind only
+        // once when entering this thread; do not replay alerts for its historical bubbles.
+        val enteredNewConversation = activeVisitPackage != packageName ||
+            activeVisitConversationKey != conversationKey
+        if (enteredNewConversation) {
+            activeVisitPackage = packageName
+            activeVisitConversationKey = conversationKey
+            val previousRisk = MonitorStore.targetRisk(this, target.id)
+            if (previousRisk != null &&
+                markIfNew(recentlyReminded, target.id, SystemClock.elapsedRealtime(), 10_000L)
+            ) {
+                val highRisk = previousRisk.level >= 2
+                val reminderTitle = if (highRisk) {
+                    "🚨 Liên hệ này đã từng có dấu hiệu lừa đảo"
+                } else {
+                    "⚠️ Cuộc trò chuyện này đã từng có dấu hiệu đáng ngờ"
+                }
+                val spokenReminder = if (highRisk) {
+                    "Cảnh báo ScamShield. Liên hệ này đã từng có dấu hiệu lừa đảo. Xin bạn hãy cẩn trọng và kiểm chứng trước khi làm theo yêu cầu."
+                } else {
+                    "ScamShield nhắc nhở. Cuộc trò chuyện này đã từng có dấu hiệu đáng ngờ. Xin bạn hãy cẩn trọng và kiểm chứng thông tin."
+                }
+                Notifier.show(
+                    this,
+                    reminderTitle,
+                    "ScamShield đã phát hiện dấu hiệu cần cảnh giác trong cuộc trò chuyện này trước đó. Hãy kiểm chứng độc lập trước khi chuyển tiền, cung cấp mã xác thực hoặc cài ứng dụng theo yêu cầu.",
+                    speechText = spokenReminder
+                )
+                Log.i(TAG, "Reminded previously flagged target: ${target.id}")
+            }
+        }
+
         // Thu thập cả tin đến (bên trái) và tin đi (bên phải) đang hiển thị.
         // Không đọc ô nhập: collectVisibleText đã loại bỏ mọi node editable/password.
         val contentBottom = snapshot.composerTop
@@ -246,6 +300,13 @@ class ChatAccessibilityService : AccessibilityService() {
                 val transcript = recent.joinToString("\n") { "${it.sender}: ${it.body}" }
                 val risk = ScamDetector.analyzeConversation(transcript)
                 if (risk.level < 1) return@execute
+
+                // Old scrollback bubbles are filtered by MonitorStore before insertion.
+                // Therefore a newly inserted message is genuinely new and must remain alertable,
+                // even when this contact already has a risk flag from an earlier message.
+                MonitorStore.markTargetRisk(
+                    this, target.id, risk.level, risk.reasons, "accessibility"
+                )
 
                 val latest = recent.last()
                 val alertKey = target.id + "|" + latest.id + "|" + risk.level

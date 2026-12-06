@@ -20,25 +20,46 @@ object Alerter {
 
 object Overlay {
     private var view: View? = null
+    private var hideTask: Runnable? = null
     private val h = Handler(Looper.getMainLooper())
+
     @Suppress("DEPRECATION")
     fun show(c: Context, level: Int) {
         if (!Settings.canDrawOverlays(c)) return
         val ctx = c.applicationContext
         h.post {
-            hide(ctx)
+            hideNow(ctx)
             val lp = WindowManager.LayoutParams(-1, -1,
                 if (Build.VERSION.SDK_INT >= 26) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY else WindowManager.LayoutParams.TYPE_PHONE,
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
                     WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS, PixelFormat.TRANSLUCENT)
             val v = BorderView(ctx, if (level >= 2) 0xFFFF5A5F.toInt() else 0xFFFFC94D.toInt(), level >= 2)
-            try { ctx.getSystemService(WindowManager::class.java).addView(v, lp); view = v } catch (_: Exception) {}
-            h.postDelayed({ hide(ctx) }, if (level >= 2) 30000L else 10000L)
+            try {
+                ctx.getSystemService(WindowManager::class.java).addView(v, lp)
+                view = v
+                val dismiss = Runnable {
+                    if (view === v) hideNow(ctx)
+                }
+                hideTask = dismiss
+                // Red danger border: 6 seconds; yellow caution border: 3.5 seconds.
+                h.postDelayed(dismiss, if (level >= 2) 6000L else 3500L)
+            } catch (_: Exception) {
+                view = null
+            }
         }
     }
+
     fun hide(c: Context) {
-        h.removeCallbacksAndMessages(null)
-        view?.let { try { c.applicationContext.getSystemService(WindowManager::class.java).removeView(it) } catch (_: Exception) {} }
+        val ctx = c.applicationContext
+        h.post { hideNow(ctx) }
+    }
+
+    private fun hideNow(c: Context) {
+        hideTask?.let(h::removeCallbacks)
+        hideTask = null
+        view?.let {
+            try { c.getSystemService(WindowManager::class.java).removeView(it) } catch (_: Exception) {}
+        }
         view = null
     }
 }
