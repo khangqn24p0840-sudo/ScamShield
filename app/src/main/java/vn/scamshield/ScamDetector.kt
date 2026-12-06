@@ -1,4 +1,5 @@
 package vn.scamshield
+
 import java.text.Normalizer
 
 data class Result(val score: Int, val reasons: List<String>) {
@@ -13,37 +14,6 @@ object ScamDetector {
 
     fun norm(s: String) = Normalizer.normalize(s.lowercase(), Normalizer.Form.NFD)
         .replace(combiningMarks, "").replace('đ', 'd')
-
-    /**
-     * Conversation-level heuristics for gradual coercion/manipulation.
-     * Individual messages may be ordinary; only combinations raise the extra score.
-     */
-    fun analyzeConversation(text: String): Result {
-        val base = analyze(text)
-        val normalized = norm(text)
-        val trust = Regex("ban la nguoi duy nhat|chi co ban|tin tuong ban|chi tin minh|ban co the tin minh")
-            .containsMatchIn(normalized)
-        val secrecy = Regex("giu bi mat|dung noi voi ai|khong noi voi ai|khong ke voi ai|dung cho ai biet")
-            .containsMatchIn(normalized)
-        val urgency = Regex("quyet dinh trong hom nay|trong hom nay|chi con hom nay|mat co hoi|ngay lap tuc|khong con thoi gian")
-            .containsMatchIn(normalized)
-        val suppressCheck = Regex("dung tu kiem tra|khong can kiem tra|dung hoi ai|cu lam theo|lam theo huong dan|dung can nhac")
-            .containsMatchIn(normalized)
-        val action = Regex("chuyen tien|gui ma|cung cap otp|nhap ma|dat coc|dong phi")
-            .containsMatchIn(normalized)
-
-        val cueCount = listOf(trust, secrecy, urgency, suppressCheck).count { it }
-        val manipulationScore = when {
-            cueCount == 4 && secrecy && suppressCheck -> 60
-            cueCount >= 3 && secrecy && (urgency || suppressCheck) -> 45
-            cueCount >= 2 && secrecy && (urgency || suppressCheck || action) -> 30
-            else -> 0
-        }
-        if (manipulationScore == 0) return base
-
-        val reasons = (base.reasons + "Chuỗi hội thoại có dấu hiệu tạo tin tưởng, giữ bí mật, gây áp lực hoặc ngăn kiểm chứng").distinct()
-        return Result((base.score + manipulationScore).coerceAtMost(100), reasons)
-    }
 
     private val rules = listOf(
         Triple("cong an|vien kiem sat|toa an|co quan dieu tra|bo cong an|lenh bat|trieu tap", 40, "Giả danh cơ quan chức năng"),
@@ -69,22 +39,80 @@ object ScamDetector {
         Triple("https?://|www\\.", 10, "Chứa đường link"),
     )
 
-    // Compile once at first use; notification analysis may run frequently in the background.
     private val compiledRules: List<Triple<Regex, Int, String>> by lazy(LazyThreadSafetyMode.PUBLICATION) {
         rules.map { Triple(Regex(it.first), it.second, it.third) }
     }
 
     fun analyze(text: String): Result {
-        val t = norm(text)
+        if (text.isBlank()) return Result(0, emptyList())
+        val intent = SentenceIntentAnalyzer.analyze(text)
+        val normalized = norm(text)
+
+        if (intent.isNonActionableContext) {
+            val suspiciousLinks = compiledRules.filter {
+                it.third == "Link rút gọn / tên miền đáng ngờ" && it.first.containsMatchIn(normalized)
+            }
+            val linkScore = suspiciousLinks.sumOf { it.second }
+            val contextReason = when (intent.intent) {
+                SentenceIntent.REPORTED_SCAM -> "Ngữ cảnh: đang kể lại/trích dẫn sự việc, không phải yêu cầu hiện tại"
+                SentenceIntent.SAFETY_ADVICE -> "Ngữ cảnh: lời cảnh báo hoặc hướng dẫn phòng tránh"
+                SentenceIntent.NEGATED_REQUEST -> "Ngữ cảnh: đang phủ định hành động nguy hiểm"
+                SentenceIntent.QUESTION -> "Ngữ cảnh: câu hỏi/tìm hiểu, chưa thể hiện yêu cầu thực hiện hành động"
+                else -> "Ngữ cảnh không phải yêu cầu hành động"
+            }
+            return Result(linkScore.coerceAtMost(100), (suspiciousLinks.map { it.third } + contextReason).distinct())
+        }
+
         var score = 0
         val why = mutableListOf<String>()
-        for ((re, pts, label) in compiledRules) if (re.containsMatchIn(t)) { score += pts; why += label }
-        // Mô hình học máy TFLite: chỉ CỘNG điểm khi tin chắc là lừa đảo (tối đa +30), không bao giờ trừ điểm của bộ quy tắc
-        val p = TextModel.predict(text)
-        if (p != null && p >= 0.5f) {
-            score += ((p - 0.5f) * 60f).toInt()
-            why += "Mô hình học máy (TFLite): ${(p * 100).toInt()}% giống mẫu lừa đảo"
+        for ((re, points, label) in compiledRules) {
+            if (re.containsMatchIn(normalized)) {
+                score += points
+                why += label
+            }
         }
-        return Result(score.coerceAtMost(100), why)
+
+        val probability = TextModel.predict(text)
+        if (probability != null && probability >= 0.5f) {
+            score += ((probability - 0.5f) * 60f).toInt()
+            why += "Mô hình học máy (TFLite): ${(probability * 100).toInt()}% giống mẫu lừa đảo"
+        }
+
+        if (intent.intent == SentenceIntent.DIRECT_REQUEST && intent.actionTargets.isNotEmpty()) {
+            why += "Ngữ cảnh câu: có yêu cầu trực tiếp liên quan đến ${intent.actionTargets.joinToString(", ")}"
+        } else if (intent.intent == SentenceIntent.INDIRECT_REQUEST && intent.actionTargets.isNotEmpty()) {
+            why += "Ngữ cảnh câu: có dấu hiệu dẫn dắt thực hiện hành động liên quan đến ${intent.actionTargets.joinToString(", ")}"
+        }
+        return Result(score.coerceAtMost(100), why.distinct())
+    }
+
+    fun analyzeConversation(text: String): Result {
+        val turns = text.lineSequence().mapIndexedNotNull { index, line ->
+            val trimmed = line.trim()
+            if (trimmed.isBlank()) return@mapIndexedNotNull null
+            val match = Regex("""^\s*(?:\[[^]]+\]\s*)?([^:：]{1,60})[:：]\s*(.*)$""")
+                .find(trimmed)
+            if (match != null) {
+                ConversationTurn(match.groupValues[1].trim(), match.groupValues[2].trim(), index.toLong())
+            } else {
+                ConversationTurn("Người gửi", trimmed, index.toLong())
+            }
+        }.toList()
+        return analyzeConversation(turns)
+    }
+
+    fun analyzeConversation(turns: List<ConversationTurn>): Result {
+        val incoming = turns.filterNot {
+            it.sender.trim().equals("Bạn", ignoreCase = true) ||
+                it.sender.trim().equals("You", ignoreCase = true) ||
+                it.sender.trim().equals("Me", ignoreCase = true)
+        }
+        if (incoming.isEmpty()) return Result(0, emptyList())
+
+        val strongest = incoming.map { analyze(it.text) }.maxByOrNull { it.score }
+            ?: Result(0, emptyList())
+        val trajectory = ConversationTrajectoryAnalyzer.analyze(incoming)
+        val combinedScore = (strongest.score + trajectory.extraRiskScore).coerceAtMost(100)
+        return Result(combinedScore, (strongest.reasons + trajectory.reasons).distinct())
     }
 }

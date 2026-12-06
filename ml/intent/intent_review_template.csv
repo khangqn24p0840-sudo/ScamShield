@@ -1,0 +1,1 @@
+conversation_id,message_order,timestamp,speaker_role,sender_pseudonym,content,intent_label,action_target,trust_or_authority_cue,secrecy_cue,pressure_cue,verification_suppression_cue,review_status,reviewer_note

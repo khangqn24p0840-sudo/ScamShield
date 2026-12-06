@@ -60,13 +60,18 @@ class SocialListener : NotificationListenerService() {
     }
 
     @Synchronized
-    private fun conversationContext(key: String, fallback: String): String {
+    private fun conversationTurns(key: String, fallback: IncomingMessage): List<ConversationTurn> {
         val now = System.currentTimeMillis()
-        val messages = recentConversationContext[key] ?: return fallback
+        val messages = recentConversationContext[key] ?: return listOf(
+            ConversationTurn(fallback.sender, fallback.body, fallback.timestamp)
+        )
         messages.removeAll { now - it.timestamp > 5 * 60 * 1000L }
-        return messages.joinToString("\n") { "${it.sender}: ${it.body}" }
-            .takeLast(3500)
-            .ifBlank { fallback }
+        val turns = messages.takeLast(8).map {
+            ConversationTurn(it.sender, it.body, it.timestamp)
+        }
+        return turns.ifEmpty {
+            listOf(ConversationTurn(fallback.sender, fallback.body, fallback.timestamp))
+        }
     }
 
     @Synchronized
@@ -221,8 +226,8 @@ class SocialListener : NotificationListenerService() {
         // Ghép tối đa 8 tin mới nhất trong 5 phút của đúng cuộc trò chuyện để không bỏ sót dấu hiệu chia nhỏ.
         val newest = newestIncoming
         if (newestIncomingIsNew && newest != null && newest.sender != "Bạn") {
-            val contextText = conversationContext(conversationKey, newest.body)
-            val risk = ScamDetector.analyzeConversation(contextText)
+            val contextTurns = conversationTurns(conversationKey, newest)
+            val risk = ScamDetector.analyzeConversation(contextTurns)
             if (risk.level >= 1) {
                 // Old notification history is rejected by the persistent message insert above.
                 // A genuinely new message remains alertable even if the contact was flagged before.

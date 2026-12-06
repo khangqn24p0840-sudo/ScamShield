@@ -297,8 +297,10 @@ class ChatAccessibilityService : AccessibilityService() {
 
                 val recent = MonitorStore.recentMessages(this, target.id, conversationKey, 8)
                 if (recent.isEmpty()) return@execute
-                val transcript = recent.joinToString("\n") { "${it.sender}: ${it.body}" }
-                val risk = ScamDetector.analyzeConversation(transcript)
+                val conversationTurns = recent.map {
+                    ConversationTurn(it.sender, it.body, it.timestamp)
+                }
+                val risk = ScamDetector.analyzeConversation(conversationTurns)
                 if (risk.level < 1) return@execute
 
                 // Old scrollback bubbles are filtered by MonitorStore before insertion.
