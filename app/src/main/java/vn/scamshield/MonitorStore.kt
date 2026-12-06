@@ -49,6 +49,14 @@ data class ConversationAnalysisResult(
     val lastMessageTimestamp: Long
 )
 
+data class MonitoredTargetRisk(
+    val targetId: String,
+    val level: Int,
+    val reasons: List<String>,
+    val source: String,
+    val updatedAt: Long
+)
+
 /** Lưu riêng trên thiết bị. Không tự đồng bộ nội dung tin nhắn lên máy chủ. */
 object MonitorStore {
     private const val MAX_STORED_MESSAGES = 10000
@@ -125,7 +133,7 @@ object MonitorStore {
     }
 
     private class MonitorDb(context: Context) :
-        SQLiteOpenHelper(context, "scamshield_message_monitor.db", null, 7) {
+        SQLiteOpenHelper(context, "scamshield_message_monitor.db", null, 8) {
         override fun onCreate(db: SQLiteDatabase) {
             db.execSQL(
                 """CREATE TABLE targets (
@@ -157,6 +165,7 @@ object MonitorStore {
             db.execSQL("CREATE INDEX idx_monitor_time ON messages(timestamp)")
             createConversationAnalysisTable(db)
             createConversationMemoryTable(db)
+            createTargetRiskTable(db)
         }
 
         override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
@@ -179,6 +188,19 @@ object MonitorStore {
             if (oldVersion < 7) {
                 MonitorStore.removeScreenUiArtifacts(db)
             }
+            if (oldVersion < 8) createTargetRiskTable(db)
+        }
+
+        private fun createTargetRiskTable(db: SQLiteDatabase) {
+            db.execSQL(
+                """CREATE TABLE IF NOT EXISTS target_risk_flags (
+                    target_id TEXT PRIMARY KEY NOT NULL,
+                    level INTEGER NOT NULL,
+                    reasons TEXT NOT NULL DEFAULT '[]',
+                    source TEXT NOT NULL DEFAULT '',
+                    updated_at INTEGER NOT NULL
+                )"""
+            )
         }
 
         private fun createConversationMemoryTable(db: SQLiteDatabase) {
@@ -236,6 +258,72 @@ object MonitorStore {
         return result
     }
 
+    /** Lưu dấu cảnh báo lâu dài theo đối tượng đã theo dõi, độc lập với vòng đời service. */
+    @Synchronized
+    fun markTargetRisk(
+        c: Context,
+        targetId: String,
+        level: Int,
+        reasons: List<String>,
+        source: String
+    ) {
+        if (targetId.isBlank() || level < 1) return
+        if (targets(c).none { it.id == targetId }) return
+
+        val previous = targetRisk(c, targetId)
+        val mergedLevel = maxOf(level.coerceIn(1, 2), previous?.level ?: 0)
+        val mergedReasons = (previous?.reasons.orEmpty() + reasons)
+            .map { it.trim().take(180) }
+            .filter { it.isNotBlank() }
+            .distinct()
+            .take(8)
+        val sources = (previous?.source.orEmpty().split(",") + source)
+            .map { it.trim() }
+            .filter { it.isNotBlank() }
+            .distinct()
+            .joinToString(",")
+        val values = ContentValues().apply {
+            put("target_id", targetId)
+            put("level", mergedLevel)
+            put("reasons", JSONArray(mergedReasons).toString())
+            put("source", sources)
+            put("updated_at", System.currentTimeMillis())
+        }
+        db(c).insertWithOnConflict(
+            "target_risk_flags", null, values, SQLiteDatabase.CONFLICT_REPLACE
+        )
+    }
+
+    fun targetRisk(c: Context, targetId: String): MonitoredTargetRisk? {
+        return db(c).rawQuery(
+            "SELECT target_id,level,reasons,source,updated_at FROM target_risk_flags WHERE target_id=? LIMIT 1",
+            arrayOf(targetId)
+        ).use { cursor ->
+            if (!cursor.moveToFirst()) return@use null
+            val parsedReasons = runCatching { JSONArray(cursor.getString(2)) }
+                .getOrElse { JSONArray() }
+            MonitoredTargetRisk(
+                targetId = cursor.getString(0),
+                level = cursor.getInt(1),
+                reasons = (0 until parsedReasons.length()).mapNotNull { index ->
+                    parsedReasons.optString(index).takeIf { it.isNotBlank() }
+                },
+                source = cursor.getString(3),
+                updatedAt = cursor.getLong(4)
+            )
+        }
+    }
+
+    /** Chỉ đánh dấu số SMS nếu người dùng đã thêm số đó vào danh sách theo dõi. */
+    fun markSmsTargetRisk(c: Context, sender: String, level: Int, reasons: List<String>) {
+        val digits = Store.digits(sender)
+        if (digits.length < 7) return
+        val target = targets(c).firstOrNull {
+            it.channel == "sms" && Store.digits(it.identifier) == digits
+        } ?: return
+        markTargetRisk(c, target.id, level, reasons, "sms")
+    }
+
     @Synchronized
     fun addTarget(c: Context, channel: String, identifier: String, appPackage: String = ""): Boolean {
         val value = identifier.trim()
@@ -274,6 +362,7 @@ object MonitorStore {
             database.delete("messages", "target_id=?", arrayOf(targetId))
             database.delete("conversation_analysis", "target_id=?", arrayOf(targetId))
             database.delete("conversation_memory", "target_id=?", arrayOf(targetId))
+            database.delete("target_risk_flags", "target_id=?", arrayOf(targetId))
             database.delete("targets", "id=?", arrayOf(targetId))
             database.setTransactionSuccessful()
         } finally {
@@ -378,6 +467,16 @@ object MonitorStore {
         return inserted
     }
 
+    private fun hasExistingConversationMessage(
+        c: Context,
+        targetId: String,
+        conversationKey: String,
+        body: String
+    ): Boolean = db(c).rawQuery(
+        "SELECT 1 FROM messages WHERE target_id=? AND conversation_key=? AND body=? LIMIT 1",
+        arrayOf(targetId, conversationKey, body)
+    ).use { it.moveToFirst() }
+
     private fun hasRecentDuplicate(
         c: Context,
         targetId: String,
@@ -454,8 +553,13 @@ object MonitorStore {
         val target = targets(c).firstOrNull {
             it.id == targetId && it.channel == "social" && it.appPackage == packageName
         } ?: return false
-        if (hasRecentDuplicate(c, target.id, conversationKey, body)) return false
         val sender = senderLabel.trim().ifBlank { "Tin đến · ${target.identifier}" }
+        // AccessibilityNodeInfo does not expose a stable message ID on every chat app.
+        // Use the stored thread + exact message text as a persistent fingerprint so revisiting
+        // the same scrollback cannot insert those old bubbles again as newly received messages.
+        if (hasExistingConversationMessage(c, target.id, conversationKey, body) ||
+            hasRecentDuplicate(c, target.id, conversationKey, body)
+        ) return false
         val inserted = saveMessage(c, MonitoredMessage(
             "", target.id, "screen", sender, body, timestamp,
             packageName, conversationKey, conversationTitle
