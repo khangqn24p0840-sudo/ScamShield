@@ -76,6 +76,8 @@ Clone the experiment branch and install dependencies:
 !pip install -r ml/phobert_multitask/requirements.txt
 ~~~
 
+The training entrypoint also re-runs this validator before loading the splits, so schema errors or template-group leakage stop the run before training begins.
+
 Validate the cleaned data before training:
 
 ~~~bash
