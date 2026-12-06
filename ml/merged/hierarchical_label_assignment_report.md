@@ -65,3 +65,8 @@ Nếu bất kỳ điều kiện nào không đạt, --export-tflite bị chặn.
 ## Rà soát bổ sung ngày 2026-12-05
 
 Đã phát hiện 419 dòng được gán spam chỉ vì nội dung có quảng cáo/khuyến mãi, trong khi dữ liệu không có thông tin người nhận đã đồng ý nhận quảng cáo hay chưa. Vì định nghĩa spam phụ thuộc tính không mong muốn, các mẫu này được chuyển về uncertain (xóa nhãn cuối, không tham gia train). Không tự suy diễn sự đồng ý hoặc không đồng ý từ nội dung. Sau rà soát: confirmed 1.221; pending_review 100; uncertain 954. Stage 1 confirmed: legitimate 901, spam 175, scam 145. Stage 2 confirmed giữ nguyên 93 financial_scam, 33 phishing, 12 job_scam, 7 impersonation_scam.
+
+
+### Feasibility with the currently confirmed labels
+
+The export gate requires at least 20 independent held-out test samples for each Stage-2 class. With a 20% test split, approximately 100 independent near-duplicate groups per class are needed before that support requirement can be met. The current confirmed totals are only 93 financial_scam, 33 phishing, 12 job_scam and 7 impersonation_scam, before near-duplicate grouping. Therefore, the current data is not sufficient to pass the Stage-2 support gate. The training/evaluation pipeline may still run for research, but TFLite export must remain blocked until additional independently confirmed examples are collected. The code now prints a class-by-class support-readiness estimate; it does not weaken the gate.
