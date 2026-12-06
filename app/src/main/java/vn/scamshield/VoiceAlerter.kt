@@ -54,9 +54,9 @@ object VoiceAlerter {
         }
     }
 
-    fun speakAlert(context: Context, title: String) {
+    fun speakAlert(context: Context, title: String, customAnnouncement: String? = null) {
         val normalizedTitle = title.lowercase(Locale.ROOT)
-        val (category, announcement) = when {
+        val defaultMessage = when {
             normalizedTitle.contains("đã chặn cuộc gọi") -> {
                 "blocked" to "ScamShield đã chặn một cuộc gọi nằm trong danh sách chặn. Hãy tiếp tục cảnh giác."
             }
@@ -82,6 +82,10 @@ object VoiceAlerter {
                 "general" to "Cảnh báo từ ScamShield. Hãy tạm dừng và kiểm tra kỹ thông tin trước khi thực hiện yêu cầu."
             }
         }
+        val (defaultCategory, defaultAnnouncement) = defaultMessage
+        val category = if (!customAnnouncement.isNullOrBlank()) "previously_flagged" else defaultCategory
+        val announcement = customAnnouncement?.trim()?.takeIf { it.isNotBlank() }
+            ?: defaultAnnouncement
 
         synchronized(lock) {
             appContext = context.applicationContext
@@ -130,7 +134,7 @@ object VoiceAlerter {
 
     private fun priorityOf(category: String): Int = when (category) {
         "danger" -> 5
-        "blocked" -> 4
+        "blocked", "previously_flagged" -> 4
         "suspicious" -> 3
         "unknown" -> 2
         "service" -> 1
