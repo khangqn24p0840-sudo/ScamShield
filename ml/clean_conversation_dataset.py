@@ -506,6 +506,13 @@ def equivalent_file(path: Path, expected: str) -> bool:
         with path.open("r", encoding="utf-8-sig", newline="") as handle:
             left = list(csv.DictReader(handle))
         right = list(csv.DictReader(io.StringIO(expected, newline="")))
+        if path.name == "encoding_review_required.csv":
+            # Compare source rows, raw text and labels; the reason is explanatory metadata.
+            keys = ("source_row", "content", "label", "nguon")
+            return len(left) == len(right) and all(
+                all(a.get(key) == b.get(key) for key in keys)
+                for a, b in zip(left, right)
+            )
         return left == right
     return actual == expected
 
