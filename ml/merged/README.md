@@ -75,3 +75,10 @@ This exports:
 The original \`scam_text.tflite\` is not overwritten. Android's updated \`TextModel.kt\` prefers the merged model and its validation-selected threshold, then falls back to the previous model if the merged model is absent or invalid.
 
 TensorFlow is needed only for \`--export-tflite\`. The evaluation script needs the project's pandas, NumPy and scikit-learn dependencies.
+
+
+## Ghi chú kiểm thử đã chạy (06/12/2026)
+
+- Clean test và adversarial test là các phiên bản được ghép cặp của cùng ca kiểm thử; nội dung trùng giữa hai tập là điều có thể xảy ra và không tự động là rò rỉ. Script kiểm tra số dòng, nhãn và source_category khớp theo từng cặp, đồng thời vẫn yêu cầu cả hai tập tách biệt khỏi train/validation/external test.
+- Expanded binary model trên external test 227 mẫu ở threshold 0.50: accuracy **91,19%**, precision **90,00%**, recall **50,00%**, FPR **1,05%** (TP=18, FN=18, FP=2, TN=189). Nhãn positive của nguồn là spam/scam gộp và có cả promotion_spam/uncertain_spam; không diễn giải đây là scam-only recall.
+- Kết quả này cho thấy external recall còn thấp; model chưa sẵn sàng triển khai. Hãy đọc error_analysis.csv và false_negatives.csv trước khi quyết định thay đổi dữ liệu hoặc threshold.
