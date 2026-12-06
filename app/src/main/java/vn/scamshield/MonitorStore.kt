@@ -470,11 +470,11 @@ object MonitorStore {
     private fun hasExistingConversationMessage(
         c: Context,
         targetId: String,
-        conversationKey: String,
+        packageName: String,
         body: String
     ): Boolean = db(c).rawQuery(
-        "SELECT 1 FROM messages WHERE target_id=? AND conversation_key=? AND body=? LIMIT 1",
-        arrayOf(targetId, conversationKey, body)
+        "SELECT 1 FROM messages WHERE target_id=? AND app_package=? AND body=? LIMIT 1",
+        arrayOf(targetId, packageName, body)
     ).use { it.moveToFirst() }
 
     private fun hasRecentDuplicate(
@@ -575,7 +575,7 @@ object MonitorStore {
         // AccessibilityNodeInfo does not expose a stable message ID on every chat app.
         // Use the stored thread + exact message text as a persistent fingerprint so revisiting
         // the same scrollback cannot insert those old bubbles again as newly received messages.
-        if (hasExistingConversationMessage(c, target.id, conversationKey, body) ||
+        if (hasExistingConversationMessage(c, target.id, packageName, body) ||
             hasRecentDuplicate(c, target.id, conversationKey, body)
         ) return false
         val inserted = saveMessage(c, MonitoredMessage(
