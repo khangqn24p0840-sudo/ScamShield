@@ -84,6 +84,14 @@ object SentenceIntentAnalyzer {
         """\b(gui|doc|cung cap|nhap|chuyen|nap|dat coc|dong phi|bam|nhan vao|truy cap|dang nhap|mo|cai dat|tai|chia se|cap quyen|xac minh|kiem tra)\b"""
     )
 
+    private val directSensitiveActionVerb = Regex(
+        """\b(gui|doc|cung cap|nhap|cho|xin|chuyen tien|chuyen khoan|nap tien|dat coc|dong phi|cai dat|tai ung dung|chia se man hinh|cap quyen)\b"""
+    )
+
+    private val indirectImperativeFrame = Regex(
+        """^\s*(mo|truy cap|dang nhap|bam vao|nhan vao|kiem tra|cai dat|tai ung dung|vao link)\b"""
+    )
+
     private val negativeActionClause = Regex(
         """\b(tuyet doi khong|khong nen|khong duoc|dung|khong)\b[^.!?;\n]{0,90}\b(gui|doc|cung cap|nhap|chuyen|nap|dat coc|dong phi|bam|nhan vao|truy cap|dang nhap|mo|cai dat|tai|chia se|cap quyen)\b[^.!?;\n]{0,70}\b(otp|ma xac minh|ma xac thuc|ma xac nhan|tien|tai khoan|mat khau|cccd|can cuoc|so the|cvv|link|duong dan|ung dung|anydesk|man hinh)\b"""
     )
@@ -156,7 +164,7 @@ object SentenceIntentAnalyzer {
         val addressed = directAddressFrame.containsMatchIn(activeText)
         val imperative = imperativeFrame.containsMatchIn(activeText)
         val politeRequest = politeQuestionRequest.containsMatchIn(activeText)
-        val indirect = indirectFrame.containsMatchIn(activeText) && activeTargets.isNotEmpty()
+        val indirect = (indirectFrame.containsMatchIn(activeText) || indirectImperativeFrame.containsMatchIn(activeText)) && activeTargets.isNotEmpty()
 
         // A reporting frame wins over quoted/retold action verbs unless the current
         // sentence independently addresses the recipient with a live instruction.
