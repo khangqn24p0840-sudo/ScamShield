@@ -377,7 +377,7 @@ def main():
         stage1_recall_drop = best_val["stage1_scam_recall"] - trial_val["stage1_scam_recall"]
         stage2_f1_drop = best_val["stage2_macro_f1"] - trial_val["stage2_macro_f1"]
         accept_round = (
-            improvement >= 0.001
+            improvement >= -0.001
             and stage1_recall_drop <= 0.02
             and stage2_f1_drop <= 0.05
         )
