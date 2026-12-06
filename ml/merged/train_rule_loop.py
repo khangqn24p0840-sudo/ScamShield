@@ -168,7 +168,11 @@ def evaluate_pair(stage1, stage2, frame, name):
     X = featurize_many(frame["content"].astype(str).tolist())
     y1 = frame["final_stage1_label"].to_numpy()
     pred1 = stage1.predict(X)
-    report1 = classification_report(y1, pred1, output_dict=True, zero_division=0)
+    ordered_stage1 = sorted(STAGE1_LABELS)
+    report1 = classification_report(
+        y1, pred1, labels=ordered_stage1,
+        output_dict=True, zero_division=0
+    )
     true_scams = frame.loc[frame["final_stage1_label"].eq("scam")]
     if true_scams.empty:
         report2 = {"macro avg": {"f1-score": 0.0}}
