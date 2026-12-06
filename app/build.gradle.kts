@@ -38,4 +38,5 @@ dependencies {
     implementation("com.google.mlkit:face-detection:16.1.6")
     implementation("org.tensorflow:tensorflow-lite:2.14.0")   // chạy mô hình scam_text.tflite
     implementation("app.rive:rive-android:11.16.0")
+    testImplementation("junit:junit:4.13.2")
 }
