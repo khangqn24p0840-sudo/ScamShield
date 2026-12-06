@@ -215,13 +215,24 @@ def make_split(data):
         stratify=train_val_groups["leaf"],
     )
 
-    def select(group_frame: pd.DataFrame) -> pd.DataFrame:
+    def select(
+        group_frame: pd.DataFrame,
+        *,
+        one_representative_per_group: bool = False,
+    ) -> pd.DataFrame:
         selected = set(group_frame["group_id"].astype(int))
-        return frame.loc[frame["_group"].isin(selected)].drop(
-            columns=["_leaf", "_group"]
-        ).copy()
+        subset = frame.loc[frame["_group"].isin(selected)].copy()
+        if one_representative_per_group:
+            # Evaluation must count independent message templates, not repeated
+            # near-duplicate variants from the same source/template family.
+            subset = subset.drop_duplicates("_group", keep="first")
+        return subset.drop(columns=["_leaf", "_group"]).copy()
 
-    return select(train_groups), select(val_groups), select(test_groups)
+    return (
+        select(train_groups),
+        select(val_groups, one_representative_per_group=True),
+        select(test_groups, one_representative_per_group=True),
+    )
 
 def export_support_readiness(data: pd.DataFrame, min_test_support: int = 20) -> dict:
     """Estimate whether each Stage-2 class can meet the independent-test support gate."""
