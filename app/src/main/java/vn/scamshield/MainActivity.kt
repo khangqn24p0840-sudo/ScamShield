@@ -123,6 +123,18 @@ class MainActivity : ComponentActivity() {
         }.start()
     }
 
+    private val feedbackExportL = registerForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
+        if (uri != null) {
+            try {
+                val csv = UserTrainingFeedback.exportCsv(this)
+                contentResolver.openOutputStream(uri)?.use { it.write(csv.toByteArray(Charsets.UTF_8)) }
+                android.widget.Toast.makeText(this, "Đã xuất CSV phản hồi mô hình.", android.widget.Toast.LENGTH_LONG).show()
+            } catch (e: Exception) {
+                android.widget.Toast.makeText(this, "Không xuất được CSV: " + (e.message ?: "lỗi ghi tệp"), android.widget.Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
     private val captureL = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
         if (r.resultCode == RESULT_OK && r.data != null)
             androidx.core.content.ContextCompat.startForegroundService(this, Intent(this, ScreenFaceService::class.java).putExtra("code", r.resultCode).putExtra("data", r.data))
@@ -146,7 +158,8 @@ class MainActivity : ComponentActivity() {
             stopFace = { stopService(Intent(this, ScreenFaceService::class.java)); FaceBus.running = false },
             openOverlay = { startActivity(Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION, android.net.Uri.parse("package:$packageName"))) },
             openSocial = { startActivity(Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) },
-            aiMsg = { aiMsg }, setAiMsg = { aiMsg = it }
+            aiMsg = { aiMsg }, setAiMsg = { aiMsg = it },
+            exportFeedback = { feedbackExportL.launch("scamshield_training_feedback.csv") }
         )
     }
 

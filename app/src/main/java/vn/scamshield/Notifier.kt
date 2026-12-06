@@ -11,6 +11,9 @@ import android.widget.Toast
 object Notifier {
     @Suppress("DEPRECATION")
     fun show(c: Context, title: String, text: String, blockNum: String? = null) {
+        // Speech is independent of POST_NOTIFICATIONS: an alert can still be spoken
+        // when Android notification permission has not been granted.
+        VoiceAlerter.speakAlert(c, title)
         if (Build.VERSION.SDK_INT >= 33 && c.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
         val nm = c.getSystemService(NotificationManager::class.java)
         if (Build.VERSION.SDK_INT >= 26) nm.createNotificationChannel(NotificationChannel("scam", "Cảnh báo lừa đảo", NotificationManager.IMPORTANCE_HIGH))

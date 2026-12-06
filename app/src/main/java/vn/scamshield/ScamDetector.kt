@@ -75,16 +75,26 @@ object ScamDetector {
     }
 
     fun analyze(text: String): Result {
-        val t = norm(text)
+        val normalizedText = norm(text)
         var score = 0
-        val why = mutableListOf<String>()
-        for ((re, pts, label) in compiledRules) if (re.containsMatchIn(t)) { score += pts; why += label }
-        // Mô hình học máy TFLite: chỉ CỘNG điểm khi tin chắc là lừa đảo (tối đa +30), không bao giờ trừ điểm của bộ quy tắc
-        val p = TextModel.predict(text)
-        if (p != null && p >= 0.5f) {
-            score += ((p - 0.5f) * 60f).toInt()
-            why += "Mô hình học máy (TFLite): ${(p * 100).toInt()}% giống mẫu lừa đảo"
+        val reasons = mutableListOf<String>()
+        for ((regex, points, label) in compiledRules) {
+            if (regex.containsMatchIn(normalizedText)) {
+                score += points
+                reasons += label
+            }
         }
-        return Result(score.coerceAtMost(100), why)
+
+        // Keep the existing 0..30 ML contribution, scaled from the selected threshold.
+        val probability = TextModel.predict(text)
+        val threshold = TextModel.threshold.coerceIn(0f, 0.9999f)
+        if (probability != null && probability >= threshold) {
+            val strength = ((probability - threshold) / (1f - threshold))
+                .coerceIn(0f, 1f)
+            score += (strength * 30f).toInt()
+            reasons += "Mô hình học máy: " + (probability * 100).toInt() +
+                "% giống mẫu lừa đảo (ngưỡng " + (threshold * 100).toInt() + "%)"
+        }
+        return Result(score.coerceAtMost(100), reasons)
     }
 }

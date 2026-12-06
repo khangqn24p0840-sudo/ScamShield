@@ -1,0 +1,93 @@
+name: Train ScamShield hierarchical ML
+
+on:
+  push:
+    branches:
+      - ml-data-merge-2026-12-05
+    paths:
+      - "ml/merged/**"
+      - ".github/workflows/train-hierarchical.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  train:
+    name: Preflight, train and evaluate
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout experimental branch
+        uses: actions/checkout@v4
+        with:
+          ref: ml-data-merge-2026-12-05
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install ML dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install numpy pandas scikit-learn joblib
+
+      - name: Check Python syntax
+        run: |
+          python -m py_compile ml/features.py ml/merged/train_hierarchical.py ml/merged/train_rule_loop.py ml/merged/import_user_feedback.py ml/merged/export_android_stage1.py
+
+      - name: Validate labels and grouped split
+        shell: bash
+        run: |
+          set -o pipefail
+          python ml/merged/train_hierarchical.py --check-only 2>&1 | tee ml/merged/preflight.log
+
+      - name: Audit pending and uncertain labels
+        run: python ml/merged/audit_hierarchical_labels.py
+
+      - name: Run rule-guided self-training loop
+        shell: bash
+        run: |
+          set -o pipefail
+          python ml/merged/train_rule_loop.py 2>&1 | tee ml/merged/rule_loop_training.log
+
+      - name: Train and evaluate two-stage models
+        shell: bash
+        run: |
+          set -o pipefail
+          python ml/merged/train_hierarchical.py 2>&1 | tee ml/merged/training.log
+
+      - name: Export Android Stage-1 preview model
+        run: |
+          python ml/merged/export_android_stage1.py \
+            --model ml/merged/stage1_logreg.joblib \
+            --evaluation ml/merged/hierarchical_evaluation.json \
+            --output ml/merged/android_stage1_preview.bin \
+            --info ml/merged/android_stage1_preview_info.json
+
+      - name: Upload experimental models and evaluation
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: scamshield-hierarchical-ml-${{ github.run_number }}
+          path: |
+            ml/merged/hierarchical_evaluation.json
+            ml/merged/android_stage1_preview.bin
+            ml/merged/android_stage1_preview_info.json
+            ml/merged/stage1_logreg.joblib
+            ml/merged/stage2_logreg.joblib
+            ml/merged/preflight.log
+            ml/merged/training.log
+            ml/merged/hierarchical_review_audit.md
+            ml/merged/hierarchical_manual_review_queue.csv
+            ml/merged/external_source_binary_error_analysis.csv
+            ml/merged/rule_loop_stage1.joblib
+            ml/merged/rule_loop_stage2.joblib
+            ml/merged/rule_loop_metrics.json
+            ml/merged/rule_loop_report.md
+            ml/merged/rule_loop_pseudo_labels.csv
+            ml/merged/rule_loop_all_predictions.csv
+            ml/merged/rule_loop_disagreements.csv
+            ml/merged/rule_loop_training.log
+          if-no-files-found: ignore
+          retention-days: 14

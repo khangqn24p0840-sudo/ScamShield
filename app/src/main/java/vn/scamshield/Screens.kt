@@ -55,7 +55,8 @@ class Hooks(
     val pickVideo: () -> Unit,
     val startFace: () -> Unit, val stopFace: () -> Unit,
     val openOverlay: () -> Unit, val openSocial: () -> Unit,
-    val aiMsg: () -> String, val setAiMsg: (String) -> Unit
+    val aiMsg: () -> String, val setAiMsg: (String) -> Unit,
+    val exportFeedback: () -> Unit
 )
 
 fun displayName(c: Context): String {
@@ -159,7 +160,7 @@ fun displayName(c: Context): String {
                     1 -> SettingsTab(c, h)
                     2 -> MessageScreen(c, null, open)
                     4 -> CommunityTab(c, onLogin, openPost) { openPost = 0L }
-                    else -> AccountTab(c, onLogin, open)
+                    else -> AccountTab(c, h, onLogin, open)
                 }
             }
         }

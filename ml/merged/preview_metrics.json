@@ -1,0 +1,87 @@
+{
+  "note": "Preparation-time baseline using 4096-dimensional hashed unigram/bigram features and an in-session batch-Adam Logistic Regression implementation. Run train_merged.py to reproduce exact Scikit-learn metrics; the current APK model was not changed.",
+  "model": {
+    "algorithm": "Hashed unigram/bigram Logistic Regression baseline",
+    "dimension": 4096,
+    "epochs": 60,
+    "training_rows": 1693,
+    "threshold": 0.5
+  },
+  "metrics": {
+    "validation": {
+      "n": 342,
+      "accuracy": 0.9854,
+      "precision": 0.994,
+      "recall": 0.9766,
+      "f1": 0.9853,
+      "specificity": 0.9942,
+      "fpr": 0.0058,
+      "confusion": {
+        "tp": 167,
+        "fp": 1,
+        "tn": 170,
+        "fn": 4
+      },
+      "category_recall": {
+        "phishing": {
+          "n": 94,
+          "recall": 0.9681
+        },
+        "scam_loan": {
+          "n": 77,
+          "recall": 0.987
+        }
+      }
+    },
+    "clean_test": {
+      "n": 501,
+      "accuracy": 0.9281,
+      "precision": 0.7129,
+      "recall": 0.9114,
+      "f1": 0.8,
+      "specificity": 0.9313,
+      "fpr": 0.0687,
+      "confusion": {
+        "tp": 72,
+        "fp": 29,
+        "tn": 393,
+        "fn": 7
+      },
+      "category_recall": {
+        "phishing": {
+          "n": 65,
+          "recall": 0.9231
+        },
+        "scam_loan": {
+          "n": 14,
+          "recall": 0.8571
+        }
+      }
+    },
+    "adversarial_test": {
+      "n": 501,
+      "accuracy": 0.9082,
+      "precision": 0.6486,
+      "recall": 0.9114,
+      "f1": 0.7579,
+      "specificity": 0.9076,
+      "fpr": 0.0924,
+      "confusion": {
+        "tp": 72,
+        "fp": 39,
+        "tn": 383,
+        "fn": 7
+      },
+      "category_recall": {
+        "phishing": {
+          "n": 65,
+          "recall": 0.9231
+        },
+        "scam_loan": {
+          "n": 14,
+          "recall": 0.8571
+        }
+      }
+    }
+  }
+}
