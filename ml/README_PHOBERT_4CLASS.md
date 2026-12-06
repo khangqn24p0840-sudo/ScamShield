@@ -64,14 +64,15 @@ python ml/prepare_tocong_fourclass_data.py \\
 Script sẽ:
 - gộp train và validation gốc;
 - giữ test clean làm holdout;
-- loại tất cả bản ghi train/validation trùng với test sau chuẩn hóa;
-- loại các nhóm có nhãn xung đột;
-- gộp các bản ghi trùng;
-- chia lại train/validation từ phần dữ liệu còn lại;
+- loại tất cả bản ghi train/validation trùng chính xác hoặc gần trùng với test sau chuẩn hóa (token-set Jaccard ≥ 0,90);
+- gom các mẫu gần trùng vào cùng nhóm, không cho nhóm gần trùng đi qua train/validation/test;
+- loại cả nhóm có nhãn xung đột;
+- giữ một đại diện cho mỗi nhóm gần trùng để tránh nhân trọng số template;
+- chia lại train/validation từ các nhóm còn lại;
 - chỉ giữ adversarial rows có thể ghép với test clean và có nhãn khớp;
 - xác nhận không còn trùng train-validation, train-test hoặc validation-test.
 
-Script không thể xác định mẫu tổng hợp vì upstream không lưu provenance theo từng dòng.
+Script kiểm tra lại exact/near-duplicate overlap sau khi chia; nếu còn nhóm gần trùng đi qua các tập, chương trình dừng. Script không thể xác định mẫu tổng hợp vì upstream không lưu provenance theo từng dòng.
 
 ## Huấn luyện PhoBERT
 
