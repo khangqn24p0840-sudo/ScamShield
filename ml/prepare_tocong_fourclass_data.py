@@ -53,6 +53,60 @@ def group_rows(rows: list[dict[str, str]]) -> dict[str, list[dict[str, str]]]:
     return grouped
 
 
+def near_duplicate_groups(rows: list[dict[str, str]], threshold: float = 0.90) -> list[int]:
+    """Connect highly similar token sets so near-duplicate templates stay together."""
+    token_sets = [
+        set(re.findall(r"[a-z0-9]+", normalize(row["message"])))
+        for row in rows
+    ]
+    parent = list(range(len(token_sets)))
+    rank = [0] * len(token_sets)
+
+    def find(index: int) -> int:
+        while parent[index] != index:
+            parent[index] = parent[parent[index]]
+            index = parent[index]
+        return index
+
+    def union(left: int, right: int) -> None:
+        a, b = find(left), find(right)
+        if a == b:
+            return
+        if rank[a] < rank[b]:
+            a, b = b, a
+        parent[b] = a
+        if rank[a] == rank[b]:
+            rank[a] += 1
+
+    inverted: dict[str, list[int]] = defaultdict(list)
+    for index, tokens in enumerate(token_sets):
+        if not tokens:
+            continue
+        candidates: set[int] = set()
+        for token in tokens:
+            candidates.update(inverted.get(token, []))
+        for other_index in candidates:
+            other = token_sets[other_index]
+            if not other:
+                continue
+            if min(len(tokens), len(other)) / max(len(tokens), len(other)) < threshold:
+                continue
+            similarity = len(tokens & other) / len(tokens | other)
+            if similarity >= threshold:
+                union(index, other_index)
+        for token in tokens:
+            inverted[token].append(index)
+
+    roots: dict[int, int] = {}
+    group_ids = []
+    for index in range(len(token_sets)):
+        root = find(index)
+        if root not in roots:
+            roots[root] = len(roots)
+        group_ids.append(roots[root])
+    return group_ids
+
+
 def counts(rows: list[dict[str, str]]) -> dict[str, int]:
     found = Counter(row["label"] for row in rows)
     return {label: int(found.get(label, 0)) for label in LABELS}
@@ -81,42 +135,67 @@ def main() -> None:
     test, test_fields = load_csv(args.test_csv)
     adversarial, adversarial_fields = load_csv(args.adversarial_csv)
 
-    # A duplicate test text with conflicting labels is ambiguous; exclude the whole group.
-    test_groups = group_rows(test)
+    # Group exact and near-duplicate templates across candidate and clean-test rows.
+    # A candidate that resembles any clean-test row is excluded from training.
+    candidate_rows = train + val
+    combined_rows = candidate_rows + test
+    combined_group_ids = near_duplicate_groups(combined_rows, threshold=0.90)
+    candidate_count = len(candidate_rows)
+    grouped: dict[int, list[int]] = defaultdict(list)
+    for row_index, group_id in enumerate(combined_group_ids):
+        grouped[group_id].append(row_index)
+
     clean_test: list[dict[str, str]] = []
+    clean_candidates: list[dict[str, str]] = []
     test_conflict_keys = set()
     test_duplicate_rows_collapsed = 0
-    for key, group in test_groups.items():
-        labels = {row["label"] for row in group}
-        if len(labels) != 1:
-            test_conflict_keys.add(key)
-            continue
-        clean_test.append(group[0])
-        test_duplicate_rows_collapsed += len(group) - 1
-    test_keys = {normalize(row["message"]) for row in clean_test}
-
-    # Merge the provided train and validation portions, then remove all test overlap.
-    candidate_rows = train + val
-    candidate_groups = group_rows(candidate_rows)
-    clean_candidates: list[dict[str, str]] = []
     test_overlap_candidate_keys = 0
     candidate_duplicate_rows_collapsed = 0
     candidate_conflict_keys = 0
-    for key, group in candidate_groups.items():
-        if key in test_keys or key in test_conflict_keys:
-            test_overlap_candidate_keys += 1
+    near_duplicate_test_groups_collapsed = 0
+    near_duplicate_candidate_groups_collapsed = 0
+
+    for group_indices in grouped.values():
+        candidate_members = [i for i in group_indices if i < candidate_count]
+        test_members = [i for i in group_indices if i >= candidate_count]
+
+        if test_members:
+            test_rows = [combined_rows[i] for i in test_members]
+            test_labels = {row["label"] for row in test_rows}
+            if len(test_labels) != 1:
+                test_conflict_keys.add(normalize(test_rows[0]["message"]))
+            else:
+                clean_test.append(test_rows[0])
+                test_duplicate_rows_collapsed += len(test_rows) - 1
+                near_duplicate_test_groups_collapsed += len(test_rows) - 1
+
+            if candidate_members:
+                test_overlap_candidate_keys += 1
             continue
-        labels = {row["label"] for row in group}
-        if len(labels) != 1:
+
+        if not candidate_members:
+            continue
+        candidate_group = [combined_rows[i] for i in candidate_members]
+        candidate_labels = {row["label"] for row in candidate_group}
+        if len(candidate_labels) != 1:
             candidate_conflict_keys += 1
             continue
-        clean_candidates.append(group[0])
-        candidate_duplicate_rows_collapsed += len(group) - 1
+
+        # Keep one representative per near-duplicate group to avoid over-weighting
+        # machine-generated template variants in training.
+        clean_candidates.append(candidate_group[0])
+        candidate_duplicate_rows_collapsed += len(candidate_group) - 1
+        near_duplicate_candidate_groups_collapsed += len(candidate_group) - 1
 
     if len(clean_candidates) < 20 or len(clean_test) < 20:
-        raise ValueError("Too few unique rows remain after leakage removal; inspect the source split.")
+        raise ValueError("Too few independent rows remain after near-duplicate leakage removal.")
 
     y = [row["label"] for row in clean_candidates]
+    if set(y) != set(LABELS):
+        raise ValueError(
+            "Near-duplicate cleaning left a missing class in candidate data: "
+            f"{dict(Counter(y))}"
+        )
     train_rows, val_rows = train_test_split(
         clean_candidates,
         test_size=0.15,
@@ -163,8 +242,8 @@ def main() -> None:
     write_csv(output / "test_adversarial_clean.csv", clean_adversarial, adversarial_fields)
 
     report = {
-        "method": "normalized-text deduplication and test-overlap exclusion",
-        "normalization": "case-fold, remove Vietnamese combining marks, convert đ to d, keep alphanumeric tokens",
+        "method": "normalized exact/near-duplicate grouping and test-overlap exclusion",
+        "normalization": "case-fold, remove Vietnamese combining marks, convert đ to d, keep alphanumeric tokens; token-set Jaccard >= 0.90 joins near-duplicates",
         "before": {
             "train_rows": len(train),
             "validation_rows": len(val),
@@ -177,6 +256,8 @@ def main() -> None:
             "candidate_keys_overlapping_clean_test_removed": test_overlap_candidate_keys,
             "candidate_duplicate_rows_collapsed": candidate_duplicate_rows_collapsed,
             "candidate_conflicting_label_groups_removed": candidate_conflict_keys,
+            "near_duplicate_test_rows_collapsed": near_duplicate_test_groups_collapsed,
+            "near_duplicate_candidate_rows_collapsed": near_duplicate_candidate_groups_collapsed,
             "adversarial_label_mismatch_groups_removed": adversarial_label_mismatches,
             "adversarial_rows_without_clean_test_match": adversarial_missing,
             "adversarial_duplicate_rows_collapsed": adversarial_duplicates_collapsed,
