@@ -506,6 +506,24 @@ object MonitorStore {
         return true
     }
 
+    fun findSocialTarget(
+        c: Context,
+        sender: String,
+        packageName: String,
+        conversationTitle: String = ""
+    ): String? {
+        val senderName = normalizeSocialIdentity(sender)
+        val threadName = normalizeSocialIdentity(conversationTitle)
+        if (senderName.isBlank() && threadName.isBlank()) return null
+        return targets(c).firstOrNull { candidate ->
+            if (candidate.channel != "social" ||
+                (candidate.appPackage.isNotBlank() && candidate.appPackage != packageName)
+            ) return@firstOrNull false
+            val wanted = normalizeSocialIdentity(candidate.identifier)
+            wanted == senderName || wanted == threadName
+        }?.id
+    }
+
     fun captureSocial(
         c: Context,
         sender: String,
