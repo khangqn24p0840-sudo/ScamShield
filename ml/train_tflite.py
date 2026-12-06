@@ -38,6 +38,16 @@ y = np.asarray(labels, dtype=np.int32)
 group_values = np.asarray(groups, dtype=str)
 if len(group_values) != len(y):
     sys.exit("Số group ID không khớp số mẫu.")
+group_label_sets = {}
+for group_id, label in zip(group_values.tolist(), y.tolist()):
+    group_label_sets.setdefault(group_id, set()).add(int(label))
+conflicting_groups = [group_id for group_id, values in group_label_sets.items() if len(values) > 1]
+if conflicting_groups:
+    sys.exit(
+        f"Có {len(conflicting_groups)} nhóm văn bản chuẩn hóa mang nhãn xung đột; "
+        "hãy rà soát dữ liệu trước khi huấn luyện."
+    )
+
 for label in (0, 1):
     group_count = len(set(group_values[y == label]))
     if group_count < 5:
