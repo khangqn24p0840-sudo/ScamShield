@@ -41,7 +41,8 @@ The script:
 2. Trains an expanded model on the combined training set.
 3. Selects the expanded model's threshold on validation only, maximizing F1 while requiring recall of at least 90% by default.
 4. Compares both models at threshold 0.50 and evaluates the expanded model at the selected threshold.
-5. Evaluates clean, adversarial, external and synthetic robustness sets.
+5. Evaluates clean, adversarial, external and synthetic robustness sets. Clean/adversarial rows are paired held-out cases: their labels and source categories must match row-by-row, while both remain disjoint from train/validation.
+6. Validates each robustness variant against its `base_id`; accentless is expected to preserve normalized features. A lexical-substitution variant may be omitted when no safe synonym exists.
 6. Writes \`evaluation_results.json\`, \`error_analysis.csv\` and \`false_negatives.csv\`.
 
 To change the validation recall constraint:
@@ -50,7 +51,7 @@ To change the validation recall constraint:
 python ml\\merged\\train_merged.py --min-validation-recall 0.95
 \`\`\`
 
-The test, external-test and robustness sets must never be used for threshold selection or model fitting. Synthetic robustness results should be reported separately from the clean external test. The lexical-substitution set may contain fewer rows because the generator does not invent synonyms for text that has no safe substitution.
+The test, external-test and robustness sets must never be used for threshold selection or model fitting. Synthetic robustness results should be reported separately from the clean external test. The robustness categories are checked by content, not just by row count. The lexical-substitution set may contain fewer rows because the generator does not invent synonyms for text that has no safe substitution.
 
 ## Error analysis
 
