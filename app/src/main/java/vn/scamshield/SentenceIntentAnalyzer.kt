@@ -76,12 +76,10 @@ object SentenceIntentAnalyzer {
             """(https?://|www\.|\b(link|duong dan|trang web|website)\b)"""
         ),
         "app_or_remote_access" to Regex(
-            """\b(anydesk|ultraviewer|teamviewer|chia se man hinh|cai dat ung dung|tai ung dung|cap quyen dieu khien|truy cap tu xa)\b"""
+            """\b(anydesk|ultraviewer|teamviewer|chia se man hinh|cai dat ung dung|tai ung dung|ung dung ngan hang|cap quyen dieu khien|truy cap tu xa)\b"""
         )
     )
 
-    private val harmfulActionVerb = Regex(
-        """\b(gui|doc|cung cap|nhap|chuyen|nap|dat coc|dong phi|bam|nhan vao|truy cap|dang nhap|mo|cai dat|tai|chia se|cap quyen|xac minh|kiem tra)\b"""
     )
 
     private val directSensitiveActionVerb = Regex(
@@ -121,7 +119,7 @@ object SentenceIntentAnalyzer {
     )
 
     private val pressurePattern = Regex(
-        """\b(khan cap|ngay lap tuc|lap tuc|trong hom nay|trong 24 gio|chi con hom nay|het han|sap het han|mat co hoi|neu khong se|tai khoan se bi khoa|se bi phong toa|khong con thoi gian|phai lam ngay)\b"""
+        """\b(khan cap|ngay lap tuc|lap tuc|ngay hom nay|xu ly ngay|trong ngay|trong hom nay|trong 24 gio|chi con hom nay|het han|sap het han|mat co hoi|neu khong se|khong xu ly se|tai khoan se bi khoa|se bi phong toa|khong con thoi gian|phai lam ngay)\b"""
     )
 
     private val secrecyPattern = Regex(
@@ -129,7 +127,7 @@ object SentenceIntentAnalyzer {
     )
 
     private val verificationSuppressionPattern = Regex(
-        """\b(dung tu kiem tra|khong can kiem tra|dung hoi ai|khong hoi ngan hang|khong lien he tong dai|cu lam theo|lam theo huong dan cua toi|bo qua canh bao|khong can hoi nguoi than)\b"""
+        """\b(dung tu kiem tra|dung tu y kiem tra|khong can kiem tra|dung hoi ai|khong can hoi ai|khong hoi ngan hang|khong lien he tong dai|cu lam theo|lam theo huong dan cua toi|bo qua canh bao|khong can hoi nguoi than)\b"""
     )
 
     private val trustPattern = Regex(
@@ -160,7 +158,6 @@ object SentenceIntentAnalyzer {
         val hasAdviceFrame = adviceFrame.containsMatchIn(text)
         val activeTargets = actionTargets(activeText)
 
-        val activeActionVerb = harmfulActionVerb.containsMatchIn(activeText)
         val addressed = directAddressFrame.containsMatchIn(activeText)
         val imperative = imperativeFrame.containsMatchIn(activeText)
         val politeRequest = politeQuestionRequest.containsMatchIn(activeText)
