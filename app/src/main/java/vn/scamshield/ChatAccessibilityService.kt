@@ -181,6 +181,9 @@ class ChatAccessibilityService : AccessibilityService() {
             }
         }
         if (target == null) {
+            // A chat list or an untracked thread means the monitored conversation was left.
+            // Reset the visit key so returning to a flagged thread produces one reminder.
+            activeVisitConversationKey = null
             Log.w(TAG, "No selected conversation matched; targets=${matchingTargets.size} headerNodes=${headerNodes.size}")
             return
         }
