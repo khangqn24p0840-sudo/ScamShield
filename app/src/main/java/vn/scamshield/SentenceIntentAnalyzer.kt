@@ -159,7 +159,7 @@ object SentenceIntentAnalyzer {
         val addressed = directAddressFrame.containsMatchIn(activeText)
         val imperative = imperativeFrame.containsMatchIn(activeText)
         val politeRequest = politeQuestionRequest.containsMatchIn(activeText)
-        val metaQuestion = Regex("""\\b(cho toi hoi|cho minh hoi|toi muon hoi)\\b""").containsMatchIn(activeText)
+        val metaQuestion = Regex("""\b(cho toi hoi|cho minh hoi|toi muon hoi)\b""").containsMatchIn(activeText)
         val indirect = (indirectFrame.containsMatchIn(activeText) || indirectImperativeFrame.containsMatchIn(activeText)) && activeTargets.isNotEmpty()
 
         // A reporting frame wins over quoted/retold action verbs unless the current
@@ -215,7 +215,7 @@ object SentenceIntentAnalyzer {
 object ConversationTrajectoryAnalyzer {
     private fun normalizeSender(value: String): String =
         Normalizer.normalize(value.lowercase(Locale.ROOT), Normalizer.Form.NFD)
-            .replace(Regex("\\\\p{Mn}+"), "")
+            .replace(Regex("\\p{Mn}+"), "")
             .replace('đ', 'd')
             .replace(Regex("""[^a-z0-9]+"""), " ")
             .trim()
