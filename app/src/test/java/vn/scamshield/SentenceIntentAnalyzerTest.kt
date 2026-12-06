@@ -113,4 +113,25 @@ class SentenceIntentAnalyzerTest {
 
         assertFalse(result.reasons.any { it.startsWith("Diễn biến:") })
     }
+    @Test
+    fun askingWhatAnOtpIsDoesNotBecomeARequestToProvideIt() {
+        val message = "Bạn cho tôi hỏi mã OTP là gì?"
+
+        assertEquals(
+            SentenceIntent.QUESTION,
+            SentenceIntentAnalyzer.analyze(message).intent
+        )
+        assertEquals(0, ScamDetector.analyze(message).score)
+    }
+
+    @Test
+    fun politeRequestForOtpIsStillDetected() {
+        val message = "Bạn có thể cho tôi xin mã OTP được không?"
+
+        assertEquals(
+            SentenceIntent.DIRECT_REQUEST,
+            SentenceIntentAnalyzer.analyze(message).intent
+        )
+    }
+
 }
