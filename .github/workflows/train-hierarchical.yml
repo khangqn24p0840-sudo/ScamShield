@@ -34,7 +34,7 @@ jobs:
 
       - name: Check Python syntax
         run: |
-          python -m py_compile ml/features.py ml/merged/train_hierarchical.py
+          python -m py_compile ml/features.py ml/merged/train_hierarchical.py ml/merged/train_rule_loop.py
 
       - name: Validate labels and grouped split
         shell: bash
@@ -44,6 +44,12 @@ jobs:
 
       - name: Audit pending and uncertain labels
         run: python ml/merged/audit_hierarchical_labels.py
+
+      - name: Run rule-guided self-training loop
+        shell: bash
+        run: |
+          set -o pipefail
+          python ml/merged/train_rule_loop.py 2>&1 | tee ml/merged/rule_loop_training.log
 
       - name: Train and evaluate two-stage models
         shell: bash
@@ -65,5 +71,13 @@ jobs:
             ml/merged/hierarchical_review_audit.md
             ml/merged/hierarchical_manual_review_queue.csv
             ml/merged/external_source_binary_error_analysis.csv
+            ml/merged/rule_loop_stage1.joblib
+            ml/merged/rule_loop_stage2.joblib
+            ml/merged/rule_loop_metrics.json
+            ml/merged/rule_loop_report.md
+            ml/merged/rule_loop_pseudo_labels.csv
+            ml/merged/rule_loop_all_predictions.csv
+            ml/merged/rule_loop_disagreements.csv
+            ml/merged/rule_loop_training.log
           if-no-files-found: ignore
           retention-days: 14
