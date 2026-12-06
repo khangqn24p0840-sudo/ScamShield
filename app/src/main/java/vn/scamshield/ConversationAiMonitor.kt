@@ -402,6 +402,14 @@ object ConversationAiMonitor {
         val crossedMedium = result.riskScore in 35..69 && (previousScore == null || previousScore < 35)
         if (!crossedHigh && !crossedMedium) return
 
+        MonitorStore.markTargetRisk(
+            c,
+            result.targetId,
+            if (crossedHigh) 2 else 1,
+            listOf(result.summary) + result.evidence,
+            "conversation_ai"
+        )
+
         val title = if (crossedHigh) {
             "🚨 ScamShield AI phát hiện diễn biến chat rủi ro cao"
         } else {
@@ -412,7 +420,12 @@ object ConversationAiMonitor {
             if (result.evidence.isNotEmpty()) append(" Bằng chứng: ").append(result.evidence.joinToString("; "))
             if (result.recommendedAction.isNotBlank()) append(" Khuyến nghị: ").append(result.recommendedAction)
         }.take(900)
-        Notifier.show(c, title, details)
+        val spoken = if (crossedHigh) {
+            "Cảnh báo ScamShield. AI phát hiện cuộc trò chuyện có mức rủi ro cao. Hãy dừng lại và kiểm chứng trước khi làm theo yêu cầu."
+        } else {
+            "ScamShield cảnh báo. AI phát hiện dấu hiệu đáng ngờ trong cuộc trò chuyện. Xin bạn hãy cẩn trọng."
+        }
+        Notifier.show(c, title, details, speechText = spoken)
         Store.log(c, if (crossedHigh) 2 else 1, title, result.summary)
     }
 
