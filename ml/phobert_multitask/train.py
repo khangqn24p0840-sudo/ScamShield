@@ -7,6 +7,8 @@ import argparse
 import json
 import math
 import random
+import subprocess
+import sys
 from collections import Counter
 from datetime import datetime, timezone
 from pathlib import Path
@@ -275,11 +277,16 @@ def evaluate(
 def load_group_counts(path: Path) -> dict[str, int]:
     import csv
 
-    counts: Counter[str] = Counter()
+    groups_by_split: dict[str, set[str]] = {}
     with path.open("r", encoding="utf-8-sig", newline="") as handle:
         for row in csv.DictReader(handle):
-            counts[row["cleaned_split"]] += 1
-    return dict(counts)
+            groups_by_split.setdefault(row["cleaned_split"], set()).add(
+                row["template_group_id"]
+            )
+    return {
+        split: len(groups)
+        for split, groups in sorted(groups_by_split.items())
+    }
 
 
 def main() -> int:
@@ -323,6 +330,12 @@ def main() -> int:
             "or pass --overwrite to replace its contents."
         )
     output_dir.mkdir(parents=True, exist_ok=True)
+
+    validator_path = root / "ml" / "phobert_multitask" / "validate_dataset.py"
+    subprocess.run(
+        [sys.executable, str(validator_path), "--repo-root", str(root)],
+        check=True,
+    )
 
     split_conversations = {
         split: load_jsonl(data_dir / f"{split}.jsonl")

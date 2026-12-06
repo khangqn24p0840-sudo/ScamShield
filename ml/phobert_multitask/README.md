@@ -8,7 +8,7 @@ requested action, message flags, conversation type, and conversation risk.
 ## Architecture
 
 1. Each message is processed independently by the pretrained
-   \`vinai/phobert-base-v2\` encoder.
+   **vinai/phobert-base-v2** encoder.
 2. The message representation is enriched with speaker, turn-position, and
    time-gap embeddings.
 3. A small Transformer encoder reads the sequence of message representations
@@ -36,9 +36,8 @@ The scripts use only:
 - vietnamese_scam_intent_dataset/cleaned/splits/test.jsonl
 - vietnamese_scam_intent_dataset/cleaned/template_groups.csv
 
-The train/validation/test split is grouped by near-duplicate template. The
-current cleaned corpus contains 795 conversations, 5,112 messages, and 536
-template groups. Its current split sizes are 640/80/75 conversations and
+The current cleaned corpus contains 795 conversations, 5,112 messages, and
+536 template groups. Its current split sizes are 640/80/75 conversations and
 426/55/55 independent template groups.
 
 **Important limitation:** this corpus is generated from templates. It is not
@@ -62,44 +61,35 @@ accents, and teencode are otherwise kept as supplied by the dataset.
 Use a GPU runtime. Mount Google Drive first if the model output should persist
 after the Colab session ends.
 
-\`\`\`python
+~~~python
 from google.colab import drive
 drive.mount('/content/drive')
-\`\`\`
+~~~
 
 Clone the experiment branch and install dependencies:
 
-\`\`\`bash
+~~~bash
 !git clone -b ml/conversation-clean-2026-12-06 https://github.com/khangqn24p0840-sudo/ScamShield.git
 %cd /content/ScamShield
 !apt-get update -qq
 !apt-get install -y openjdk-11-jdk-headless
 !pip install -r ml/phobert_multitask/requirements.txt
-\`\`\`
+~~~
 
 Validate the cleaned data before training:
 
-\`\`\`bash
+~~~bash
 !python ml/phobert_multitask/validate_dataset.py --repo-root .
-\`\`\`
+~~~
 
 Run fine-tuning (the segmenter and trained checkpoint are stored on Drive):
 
-\`\`\`bash
-!python ml/phobert_multitask/train.py \\
-  --repo-root . \\
-  --model-id vinai/phobert-base-v2 \\
-  --output-dir /content/drive/MyDrive/ScamShield/PhoBERT_Multitask_Run1 \\
-  --segmenter-dir /content/drive/MyDrive/ScamShield/VnCoreNLP \\
-  --epochs 6 \\
-  --batch-size 2 \\
-  --gradient-accumulation 8 \\
-  --max-length 128 \\
-  --max-messages 16
-\`\`\`
+~~~bash
+!python -m ml.phobert_multitask.train --repo-root . --model-id vinai/phobert-base-v2 --output-dir /content/drive/MyDrive/ScamShield/PhoBERT_Multitask_Run1 --segmenter-dir /content/drive/MyDrive/ScamShield/VnCoreNLP --epochs 6 --batch-size 2 --gradient-accumulation 8 --max-length 128 --max-messages 16
+~~~
 
 If the GPU reports out-of-memory, use batch size 1 and increase gradient
-accumulation to 16. The script refuses CPU training by default; \`--allow-cpu\`
+accumulation to 16. The script refuses CPU training by default; **--allow-cpu**
 is intended only for a deliberate diagnostic run.
 
 ## Evaluation and model selection
@@ -112,15 +102,15 @@ is intended only for a deliberate diagnostic run.
 - Class weighting is computed from the training split only.
 - Early stopping uses validation metrics only.
 
-The output folder contains \`best_model.pt\`, the PhoBERT tokenizer and encoder
-config, \`model_config.json\`, \`training_history.json\`, \`test_metrics.json\`,
-and \`run_metadata.json\`.
+The output folder contains **best_model.pt**, the PhoBERT tokenizer and encoder
+config, **model_config.json**, **training_history.json**, **test_metrics.json**,
+and **run_metadata.json**.
 
 ## Run inference
 
 Create a UTF-8 JSON file with one conversation:
 
-\`\`\`json
+~~~json
 {
   "conversation_id": "demo-001",
   "messages": [
@@ -129,23 +119,20 @@ Create a UTF-8 JSON file with one conversation:
     {"turn_id": 3, "speaker": "CONTACT", "time_seconds": 25, "text": "Không cần gọi, hãy bấm vào đường dẫn này ngay."}
   ]
 }
-\`\`\`
+~~~
 
 Then run:
 
-\`\`\`bash
-python -m ml.phobert_multitask.infer \\
-  --model-dir /path/to/PhoBERT_Multitask_Run1 \\
-  --input-json conversation.json \\
-  --segmenter-dir /path/to/VnCoreNLP
-\`\`\`
+~~~bash
+python -m ml.phobert_multitask.infer --model-dir /path/to/PhoBERT_Multitask_Run1 --input-json conversation.json --segmenter-dir /path/to/VnCoreNLP
+~~~
 
 The output is structured JSON and can be used later by a server-side API.
 This branch does not change Android code, the production server, or the app UI.
 
 ## Important model licence note
 
-The selected \`vinai/phobert-base-v2\` repository declares AGPL-3.0. Review the
+The selected **vinai/phobert-base-v2** repository declares AGPL-3.0. Review the
 licence and its obligations before redistributing the fine-tuned weights or
 integrating the model into a distributed product. Do not treat this repository
 note as legal advice.
