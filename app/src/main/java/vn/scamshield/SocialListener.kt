@@ -179,8 +179,8 @@ class SocialListener : NotificationListenerService() {
         uniqueMessages.forEach { item ->
             val eventKey = conversationKey + "|" + item.timestamp + "|" +
                 item.sender + "|" + item.body.hashCode()
-            if (!markIfNew(eventKey)) return@forEach
-            if (item == newestIncoming && item.sender != "Bạn") newestIncomingIsNew = true
+            val newInMemoryWindow = markIfNew(eventKey)
+            if (!newInMemoryWindow) return@forEach
             appendConversationContext(conversationKey, item)
 
             val threadTitle = conversationTitle.ifBlank { title }
@@ -203,6 +203,16 @@ class SocialListener : NotificationListenerService() {
             // Even if the database already contains this notification, retain its tracked
             // target ID so old notifications cannot trigger a second scam warning.
             val targetId = capturedTargetId ?: matchedTargetId
+            if (item == newestIncoming && item.sender != "Bạn") {
+                if (matchedTargetId != null) {
+                    // For watched contacts, only a successful database insert means a
+                    // genuinely new message. Replayed notification history conflicts on ID.
+                    newestIncomingIsNew = capturedTargetId != null
+                } else {
+                    // Preserve immediate local detection for contacts not in the watch list.
+                    newestIncomingIsNew = newInMemoryWindow
+                }
+            }
             if (targetId != null && item == newestIncoming) {
                 newestMonitoredTargetId = targetId
             }
@@ -214,13 +224,8 @@ class SocialListener : NotificationListenerService() {
             val contextText = conversationContext(conversationKey, newest.body)
             val risk = ScamDetector.analyzeConversation(contextText)
             if (risk.level >= 1) {
-                val previousRisk = newestMonitoredTargetId?.let {
-                    MonitorStore.targetRisk(this, it)
-                }
-                if (previousRisk != null && risk.level <= previousRisk.level) {
-                    Log.d("ScamShieldSocial", "Suppress repeated alert for flagged target=$newestMonitoredTargetId")
-                    return
-                }
+                // Old notification history is rejected by the persistent message insert above.
+                // A genuinely new message remains alertable even if the contact was flagged before.
                 newestMonitoredTargetId?.let {
                     MonitorStore.markTargetRisk(this, it, risk.level, risk.reasons, "social_notification")
                 }
