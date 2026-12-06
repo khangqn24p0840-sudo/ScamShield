@@ -20,3 +20,7 @@ Mã nguồn `scripts/generate_dataset.py` trong repository sinh ra corpus này. 
 ## Bộ SMS nhị phân riêng
 
 `ml/user_collected_sms/clean_candidates.csv` chứa các dòng không phát hiện dấu hỏi nằm giữa từ. `encoding_review_required.csv` giữ nguyên các dòng có dấu hiệu mất ký tự tiếng Việt. Không tự khôi phục ký tự bị mất. Bộ SMS này là dữ liệu phân loại từng tin nhắn, không phải hội thoại nhiều lượt.
+
+## Lưu ý về mã hóa tệp SMS nguồn
+
+Tệp gốc `ml/du_lieu_mau.csv` không phải UTF-8 hợp lệ nên runner Linux không thể đọc trực tiếp. `ml/user_collected_sms/source_utf8_snapshot.csv` là bản văn bản được đọc từ nội dung GitHub và ghi lại ở UTF-8 để quy trình có thể tái lập. Các dấu `?` nằm giữa từ vẫn được giữ nguyên và đưa vào danh sách rà soát; không đoán lại ký tự đã mất. Tệp gốc không bị thay đổi.

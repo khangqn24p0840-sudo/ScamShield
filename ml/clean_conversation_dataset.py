@@ -435,7 +435,7 @@ def build_outputs(repo_root: Path) -> dict[str, str]:
     )
 
     # Keep the separate 120-row single-message binary set outside the conversation task.
-    binary_source = repo_root / "ml" / "du_lieu_mau.csv"
+    binary_source = repo_root / "ml" / "user_collected_sms" / "source_utf8_snapshot.csv"
     with binary_source.open("r", encoding="utf-8-sig", newline="") as handle:
         binary_rows = list(csv.DictReader(handle))
     candidates, review = [], []
