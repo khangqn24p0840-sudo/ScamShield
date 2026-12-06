@@ -301,11 +301,9 @@ class ChatAccessibilityService : AccessibilityService() {
                 val risk = ScamDetector.analyzeConversation(transcript)
                 if (risk.level < 1) return@execute
 
-                val previousRisk = MonitorStore.targetRisk(this, target.id)
-                if (previousRisk != null && risk.level <= previousRisk.level) {
-                    Log.i(TAG, "Suppress repeat alert for already flagged target=${target.id} level=${risk.level}")
-                    return@execute
-                }
+                // Old scrollback bubbles are filtered by MonitorStore before insertion.
+                // Therefore a newly inserted message is genuinely new and must remain alertable,
+                // even when this contact already has a risk flag from an earlier message.
                 MonitorStore.markTargetRisk(
                     this, target.id, risk.level, risk.reasons, "accessibility"
                 )
