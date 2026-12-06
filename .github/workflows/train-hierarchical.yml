@@ -34,13 +34,18 @@ jobs:
 
       - name: Check Python syntax
         run: |
-          python -m py_compile ml/features.py ml/merged/train_hierarchical.py ml/merged/train_rule_loop.py
+          python -m py_compile ml/features.py ml/merged/train_hierarchical.py ml/merged/train_rule_loop.py ml/merged/train_merged.py ml/merged/build_external_robustness.py
 
       - name: Validate labels and grouped split
         shell: bash
         run: |
           set -o pipefail
           python ml/merged/train_hierarchical.py --check-only 2>&1 | tee ml/merged/preflight.log
+
+      - name: Rebuild and validate external robustness variants
+        run: |
+          python ml/merged/build_external_robustness.py
+          python ml/merged/train_merged.py 2>&1 | tee ml/merged/merged_training.log
 
       - name: Audit pending and uncertain labels
         run: python ml/merged/audit_hierarchical_labels.py
@@ -64,6 +69,10 @@ jobs:
           name: scamshield-hierarchical-ml-${{ github.run_number }}
           path: |
             ml/merged/hierarchical_evaluation.json
+            ml/merged/evaluation_results.json
+            ml/merged/error_analysis.csv
+            ml/merged/false_negatives.csv
+            ml/merged/merged_training.log
             ml/merged/stage1_logreg.joblib
             ml/merged/stage2_logreg.joblib
             ml/merged/preflight.log
