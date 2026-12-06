@@ -12,11 +12,11 @@ from pathlib import Path
 
 import numpy as np
 import tensorflow as tf
-from sklearn.model_selection import train_test_split
+from sklearn.model_selection import StratifiedGroupKFold
 
 import seed_data
 from build_starter_model import load_csv, metrics
-from features import DIM, featurize_many
+from features import DIM, featurize_many, norm
 
 OUT = Path(__file__).resolve().parent.parent / "app" / "src" / "main" / "assets" / "scam_text.tflite"
 
@@ -27,24 +27,47 @@ a = ap.parse_args()
 
 if a.csv:
     texts, labels = load_csv(a.csv)
+    # Repeated normalized texts are one group; they cannot cross the holdout.
+    groups = [norm(text) for text in texts]
 else:
-    texts, labels, _ = seed_data.generate()
+    texts, labels, groups = seed_data.generate()
 if len(set(labels)) < 2 or len(texts) < 40:
     sys.exit("Cần ít nhất ~40 mẫu, gồm cả hai loại nhãn.")
 
-X, y = featurize_many(texts), np.array(labels, dtype="float32")
-Xtr, Xte, ytr, yte = train_test_split(X, y, test_size=0.2, stratify=y, random_state=1)
+y = np.asarray(labels, dtype=np.int32)
+group_values = np.asarray(groups, dtype=str)
+if len(group_values) != len(y):
+    sys.exit("Số group ID không khớp số mẫu.")
+for label in (0, 1):
+    group_count = len(set(group_values[y == label]))
+    if group_count < 5:
+        sys.exit(f"Lớp {label} cần ít nhất 5 nhóm độc lập; hiện có {group_count}.")
+
+splitter = StratifiedGroupKFold(n_splits=5, shuffle=True, random_state=42)
+train_idx, test_idx = next(
+    splitter.split(np.zeros((len(y), 1)), y, group_values)
+)
+if set(y[train_idx]) != {0, 1} or set(y[test_idx]) != {0, 1}:
+    sys.exit("Grouped split phải có đủ hai nhãn ở cả train và test.")
+if set(group_values[train_idx]) & set(group_values[test_idx]):
+    sys.exit("Phát hiện rò rỉ group giữa train và test.")
+
+X = featurize_many(texts)
+Xtr, Xte = X[train_idx], X[test_idx]
+ytr, yte = y[train_idx].astype("float32"), y[test_idx].astype("float32")
 
 model = tf.keras.Sequential([
     tf.keras.layers.Input(shape=(DIM,)),
     tf.keras.layers.Dense(1, activation="sigmoid", kernel_regularizer=tf.keras.regularizers.l2(1e-4)),
 ])
 model.compile(optimizer=tf.keras.optimizers.Adam(0.02), loss="binary_crossentropy")
-model.fit(Xtr, ytr, epochs=a.epochs, batch_size=32, verbose=0, validation_data=(Xte, yte))
+# The holdout is evaluation-only: it is never passed as validation_data or fitted later.
+model.fit(Xtr, ytr, epochs=a.epochs, batch_size=32, verbose=0)
 
-print("Kiểm tra:", metrics(yte, (model.predict(Xte, verbose=0)[:, 0] >= 0.5).astype(int)))
-model.fit(X, y, epochs=a.epochs, batch_size=32, verbose=0)           # bản cuối học trên toàn bộ dữ liệu
+test_probabilities = model.predict(Xte, verbose=0)[:, 0]
+print("Kiểm tra độc lập:", metrics(yte.astype(int), (test_probabilities >= 0.5).astype(int)))
 
+# Export exactly the weights that were evaluated above; never refit on the holdout.
 blob = tf.lite.TFLiteConverter.from_keras_model(model).convert()
 OUT.parent.mkdir(parents=True, exist_ok=True)
 OUT.write_bytes(blob)
