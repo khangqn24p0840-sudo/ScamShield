@@ -2,50 +2,102 @@ package vn.scamshield
 
 import android.content.Context
 import android.media.AudioAttributes
+import android.media.AudioFocusRequest
+import android.media.AudioManager
+import android.os.Build
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
+import android.util.Log
 import java.util.LinkedHashMap
 import java.util.Locale
 
 /**
- * Speaks short Vietnamese security announcements for actual ScamShield alerts.
- * It deliberately does not read the sender's message aloud.
+ * Phát thông báo an toàn tiếng Việt qua TTS.
+ * Không đọc nguyên văn nội dung tin nhắn hoặc cuộc trò chuyện riêng tư.
  */
 object VoiceAlerter {
+    private const val TAG = "ScamShieldTTS"
+    private const val CATEGORY_COOLDOWN_MS = 8_000L
+    private const val UTTERANCE_TIMEOUT_MS = 18_000L
+
     private val lock = Any()
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val recentCategories = LinkedHashMap<String, Long>()
+
+    private var appContext: Context? = null
     private var tts: TextToSpeech? = null
     private var ready = false
+    private var initializing = false
     private var pendingAnnouncement: String? = null
-    private val recentCategories = LinkedHashMap<String, Long>()
+    private var pendingPriority = -1
+
+    private var audioManager: AudioManager? = null
+    // Kept as Any so API 24-25 can load this class without resolving AudioFocusRequest.
+    private var audioFocusRequest: Any? = null
+    private var activeUtteranceId: String? = null
+    private var focusReleaseTask: Runnable? = null
+
+    private val legacyFocusListener = AudioManager.OnAudioFocusChangeListener { change ->
+        if (change == AudioManager.AUDIOFOCUS_LOSS) {
+            Log.d(TAG, "Audio focus lost while speaking an alert")
+        }
+    }
+
+    /** Khởi tạo TTS khi ứng dụng khởi động, thay vì đợi tới lúc BroadcastReceiver sắp kết thúc. */
+    fun warmUp(context: Context) {
+        synchronized(lock) {
+            appContext = context.applicationContext
+            beginInitializationLocked()
+        }
+    }
 
     fun speakAlert(context: Context, title: String) {
         val normalizedTitle = title.lowercase(Locale.ROOT)
         val (category, announcement) = when {
             normalizedTitle.contains("đã chặn cuộc gọi") -> {
-                "blocked" to "ScamShield đã chặn một cuộc gọi từ số nằm trong danh sách chặn."
+                "blocked" to "ScamShield đã chặn một cuộc gọi nằm trong danh sách chặn. Hãy tiếp tục cảnh giác."
             }
-            normalizedTitle.contains("lừa đảo") || normalizedTitle.contains("nguy hiểm") -> {
+            normalizedTitle.contains("lừa đảo") ||
+                normalizedTitle.contains("nguy hiểm") -> {
                 "danger" to "Cảnh báo nguy hiểm! ScamShield phát hiện dấu hiệu lừa đảo. Hãy dừng lại, không chuyển tiền và không cung cấp mã OTP."
             }
-            normalizedTitle.contains("đáng ngờ") || normalizedTitle.contains("thao túng") -> {
+            normalizedTitle.contains("đáng ngờ") ||
+                normalizedTitle.contains("thao túng") -> {
                 "suspicious" to "Cảnh báo! ScamShield phát hiện dấu hiệu đáng ngờ. Hãy dừng lại và kiểm chứng độc lập trước khi làm theo."
             }
             normalizedTitle.contains("số lạ") -> {
                 "unknown" to "Cảnh báo! Có số lạ đang liên hệ với bạn. Không cung cấp mã OTP và không chuyển tiền theo yêu cầu qua điện thoại."
             }
-            else -> return
+            normalizedTitle.contains("lỗi nhận dạng") ||
+                normalizedTitle.contains("microphone") ||
+                normalizedTitle.contains("micro") -> {
+                "service" to "ScamShield đang gặp vấn đề khi nghe hoặc nhận dạng giọng nói. Hãy kiểm tra quyền micro và dịch vụ nhận dạng."
+            }
+            else -> {
+                // Notifier.show chỉ dùng cho cảnh báo/bất thường; không để tiêu đề mới
+                // vô tình khiến một cảnh báo hiển thị nhưng không có lời đọc.
+                "general" to "Cảnh báo từ ScamShield. Hãy tạm dừng và kiểm tra kỹ thông tin trước khi thực hiện yêu cầu."
+            }
         }
 
         synchronized(lock) {
+            appContext = context.applicationContext
             val now = System.currentTimeMillis()
             val iterator = recentCategories.entries.iterator()
             while (iterator.hasNext()) {
                 if (now - iterator.next().value > 60_000L) iterator.remove()
             }
+
             val last = recentCategories[category] ?: 0L
-            // Gộp cảnh báo cùng loại trong 10 giây để tránh đọc lặp khi có nhiều tin đến liên tiếp.
-            if (now - last < 10_000L) return
+            if (now - last < CATEGORY_COOLDOWN_MS) {
+                Log.d(TAG, "Speech alert throttled: " + category)
+                return
+            }
             recentCategories[category] = now
-            while (recentCategories.size > 20) {
+            while (recentCategories.size > 32) {
                 val oldest = recentCategories.entries.iterator()
                 if (oldest.hasNext()) {
                     oldest.next()
@@ -53,74 +105,276 @@ object VoiceAlerter {
                 } else break
             }
 
-            if (ready) {
-                speakNow(announcement)
-            } else {
-                // Keep the most serious announcement if several arrive during TTS startup.
-                if (pendingAnnouncement == null || category == "danger") {
+            val priority = priorityOf(category)
+            if (!ready || tts == null) {
+                if (priority >= pendingPriority) {
                     pendingAnnouncement = announcement
+                    pendingPriority = priority
                 }
-                if (tts == null) initialize(context.applicationContext)
+                beginInitializationLocked()
+            } else {
+                mainHandler.post {
+                    synchronized(lock) {
+                        if (ready && tts != null) {
+                            speakNowLocked(announcement)
+                        } else if (priority >= pendingPriority) {
+                            pendingAnnouncement = announcement
+                            pendingPriority = priority
+                            beginInitializationLocked()
+                        }
+                    }
+                }
             }
         }
     }
 
-    private fun initialize(context: Context) {
-        val instance = TextToSpeech(context) { status ->
+    private fun priorityOf(category: String): Int = when (category) {
+        "danger" -> 5
+        "blocked" -> 4
+        "suspicious" -> 3
+        "unknown" -> 2
+        "service" -> 1
+        else -> 0
+    }
+
+    private fun beginInitializationLocked() {
+        if (ready || initializing || tts != null) return
+        initializing = true
+        mainHandler.post { initializeTts() }
+    }
+
+    private fun initializeTts() {
+        val context = synchronized(lock) { appContext }
+        if (context == null) {
+            synchronized(lock) { initializing = false }
+            Log.e(TAG, "Cannot initialize TTS without application context")
+            return
+        }
+
+        try {
+            // The init callback is posted to the main thread so tts is assigned first,
+            // even on engines that return their callback very quickly.
+            val created = TextToSpeech(context.applicationContext) { status ->
+                mainHandler.post { completeInitialization(status) }
+            }
             synchronized(lock) {
-                val engine = tts ?: return@synchronized
-                if (status != TextToSpeech.SUCCESS) {
-                    engine.shutdown()
-                    tts = null
+                tts?.shutdown()
+                tts = created
+            }
+            Log.i(TAG, "TextToSpeech engine binding started")
+        } catch (error: Exception) {
+            synchronized(lock) {
+                initializing = false
+                ready = false
+                tts = null
+            }
+            Log.e(TAG, "Could not bind TextToSpeech engine", error)
+        }
+    }
+
+    private fun completeInitialization(status: Int) {
+        synchronized(lock) {
+            val engine = tts
+            if (engine == null) {
+                initializing = false
+                Log.e(TAG, "TTS initialization callback arrived without an engine")
+                return
+            }
+
+            if (status != TextToSpeech.SUCCESS) {
+                initializing = false
+                ready = false
+                tts = null
+                engine.shutdown()
+                Log.e(TAG, "TextToSpeech initialization failed: " + status)
+                return
+            }
+
+            try {
+                val attributes = speechAudioAttributes()
+                val attributesResult = engine.setAudioAttributes(attributes)
+                if (attributesResult != TextToSpeech.SUCCESS) {
+                    Log.w(TAG, "TTS engine did not accept alarm audio attributes")
+                }
+
+                var languageResult = engine.setLanguage(Locale("vi", "VN"))
+                if (languageResult < TextToSpeech.LANG_AVAILABLE) {
+                    languageResult = engine.setLanguage(Locale("vi"))
+                }
+                if (languageResult < TextToSpeech.LANG_AVAILABLE) {
+                    initializing = false
                     ready = false
-                    pendingAnnouncement = null
-                    return@synchronized
-                }
-
-                engine.setAudioAttributes(
-                    AudioAttributes.Builder()
-                        .setUsage(AudioAttributes.USAGE_NOTIFICATION_EVENT)
-                        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
-                        .build()
-                )
-
-                var language = engine.setLanguage(Locale("vi", "VN"))
-                if (language == TextToSpeech.LANG_MISSING_DATA ||
-                    language == TextToSpeech.LANG_NOT_SUPPORTED
-                ) {
-                    language = engine.setLanguage(Locale("vi"))
-                }
-                if (language == TextToSpeech.LANG_MISSING_DATA ||
-                    language == TextToSpeech.LANG_NOT_SUPPORTED
-                ) {
-                    // Do not unexpectedly read a Vietnamese warning in another language.
-                    engine.shutdown()
                     tts = null
-                    ready = false
-                    pendingAnnouncement = null
-                    return@synchronized
+                    engine.shutdown()
+                    Log.e(TAG, "Vietnamese TTS voice is not installed or supported")
+                    return
                 }
 
-                engine.setSpeechRate(0.96f)
+                engine.setSpeechRate(0.94f)
                 engine.setPitch(1.0f)
+                engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                    override fun onStart(utteranceId: String) {
+                        Log.i(TAG, "Speech started: " + utteranceId)
+                    }
+
+                    override fun onDone(utteranceId: String) {
+                        finishUtterance(utteranceId, null)
+                    }
+
+                    override fun onError(utteranceId: String) {
+                        finishUtterance(utteranceId, "TTS engine returned an utterance error")
+                    }
+
+                    override fun onStop(utteranceId: String, interrupted: Boolean) {
+                        finishUtterance(
+                            utteranceId,
+                            if (interrupted) "Speech interrupted" else null
+                        )
+                    }
+                })
+
                 ready = true
-                pendingAnnouncement?.let { announcement ->
-                    pendingAnnouncement = null
-                    speakNow(announcement)
+                initializing = false
+                Log.i(TAG, "Vietnamese TextToSpeech is ready")
+                val pending = pendingAnnouncement
+                pendingAnnouncement = null
+                pendingPriority = -1
+                if (pending != null) speakNowLocked(pending)
+            } catch (error: Exception) {
+                initializing = false
+                ready = false
+                tts = null
+                engine.shutdown()
+                Log.e(TAG, "Failed to configure Vietnamese TextToSpeech", error)
+            }
+        }
+    }
+
+    private fun speechAudioAttributes(): AudioAttributes =
+        AudioAttributes.Builder()
+            // Use the alarm volume stream instead of notification volume, which is
+            // frequently muted independently on Android phones.
+            .setUsage(AudioAttributes.USAGE_ALARM)
+            .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+            .build()
+
+    private fun requestAudioFocusLocked() {
+        val context = appContext ?: return
+        val manager = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return
+        audioManager = manager
+
+        val result = try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                val request = AudioFocusRequest.Builder(
+                    AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK
+                )
+                    .setAudioAttributes(speechAudioAttributes())
+                    .setOnAudioFocusChangeListener(legacyFocusListener, mainHandler)
+                    .setAcceptsDelayedFocusGain(false)
+                    .build()
+                audioFocusRequest = request
+                manager.requestAudioFocus(request)
+            } else {
+                @Suppress("DEPRECATION")
+                manager.requestAudioFocus(
+                    legacyFocusListener,
+                    AudioManager.STREAM_ALARM,
+                    AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK
+                )
+            }
+        } catch (error: Exception) {
+            Log.w(TAG, "Audio focus request failed; still attempting the safety announcement", error)
+            AudioManager.AUDIOFOCUS_REQUEST_FAILED
+        }
+
+        if (result != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
+            Log.w(TAG, "Audio focus not granted (result=" + result + "); attempting TTS anyway")
+        }
+        if (manager.getStreamVolume(AudioManager.STREAM_ALARM) == 0) {
+            Log.w(TAG, "Alarm volume is zero; increase alarm volume to hear voice warnings")
+        }
+    }
+
+    private fun speakNowLocked(announcement: String) {
+        val engine = tts
+        if (!ready || engine == null) {
+            pendingAnnouncement = announcement
+            pendingPriority = maxOf(pendingPriority, 0)
+            beginInitializationLocked()
+            return
+        }
+
+        releaseAudioFocusLocked()
+        try {
+            engine.stop()
+        } catch (_: Exception) {
+        }
+        requestAudioFocusLocked()
+
+        val utteranceId = "scamshield-alert-" + System.nanoTime()
+        activeUtteranceId = utteranceId
+        val result = try {
+            engine.speak(
+                announcement,
+                TextToSpeech.QUEUE_FLUSH,
+                Bundle(),
+                utteranceId
+            )
+        } catch (error: Exception) {
+            Log.e(TAG, "TextToSpeech.speak threw an exception", error)
+            TextToSpeech.ERROR
+        }
+
+        if (result != TextToSpeech.SUCCESS) {
+            Log.e(TAG, "TextToSpeech.speak returned error: " + result)
+            activeUtteranceId = null
+            releaseAudioFocusLocked()
+            return
+        }
+
+        focusReleaseTask?.let(mainHandler::removeCallbacks)
+        val timeout = Runnable {
+            synchronized(lock) {
+                if (activeUtteranceId == utteranceId) {
+                    Log.w(TAG, "TTS callback timed out; releasing audio focus")
+                    activeUtteranceId = null
+                    releaseAudioFocusLocked()
                 }
             }
         }
-        tts = instance
+        focusReleaseTask = timeout
+        mainHandler.postDelayed(timeout, UTTERANCE_TIMEOUT_MS)
     }
 
-    private fun speakNow(announcement: String) {
-        val engine = tts ?: return
-        val utteranceId = "scamshield-alert-${System.nanoTime()}"
-        engine.speak(
-            announcement,
-            TextToSpeech.QUEUE_ADD,
-            null,
-            utteranceId
-        )
+    private fun finishUtterance(utteranceId: String, error: String?) {
+        mainHandler.post {
+            synchronized(lock) {
+                if (activeUtteranceId != utteranceId) return@synchronized
+                if (error != null) Log.e(TAG, error + ": " + utteranceId)
+                activeUtteranceId = null
+                releaseAudioFocusLocked()
+            }
+        }
+    }
+
+    private fun releaseAudioFocusLocked() {
+        focusReleaseTask?.let(mainHandler::removeCallbacks)
+        focusReleaseTask = null
+        val manager = audioManager
+        if (manager != null) {
+            try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    val request = audioFocusRequest as? AudioFocusRequest
+                    if (request != null) manager.abandonAudioFocusRequest(request)
+                } else {
+                    @Suppress("DEPRECATION")
+                    manager.abandonAudioFocus(legacyFocusListener)
+                }
+            } catch (error: Exception) {
+                Log.w(TAG, "Could not release audio focus", error)
+            }
+        }
+        audioFocusRequest = null
+        audioManager = null
     }
 }
