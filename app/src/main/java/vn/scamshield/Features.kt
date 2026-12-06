@@ -533,9 +533,8 @@ fun linkCheck(u: String): Result {
                 Switch(consent, { consent = it; Store.putFlag(c, "consent", it); Api.call(c, "POST", "/api/consent", JSONObject().put("analytics", it)) { _, _ -> } })
             }
             GhostButton("Tải danh sách số lừa đảo cộng đồng", leading = Icons.Rounded.Download) { syncCommunity(c) { m -> msg = m } }
-        }
-        CardX {
-            val feedbackCount = UserTrainingFeedback.count(c)
+            CardX {
+                val feedbackCount = UserTrainingFeedback.count(c)
             Text("Dữ liệu góp ý cho mô hình", color = C.Text, fontWeight = FontWeight.Bold, fontSize = 15.sp)
             Text(
                 "Có " + feedbackCount + " mẫu do người dùng đề xuất nhãn. Nội dung vẫn ở trên thiết bị cho đến khi bạn chủ động xuất tệp.",
