@@ -1,0 +1,28 @@
+name: Validate cleaned ScamShield conversation dataset
+
+on:
+  push:
+    branches: [ml/conversation-clean-2026-12-06]
+    paths:
+      - "ml/clean_conversation_dataset.py"
+      - "ml/du_lieu_mau.csv"
+      - "ml/user_collected_sms/**"
+      - "vietnamese_scam_intent_dataset/**"
+      - ".github/workflows/clean-conversation-dataset.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate-cleaned-data:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Verify reproducible cleaning and split checks
+        run: python ml/clean_conversation_dataset.py --check
