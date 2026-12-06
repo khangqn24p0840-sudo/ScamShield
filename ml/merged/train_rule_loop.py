@@ -547,7 +547,7 @@ def main():
         f"- Final Stage-2 test Macro-F1: {final_test['stage2_macro_f1']:.4f}",
         f"- External spam/scam recall: {external['source_binary_external']['spam_or_scam_recall']:.4f}",
         "",
-        "The loop accepts a pseudo-label only when the rule teacher emits a specific scam subtype, the student agrees on scam and the same subtype, all confidence gates pass, and the validation guardrail improves. Pseudo rows carry only 0.25 training weight.",
+        "The loop accepts a pseudo-label only when the rule teacher emits a specific scam subtype, the student agrees on scam and the same subtype, all confidence gates pass, and the validation guardrail improves. Consensus pseudo-labels are weighted at 0.10 times their consensus score; the explicit OTP-to-delivery-party correction uses weight 0.15. Pseudo-labels are never treated as verified ground truth.",
         "",
         "Agreement is weak supervision, not independent proof. Disagreements are retained for review rather than rewritten as confirmed labels.",
         "",
