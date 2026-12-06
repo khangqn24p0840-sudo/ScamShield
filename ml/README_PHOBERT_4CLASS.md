@@ -80,7 +80,7 @@ Nên chạy trên Kaggle/Colab có GPU; không khuyến nghị fine-tune PhoBERT
 
 Cài môi trường:
 \`\`\`bash
-pip install torch transformers datasets pandas numpy scikit-learn
+pip install torch transformers datasets pandas numpy scikit-learn sentencepiece
 \`\`\`
 
 Dùng bốn file đã làm sạch:
