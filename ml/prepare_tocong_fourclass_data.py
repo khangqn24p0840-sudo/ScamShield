@@ -112,6 +112,20 @@ def counts(rows: list[dict[str, str]]) -> dict[str, int]:
     return {label: int(found.get(label, 0)) for label in LABELS}
 
 
+def near_duplicate_cross_overlap_count(
+    left_rows: list[dict[str, str]],
+    right_rows: list[dict[str, str]],
+    threshold: float = 0.90,
+) -> int:
+    combined = left_rows + right_rows
+    if not left_rows or not right_rows:
+        return 0
+    group_ids = near_duplicate_groups(combined, threshold=threshold)
+    left_groups = set(group_ids[:len(left_rows)])
+    right_groups = set(group_ids[len(left_rows):])
+    return len(left_groups & right_groups)
+
+
 def write_csv(path: Path, rows: list[dict[str, str]], fields: list[str]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("w", encoding="utf-8-sig", newline="") as handle:
@@ -290,10 +304,19 @@ def main() -> None:
         ),
         "output_dir": str(output),
     }
+    report["after"]["near_duplicate_cross_split_groups"] = {
+        "train_validation": near_duplicate_cross_overlap_count(train_rows, val_rows),
+        "train_test": near_duplicate_cross_overlap_count(train_rows, clean_test),
+        "validation_test": near_duplicate_cross_overlap_count(val_rows, clean_test),
+    }
     if any(report["after"][key] for key in (
         "train_test_overlap_keys", "validation_test_overlap_keys", "train_validation_overlap_keys"
     )):
-        raise AssertionError("Leakage remains after cleaning; do not use these splits.")
+        raise AssertionError("Exact leakage remains after cleaning; do not use these splits.")
+    if any(report["after"]["near_duplicate_cross_split_groups"].values()):
+        raise AssertionError(
+            "Near-duplicate leakage remains after grouped cleaning; do not train PhoBERT."
+        )
     args.report.parent.mkdir(parents=True, exist_ok=True)
     args.report.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
     print(json.dumps(report, ensure_ascii=False, indent=2))
