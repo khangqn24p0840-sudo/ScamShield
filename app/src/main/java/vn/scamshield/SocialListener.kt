@@ -3,6 +3,7 @@ package vn.scamshield
 import android.app.Notification
 import android.content.Context
 import android.os.Build
+import android.util.Log
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import androidx.core.app.NotificationManagerCompat
@@ -182,19 +183,28 @@ class SocialListener : NotificationListenerService() {
             if (item == newestIncoming && item.sender != "Bạn") newestIncomingIsNew = true
             appendConversationContext(conversationKey, item)
 
-            val targetId = MonitorStore.captureSocial(
+            val threadTitle = conversationTitle.ifBlank { title }
+            val matchedTargetId = MonitorStore.findSocialTarget(
+                this, item.sender, sbn.packageName, threadTitle
+            )
+            val capturedTargetId = MonitorStore.captureSocial(
                 this,
                 item.sender,
                 item.body,
                 sbn.packageName,
                 item.timestamp,
-                conversationTitle.ifBlank { title },
+                threadTitle,
                 conversationKey
             )
-            // Chỉ lập lịch AI cho đúng thread đã theo dõi và khi người dùng đã bật đồng ý.
-            if (targetId != null && item.sender != "Bạn") {
-                ConversationAiMonitor.schedule(this, targetId, conversationKey)
-                if (item == newestIncoming) newestMonitoredTargetId = targetId
+            // Chỉ lập lịch AI cho tin mới thực sự được lưu và đúng thread đã theo dõi.
+            if (capturedTargetId != null && item.sender != "Bạn") {
+                ConversationAiMonitor.schedule(this, capturedTargetId, conversationKey)
+            }
+            // Even if the database already contains this notification, retain its tracked
+            // target ID so old notifications cannot trigger a second scam warning.
+            val targetId = capturedTargetId ?: matchedTargetId
+            if (targetId != null && item == newestIncoming) {
+                newestMonitoredTargetId = targetId
             }
         }
 
