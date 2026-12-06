@@ -70,3 +70,16 @@ Nếu bất kỳ điều kiện nào không đạt, --export-tflite bị chặn.
 ### Feasibility with the currently confirmed labels
 
 The export gate requires at least 20 independent held-out test samples for each Stage-2 class. With a 20% test split, approximately 100 independent near-duplicate groups per class are needed before that support requirement can be met. The current confirmed totals are only 93 financial_scam, 33 phishing, 12 job_scam and 7 impersonation_scam, before near-duplicate grouping. Therefore, the current data is not sufficient to pass the Stage-2 support gate. The training/evaluation pipeline may still run for research, but TFLite export must remain blocked until additional independently confirmed examples are collected. The code now prints a class-by-class support-readiness estimate; it does not weaken the gate.
+
+
+## Kết quả kiểm thử pipeline phân cấp sau sửa logic (06/12/2026)
+
+Workflow GitHub Actions `47671392749` hoàn tất thành công cả preflight, rule-guided self-training và huấn luyện/đánh giá hai tầng. Đây là Logistic Regression phân cấp trên đặc trưng hashed unigram/bigram, **không phải PhoBERT**.
+
+- Sau gom nhóm gần trùng, số nhóm confirmed độc lập theo Stage 2: financial_scam **45**, phishing **28**, job_scam **12**, impersonation_scam **7**.
+- Tập Stage-1 test có 185 đại diện độc lập; Macro-F1 **0,8817**, scam recall **0,9474**.
+- Stage-2 test có 19 scam groups; Macro-F1 **0,6568**. Support/recall lần lượt: financial_scam **9 / 1,00**; phishing **6 / 0,667**; job_scam **3 / 1,00**; impersonation_scam **1 / 0,00**.
+- End-to-end exact subtype recall **0,8421**.
+- Cổng xuất TFLite vẫn **blocked**: Stage-1 Macro-F1, Stage-2 Macro-F1, recall từng lớp và support độc lập chưa đạt ngưỡng.
+
+Với test split khoảng 20%, mục tiêu 20 mẫu test độc lập/lớp cần khoảng 100 nhóm độc lập cho mỗi lớp. Ước lượng thiếu thêm: financial_scam **55**, phishing **72**, job_scam **88**, impersonation_scam **93** nhóm độc lập. Đây là ước lượng tối thiểu theo tỷ lệ chia, không phải số mẫu được phép tự gán nhãn. Không hạ cổng xuất và không dùng các bản sao gần trùng để giả tăng support.
