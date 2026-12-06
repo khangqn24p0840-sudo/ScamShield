@@ -57,19 +57,83 @@ def unique_keys(frame: pd.DataFrame) -> set[str]:
     return {norm(value) for value in frame["message"] if norm(value)}
 
 
-def assert_no_holdout_overlap(train_df, val_df, test_df) -> None:
-    train_keys = unique_keys(train_df)
-    val_keys = unique_keys(val_df)
-    test_keys = unique_keys(test_df)
+def assert_no_holdout_overlap(train_df, val_df, test_df, adversarial_df=None) -> None:
+    """Keep clean splits independent and verify adversarial rows belong only to test cases."""
+    frames = {
+        "train": train_df,
+        "validation": val_df,
+        "test": test_df,
+    }
+    keys = {name: unique_keys(frame) for name, frame in frames.items()}
+    internal_duplicates = {
+        name: len(frame) - len(keys[name])
+        for name, frame in frames.items()
+    }
+    if any(internal_duplicates.values()):
+        raise ValueError(
+            "Duplicate normalized messages remain inside a clean split: "
+            f"{internal_duplicates}"
+        )
+
     overlaps = {
-        "train_validation": len(train_keys & val_keys),
-        "train_test": len(train_keys & test_keys),
-        "validation_test": len(val_keys & test_keys),
+        "train_validation": len(keys["train"] & keys["validation"]),
+        "train_test": len(keys["train"] & keys["test"]),
+        "validation_test": len(keys["validation"] & keys["test"]),
     }
     if any(overlaps.values()):
         raise ValueError(
-            "Found normalized duplicate messages across train/validation/test. "
-            f"Clean the splits before training: {overlaps}"
+            "Found normalized duplicate messages across clean train/validation/test. "
+            f"Rebuild the splits before training: {overlaps}"
+        )
+
+    if adversarial_df is None:
+        return
+    if "original_message" not in adversarial_df.columns:
+        raise ValueError(
+            "Adversarial CSV must retain original_message so each transformed row "
+            "can be traced to the clean held-out test set."
+        )
+
+    adv_keys = unique_keys(adversarial_df)
+    if len(adversarial_df) != len(adv_keys):
+        raise ValueError("Duplicate normalized messages remain inside adversarial test.")
+    adv_train_overlap = len(adv_keys & keys["train"])
+    adv_val_overlap = len(adv_keys & keys["validation"])
+    if adv_train_overlap or adv_val_overlap:
+        raise ValueError(
+            "Adversarial test overlaps training/validation data: "
+            f"train={adv_train_overlap}, validation={adv_val_overlap}"
+        )
+
+    test_labels = {
+        norm(message): label
+        for message, label in zip(test_df["message"], test_df["label"])
+    }
+    seen_originals = set()
+    invalid_links = []
+    label_mismatches = []
+    for row_number, row in enumerate(adversarial_df.itertuples(index=False), start=2):
+        original_key = norm(str(getattr(row, "original_message", "")))
+        if not original_key or original_key not in test_labels:
+            invalid_links.append(row_number)
+            continue
+        if original_key in seen_originals:
+            raise ValueError(
+                f"More than one adversarial row points to the same clean test message: {original_key[:80]}"
+            )
+        seen_originals.add(original_key)
+        if str(row.label) != str(test_labels[original_key]):
+            label_mismatches.append(row_number)
+
+    if invalid_links or label_mismatches:
+        raise ValueError(
+            "Adversarial linkage is invalid: "
+            f"unmatched originals={invalid_links[:10]}, "
+            f"label mismatches={label_mismatches[:10]}"
+        )
+    if len(adversarial_df) < 0.90 * len(test_df):
+        raise ValueError(
+            f"Adversarial test covers only {len(adversarial_df)}/{len(test_df)} clean test rows."
         )
 
 
@@ -109,8 +173,11 @@ def score_predictions(trainer, dataset, frame: pd.DataFrame, name: str) -> dict:
         "name": name,
         "samples": int(len(y_true)),
         "accuracy": float(accuracy_score(y_true, y_pred)),
-        "macro_f1": float(f1_score(y_true, y_pred, average="macro")),
-        "weighted_f1": float(f1_score(y_true, y_pred, average="weighted")),
+        "macro_f1": float(f1_score(
+            y_true, y_pred, labels=list(range(len(LABELS))),
+            average="macro", zero_division=0
+        )),
+        "weighted_f1": float(f1_score(y_true, y_pred, average="weighted", zero_division=0)),
         "confusion_matrix": confusion_matrix(y_true, y_pred, labels=list(range(len(LABELS)))).tolist(),
         "classification_report": classification_report(
             y_true,
@@ -153,7 +220,7 @@ def main() -> None:
     val_df = load_split(args.val_csv)
     test_df = load_split(args.test_csv)
     adv_df = load_split(args.adversarial_csv) if args.adversarial_csv else None
-    assert_no_holdout_overlap(train_df, val_df, test_df)
+    assert_no_holdout_overlap(train_df, val_df, test_df, adv_df)
 
     train_counts = Counter(train_df["label"])
     if set(train_counts) != set(LABELS):
@@ -202,8 +269,11 @@ def main() -> None:
         predictions = np.argmax(logits, axis=-1)
         return {
             "accuracy": accuracy_score(labels, predictions),
-            "f1_macro": f1_score(labels, predictions, average="macro"),
-            "f1_weighted": f1_score(labels, predictions, average="weighted"),
+            "f1_macro": f1_score(
+                labels, predictions, labels=list(range(len(LABELS))),
+                average="macro", zero_division=0
+            ),
+            "f1_weighted": f1_score(labels, predictions, average="weighted", zero_division=0),
         }
 
     trainer = WeightedTrainer(
