@@ -223,6 +223,39 @@ def make_split(data):
 
     return select(train_groups), select(val_groups), select(test_groups)
 
+def export_support_readiness(data: pd.DataFrame, min_test_support: int = 20) -> dict:
+    """Estimate whether each Stage-2 class can meet the independent-test support gate."""
+    scams = data.loc[data["final_stage1_label"].eq("scam")].copy().reset_index(drop=True)
+    if scams.empty:
+        return {"ready_by_class": {}, "note": "No confirmed scam rows are available."}
+
+    scams["_leaf"] = scams["final_stage2_label"].astype(str)
+    scams["_group"] = near_duplicate_groups(scams, threshold=0.90)
+    independent = scams.drop_duplicates("_group")
+    required_total = int(np.ceil(min_test_support / 0.20))
+    ready = {}
+    for label in sorted(STAGE2_LABELS):
+        total_groups = int(independent["final_stage2_label"].eq(label).sum())
+        ready[label] = {
+            "independent_confirmed_groups": total_groups,
+            "minimum_test_support": int(min_test_support),
+            "approximate_total_groups_needed_for_20pct_test": required_total,
+            "additional_independent_groups_needed_approximately": max(0, required_total - total_groups),
+            "support_gate_potentially_reachable": total_groups >= required_total,
+        }
+    return {
+        "ready_by_class": ready,
+        "test_fraction": 0.20,
+        "minimum_independent_test_support_per_class": int(min_test_support),
+        "approximate_minimum_total_independent_groups_per_class": required_total,
+        "note": (
+            "This is a feasibility estimate, not a training result. The final export gate "
+            "still uses actual held-out test support and recall. Do not lower the gate to "
+            "compensate for missing data."
+        ),
+    }
+
+
 def fit_model(frame, target):
     X = featurize_many(frame["content"].tolist())
     y = frame[target].to_numpy()
@@ -426,8 +459,11 @@ def main():
     args = parser.parse_args()
 
     data, summary = load_confirmed()
+    support_readiness = export_support_readiness(data)
     print("Confirmed label summary:")
     print(json.dumps(summary, ensure_ascii=False, indent=2))
+    print("\nStage-2 export support readiness (20% held-out test; 20 independent samples/class):")
+    print(json.dumps(support_readiness, ensure_ascii=False, indent=2))
 
     # --check-only must validate the actual grouped split, not just CSV columns.
     # This catches missing classes, near-duplicate label conflicts, and rare
@@ -449,7 +485,8 @@ def main():
             "train": split_summary(train),
             "validation": split_summary(val),
             "test": split_summary(test),
-            "note": "This checks split feasibility only; it does not train a model or export TFLite.",
+            "export_support_readiness": support_readiness,
+            "note": "This checks split feasibility and export-support readiness only; it does not train a model or export TFLite.",
         }, ensure_ascii=False, indent=2))
         return
 
@@ -460,6 +497,7 @@ def main():
     stage2 = fit_model(train_scam, "final_stage2_label")
 
     results = {
+        "data_support_readiness": support_readiness,
         "split_sizes": {"train": len(train), "validation": len(val), "test": len(test)},
         "stage1_validation": evaluate(stage1, val, "final_stage1_label", "stage1_validation"),
         "stage1_test": evaluate(stage1, test, "final_stage1_label", "stage1_test"),
