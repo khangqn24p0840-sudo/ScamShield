@@ -128,7 +128,7 @@ class ChatAccessibilityService : AccessibilityService() {
             activeVisitConversationKey = null
         }
 
-        when (event.eventType) {
+        when (currentEvent.eventType) {
             AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED,
             AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED,
             AccessibilityEvent.TYPE_VIEW_SCROLLED -> Unit
