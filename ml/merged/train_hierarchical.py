@@ -279,12 +279,16 @@ def evaluate(model, frame, target, name):
     X = featurize_many(frame["content"].tolist())
     y = frame[target].to_numpy()
     pred = model.predict(X)
-    labels = list(model.classes_)
+    labels = sorted(
+        STAGE1_LABELS if target == "final_stage1_label" else STAGE2_LABELS
+    )
     return {
         "name": name,
         "n": int(len(frame)),
         "accuracy": float(accuracy_score(y, pred)),
-        "macro_f1": float(f1_score(y, pred, average="macro", zero_division=0)),
+        "macro_f1": float(f1_score(
+            y, pred, labels=labels, average="macro", zero_division=0
+        )),
         "weighted_f1": float(f1_score(y, pred, average="weighted", zero_division=0)),
         "labels": labels,
         "confusion_matrix": confusion_matrix(y, pred, labels=labels).tolist(),
