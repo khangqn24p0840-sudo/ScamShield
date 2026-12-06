@@ -174,6 +174,7 @@ class SocialListener : NotificationListenerService() {
         }
         // Lưu lịch sử đúng đối tượng đã chọn; cảnh báo cục bộ vẫn hoạt động với mọi ứng dụng được hỗ trợ.
         var newestIncomingIsNew = false
+        var newestMonitoredTargetId: String? = null
         uniqueMessages.forEach { item ->
             val eventKey = conversationKey + "|" + item.timestamp + "|" +
                 item.sender + "|" + item.body.hashCode()
@@ -193,6 +194,7 @@ class SocialListener : NotificationListenerService() {
             // Chỉ lập lịch AI cho đúng thread đã theo dõi và khi người dùng đã bật đồng ý.
             if (targetId != null && item.sender != "Bạn") {
                 ConversationAiMonitor.schedule(this, targetId, conversationKey)
+                if (item == newestIncoming) newestMonitoredTargetId = targetId
             }
         }
 
@@ -202,6 +204,16 @@ class SocialListener : NotificationListenerService() {
             val contextText = conversationContext(conversationKey, newest.body)
             val risk = ScamDetector.analyzeConversation(contextText)
             if (risk.level >= 1) {
+                val previousRisk = newestMonitoredTargetId?.let {
+                    MonitorStore.targetRisk(this, it)
+                }
+                if (previousRisk != null && risk.level <= previousRisk.level) {
+                    Log.d("ScamShieldSocial", "Suppress repeated alert for flagged target=$newestMonitoredTargetId")
+                    return
+                }
+                newestMonitoredTargetId?.let {
+                    MonitorStore.markTargetRisk(this, it, risk.level, risk.reasons, "social_notification")
+                }
                 val alertTitle = (if (risk.level == 2) "🚨 Tin nhắn có dấu hiệu lừa đảo trên "
                     else "⚠️ Tin nhắn đáng ngờ trên ") + app
                 Store.log(
