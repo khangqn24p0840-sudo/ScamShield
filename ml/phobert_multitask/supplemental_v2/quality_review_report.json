@@ -1,0 +1,91 @@
+{
+  "title": "ScamShield supplemental v2 manual/heuristic quality review",
+  "review_date": "2026-12-07",
+  "reviewer": "assistant-assisted review; requires human approval",
+  "status": "REVISED_DRAFT_REQUIRES_HUMAN_REVIEW",
+  "scope": {
+    "conversations_reviewed": 256,
+    "messages_reviewed": 688,
+    "label_risk_cells": 16
+  },
+  "findings_and_corrections": [
+    {
+      "issue": "16 benign safety-advice messages had an incorrect contains_quote flag.",
+      "correction": "Set contains_quote=false and rewrote the safety advice as independent channel-verification guidance.",
+      "records_affected": 16
+    },
+    {
+      "issue": "16 benign direct-request confirmations used 'send via' even for physical tasks.",
+      "correction": "Replaced with action-neutral confirmations.",
+      "records_affected": 16
+    },
+    {
+      "issue": "No direct example of benign OTP or identity-document handling in an official self-initiated flow.",
+      "correction": "Added user-initiated OTP entry into the school's official app and identity document upload only via the school's published scholarship portal.",
+      "records_affected": [
+        "SUPV2-0073",
+        "SUPV2-0076"
+      ]
+    },
+    {
+      "issue": "One normal-chat example asked to 'send the app'.",
+      "correction": "Changed it to request the app name and aligned the clarification turn.",
+      "records_affected": [
+        "SUPV2-0198"
+      ]
+    },
+    {
+      "issue": "The same scenario domains were spread across all splits.",
+      "correction": "Added scenario_domain_id and assigned all examples in each domain to one split (8 train, 4 validation, 4 test domains).",
+      "records_affected": 16
+    }
+  ],
+  "focus_review": {
+    "report_only": "32 examples reviewed: first message is REPORTING, suspicious text is quoted or forwarded, and benign rows explicitly state that the narrator did not act.",
+    "safety_discussion": "48 examples reviewed: benign rows give prevention advice; scam-likely rows disguise risky requests as safety advice and discourage independent verification; uncertain rows contain unverified advice.",
+    "benign_sensitive_requests": "SUPV2-0073 requires OTP entry only in the official app the user opened independently. SUPV2-0076 limits identity-document upload to the school's published scholarship portal. Neither requests disclosure in a private chat."
+  },
+  "structure": {
+    "conversations": 256,
+    "messages": 688,
+    "splits": {
+      "train": 128,
+      "val": 64,
+      "test": 64
+    },
+    "scenario_domain_groups": 16,
+    "scenario_domain_split_counts": {
+      "train": 8,
+      "val": 4,
+      "test": 4
+    },
+    "label_risk_counts": {
+      "MULTI_TURN_ESCALATION|SCAM_LIKELY": 16,
+      "MULTI_TURN_ESCALATION|BENIGN": 16,
+      "MULTI_TURN_ESCALATION|UNCERTAIN": 16,
+      "SINGLE_DIRECT_REQUEST|SCAM_LIKELY": 16,
+      "SINGLE_DIRECT_REQUEST|BENIGN": 16,
+      "SINGLE_DIRECT_REQUEST|UNCERTAIN": 16,
+      "REPORT_ONLY|BENIGN": 16,
+      "REPORT_ONLY|UNCERTAIN": 16,
+      "SAFETY_DISCUSSION|SCAM_LIKELY": 16,
+      "SAFETY_DISCUSSION|BENIGN": 16,
+      "SAFETY_DISCUSSION|UNCERTAIN": 16,
+      "NORMAL_CONVERSATION|BENIGN": 16,
+      "NORMAL_CONVERSATION|UNCERTAIN": 16,
+      "INSUFFICIENT_CONTEXT|SCAM_LIKELY": 16,
+      "INSUFFICIENT_CONTEXT|BENIGN": 16,
+      "INSUFFICIENT_CONTEXT|UNCERTAIN": 16
+    },
+    "contains_quote_true_messages": 48,
+    "benign_direct_otp_example": "SUPV2-0073",
+    "benign_direct_identity_example": "SUPV2-0076"
+  },
+  "limitations": [
+    "This review combines code checks and assistant review; it is not independent double annotation by two human reviewers.",
+    "All rows are synthetic assistant-authored drafts, not verified user conversations.",
+    "Sixteen scenario domains remain a small designed context set.",
+    "Lexical near-duplicate checks do not prove semantic independence.",
+    "Human approval is required before treating v2 as gold training data."
+  ]
+}
