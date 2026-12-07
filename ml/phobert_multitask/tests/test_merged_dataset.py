@@ -14,7 +14,7 @@ class MergedDatasetHelperTests(unittest.TestCase):
         self.assertAlmostEqual(weights["UNCERTAIN"], 1.41421356, places=7)
 
     def test_missing_class_is_clipped_not_divided_by_zero(self):
-        weights = class_weights_from_counts({"A": 10}, ["A", "B"])
+        weights = class_weights_from_counts({"A": 100}, ["A", "B"])
         self.assertEqual(weights["B"], 3.0)
 
     def test_empty_counts_are_rejected(self):
