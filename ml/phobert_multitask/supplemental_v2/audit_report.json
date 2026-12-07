@@ -1,0 +1,48 @@
+{
+  "title": "Conversation-label to conversation-risk shortcut audit",
+  "method": "Fit the most frequent conversation_risk for each conversation_label on the v2 train split only, then evaluate the lookup on v2 train, val and test.",
+  "train_label_to_risk_mapping": {
+    "MULTI_TURN_ESCALATION": "SCAM_LIKELY",
+    "SINGLE_DIRECT_REQUEST": "SCAM_LIKELY",
+    "REPORT_ONLY": "BENIGN",
+    "SAFETY_DISCUSSION": "SCAM_LIKELY",
+    "NORMAL_CONVERSATION": "BENIGN",
+    "INSUFFICIENT_CONTEXT": "SCAM_LIKELY"
+  },
+  "fallback_risk_for_unseen_label": "BENIGN",
+  "majority_by_label_baseline": {
+    "train": {
+      "count": 128,
+      "accuracy": 0.375,
+      "macro_f1": 0.3,
+      "correct": 48,
+      "incorrect": 80
+    },
+    "val": {
+      "count": 64,
+      "accuracy": 0.375,
+      "macro_f1": 0.3,
+      "correct": 24,
+      "incorrect": 40
+    },
+    "test": {
+      "count": 64,
+      "accuracy": 0.375,
+      "macro_f1": 0.3,
+      "correct": 24,
+      "incorrect": 40
+    }
+  },
+  "train_mapping_purity": 0.375,
+  "train_labels_with_multiple_risks": [
+    "MULTI_TURN_ESCALATION",
+    "SINGLE_DIRECT_REQUEST",
+    "REPORT_ONLY",
+    "SAFETY_DISCUSSION",
+    "NORMAL_CONVERSATION",
+    "INSUFFICIENT_CONTEXT"
+  ],
+  "risk_deterministic_within_each_label_in_all_splits": false,
+  "shortcut_detected": false,
+  "interpretation": "The label-only lookup performs poorly on this deliberately varied synthetic v2 set. This is a dataset diagnostic, not a PhoBERT metric and not evidence of real-world generalization."
+}
