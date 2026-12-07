@@ -133,7 +133,9 @@ def main()->int:
   for s,n in {"train":8,"val":4,"test":4}.items():
    if cell_split[(label,risk,s)]!=n: raise ValueError(f"{label}|{risk}|{s}: expected {n}, got {cell_split[(label,risk,s)]}")
  lexical=find_groups(full)
- if len(lexical)!=256: raise ValueError(f"expected 256 lexical groups, found {len(lexical)}")
+ for group in lexical:
+  member_splits={manifest[cid]["cleaned_split"] for cid in group}
+  if len(member_splits)>1: raise ValueError("a lexical near-duplicate group crosses v2 splits: "+", ".join(sorted(group)))
  base={s:read_jsonl(root/BASE/f"{s}.jsonl") for s in SPLITS}
  v1d=root/V1;v1=read_jsonl(v1d/"conversations.jsonl")
  if len(v1)!=64: raise ValueError(f"expected 64 v1 rows, got {len(v1)}")
