@@ -78,7 +78,7 @@ drive.mount('/content/drive')
 Clone the experiment branch and install dependencies:
 
 ~~~bash
-!git clone -b ml/conversation-clean-2026-12-06 https://github.com/khangqn24p0840-sudo/ScamShield.git
+!git clone -b ml/phobert-audit-fix-2026-12-07 https://github.com/khangqn24p0840-sudo/ScamShield.git
 %cd /content/ScamShield
 !apt-get update -qq
 !apt-get install -y openjdk-11-jdk-headless
@@ -219,3 +219,6 @@ A common 75-conversation base-only test file is also generated under
 comparison with the saved epoch-5 checkpoint. Keep that comparison separate
 from the new experiment's full 155-conversation test metrics. This step does
 not launch GPU training or replace the epoch-5 checkpoint.
+
+
+Colab notebook for the 1,115-conversation experiment: [ScamShield_PhoBERT_Merged_1115_Training.ipynb](https://github.com/khangqn24p0840-sudo/ScamShield/blob/ml/phobert-audit-fix-2026-12-07/ml/phobert_multitask/ScamShield_PhoBERT_Merged_1115_Training.ipynb). Open the notebook in Colab and choose a GPU runtime.
