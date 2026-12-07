@@ -3,7 +3,7 @@
   "guideline_version": "1.0",
   "source_type": "synthetic_assistant_draft",
   "conversation_count": 64,
-  "message_count": 186,
+  "message_count": 185,
   "template_groups": 64,
   "label_risk_counts": {
     "MULTI_TURN_ESCALATION|SCAM_LIKELY": 4,
@@ -26,52 +26,55 @@
   "split_stats": {
     "train": {
       "conversations": 32,
-      "messages": 93,
+      "messages": 92,
+      "template_groups": 32,
       "conversation_labels": {
+        "INSUFFICIENT_CONTEXT": 6,
         "MULTI_TURN_ESCALATION": 6,
-        "SINGLE_DIRECT_REQUEST": 6,
+        "NORMAL_CONVERSATION": 4,
         "REPORT_ONLY": 4,
         "SAFETY_DISCUSSION": 6,
-        "NORMAL_CONVERSATION": 4,
-        "INSUFFICIENT_CONTEXT": 6
+        "SINGLE_DIRECT_REQUEST": 6
       },
       "conversation_risks": {
-        "SCAM_LIKELY": 8,
         "BENIGN": 12,
+        "SCAM_LIKELY": 8,
         "UNCERTAIN": 12
       }
     },
     "val": {
       "conversations": 16,
       "messages": 47,
+      "template_groups": 16,
       "conversation_labels": {
+        "INSUFFICIENT_CONTEXT": 3,
         "MULTI_TURN_ESCALATION": 3,
-        "SINGLE_DIRECT_REQUEST": 3,
+        "NORMAL_CONVERSATION": 2,
         "REPORT_ONLY": 2,
         "SAFETY_DISCUSSION": 3,
-        "NORMAL_CONVERSATION": 2,
-        "INSUFFICIENT_CONTEXT": 3
+        "SINGLE_DIRECT_REQUEST": 3
       },
       "conversation_risks": {
-        "SCAM_LIKELY": 4,
         "BENIGN": 6,
+        "SCAM_LIKELY": 4,
         "UNCERTAIN": 6
       }
     },
     "test": {
       "conversations": 16,
       "messages": 46,
+      "template_groups": 16,
       "conversation_labels": {
+        "INSUFFICIENT_CONTEXT": 3,
         "MULTI_TURN_ESCALATION": 3,
-        "SINGLE_DIRECT_REQUEST": 3,
+        "NORMAL_CONVERSATION": 2,
         "REPORT_ONLY": 2,
         "SAFETY_DISCUSSION": 3,
-        "NORMAL_CONVERSATION": 2,
-        "INSUFFICIENT_CONTEXT": 3
+        "SINGLE_DIRECT_REQUEST": 3
       },
       "conversation_risks": {
-        "SCAM_LIKELY": 4,
         "BENIGN": 6,
+        "SCAM_LIKELY": 4,
         "UNCERTAIN": 6
       }
     }
