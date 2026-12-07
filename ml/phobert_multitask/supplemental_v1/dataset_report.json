@@ -1,0 +1,87 @@
+{
+  "title": "ScamShield supplemental synthetic conversation dataset v1",
+  "guideline_version": "1.0",
+  "source_type": "synthetic_assistant_draft",
+  "conversation_count": 64,
+  "message_count": 186,
+  "template_groups": 64,
+  "label_risk_counts": {
+    "MULTI_TURN_ESCALATION|SCAM_LIKELY": 4,
+    "MULTI_TURN_ESCALATION|BENIGN": 4,
+    "MULTI_TURN_ESCALATION|UNCERTAIN": 4,
+    "SINGLE_DIRECT_REQUEST|SCAM_LIKELY": 4,
+    "SINGLE_DIRECT_REQUEST|BENIGN": 4,
+    "SINGLE_DIRECT_REQUEST|UNCERTAIN": 4,
+    "REPORT_ONLY|BENIGN": 4,
+    "REPORT_ONLY|UNCERTAIN": 4,
+    "SAFETY_DISCUSSION|SCAM_LIKELY": 4,
+    "SAFETY_DISCUSSION|BENIGN": 4,
+    "SAFETY_DISCUSSION|UNCERTAIN": 4,
+    "NORMAL_CONVERSATION|BENIGN": 4,
+    "NORMAL_CONVERSATION|UNCERTAIN": 4,
+    "INSUFFICIENT_CONTEXT|SCAM_LIKELY": 4,
+    "INSUFFICIENT_CONTEXT|BENIGN": 4,
+    "INSUFFICIENT_CONTEXT|UNCERTAIN": 4
+  },
+  "split_stats": {
+    "train": {
+      "conversations": 32,
+      "messages": 93,
+      "conversation_labels": {
+        "MULTI_TURN_ESCALATION": 6,
+        "SINGLE_DIRECT_REQUEST": 6,
+        "REPORT_ONLY": 4,
+        "SAFETY_DISCUSSION": 6,
+        "NORMAL_CONVERSATION": 4,
+        "INSUFFICIENT_CONTEXT": 6
+      },
+      "conversation_risks": {
+        "SCAM_LIKELY": 8,
+        "BENIGN": 12,
+        "UNCERTAIN": 12
+      }
+    },
+    "val": {
+      "conversations": 16,
+      "messages": 47,
+      "conversation_labels": {
+        "MULTI_TURN_ESCALATION": 3,
+        "SINGLE_DIRECT_REQUEST": 3,
+        "REPORT_ONLY": 2,
+        "SAFETY_DISCUSSION": 3,
+        "NORMAL_CONVERSATION": 2,
+        "INSUFFICIENT_CONTEXT": 3
+      },
+      "conversation_risks": {
+        "SCAM_LIKELY": 4,
+        "BENIGN": 6,
+        "UNCERTAIN": 6
+      }
+    },
+    "test": {
+      "conversations": 16,
+      "messages": 46,
+      "conversation_labels": {
+        "MULTI_TURN_ESCALATION": 3,
+        "SINGLE_DIRECT_REQUEST": 3,
+        "REPORT_ONLY": 2,
+        "SAFETY_DISCUSSION": 3,
+        "NORMAL_CONVERSATION": 2,
+        "INSUFFICIENT_CONTEXT": 3
+      },
+      "conversation_risks": {
+        "SCAM_LIKELY": 4,
+        "BENIGN": 6,
+        "UNCERTAIN": 6
+      }
+    }
+  },
+  "group_method": "Jaccard over normalized within-message 3-token shingles >= 0.90 and at least 5 shared shingles",
+  "split_method": "Four independently authored conversations per supported label-risk cell; two train, one validation, one test; near-duplicate groups kept together.",
+  "limitations": [
+    "All examples are synthetic assistant-authored drafts, not verified real user conversations.",
+    "Examples need human review before any deployment or claims of real-world generalization.",
+    "The report from this corpus alone does not measure a model's performance.",
+    "The original 795-conversation corpus and epoch-5 checkpoint are not modified."
+  ]
+}
