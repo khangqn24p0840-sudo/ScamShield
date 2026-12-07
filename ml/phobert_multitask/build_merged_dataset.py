@@ -204,6 +204,7 @@ the epoch-5 checkpoint.
 ## Validate the merged input
 
 ~~~bash
+python -m ml.phobert_multitask.build_merged_dataset --repo-root .
 python -m ml.phobert_multitask.build_merged_dataset --repo-root . --check
 ~~~
 
@@ -334,6 +335,21 @@ def build_payloads(root: Path) -> tuple[dict[str, str], dict[str, Any]]:
 
     if len(all_ids) != 1115:
         raise ValueError("Expected 1,115 unique conversations, found " + str(len(all_ids)))
+    expected_split_sizes = {"train": 800, "val": 160, "test": 155}
+    actual_split_sizes = {name: len(rows) for name, rows in split_rows.items()}
+    if actual_split_sizes != expected_split_sizes:
+        raise ValueError("Unexpected merged split sizes: " + repr(actual_split_sizes))
+    expected_source_counts = {
+        "train": {"base": 640, "supplemental_v1": 32, "supplemental_v2": 128},
+        "val": {"base": 80, "supplemental_v1": 16, "supplemental_v2": 64},
+        "test": {"base": 75, "supplemental_v1": 16, "supplemental_v2": 64},
+    }
+    actual_source_counts = {
+        split: {source: int(source_split_totals[source][split]) for source in SOURCES}
+        for split in SPLITS
+    }
+    if actual_source_counts != expected_source_counts:
+        raise ValueError("Unexpected source counts by split: " + repr(actual_source_counts))
 
     grouped_splits: dict[str, set[str]] = defaultdict(set)
     for cid, group_id in group_by_id.items():
