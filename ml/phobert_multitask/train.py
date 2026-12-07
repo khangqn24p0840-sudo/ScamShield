@@ -398,7 +398,6 @@ def main() -> int:
         {name: len(rows) for name, rows in split_conversations.items()},
     )
     print("Independent template groups:", group_counts)
-    print("Grouping units by split:", group_counts)
     dataset_report_path = groups_file.parent / "dataset_report.json"
     dataset_report = None
     if dataset_report_path.is_file():
