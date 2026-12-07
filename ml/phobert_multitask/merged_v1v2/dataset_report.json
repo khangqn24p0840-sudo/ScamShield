@@ -1,0 +1,508 @@
+{
+  "title": "ScamShield merged PhoBERT experiment dataset",
+  "status": "PASS",
+  "dataset_version": "merged_base_v1_v2",
+  "sources": {
+    "base": {
+      "conversations": 795,
+      "source_type": "cleaned_base_dataset"
+    },
+    "supplemental_v1": {
+      "conversations": 64,
+      "source_type": "synthetic_assistant_draft"
+    },
+    "supplemental_v2": {
+      "conversations": 256,
+      "source_type": "synthetic_assistant_draft"
+    }
+  },
+  "source_counts_by_split": {
+    "train": {
+      "base": 640,
+      "supplemental_v1": 32,
+      "supplemental_v2": 128
+    },
+    "val": {
+      "base": 80,
+      "supplemental_v1": 16,
+      "supplemental_v2": 64
+    },
+    "test": {
+      "base": 75,
+      "supplemental_v1": 16,
+      "supplemental_v2": 64
+    }
+  },
+  "total_conversations": 1115,
+  "total_messages": 5985,
+  "grouping_units": 616,
+  "grouping_units_by_split": {
+    "train": 466,
+    "val": 75,
+    "test": 75
+  },
+  "lexical_near_duplicate_groups": 856,
+  "cross_split_group_leakage": 0,
+  "cross_split_lexical_near_duplicate_leakage": 0,
+  "split_stats": {
+    "train": {
+      "conversations": 800,
+      "messages": 4534,
+      "grouping_units": 466,
+      "source_conversations": {
+        "base": 640,
+        "supplemental_v1": 32,
+        "supplemental_v2": 128
+      },
+      "conversation_labels": {
+        "INSUFFICIENT_CONTEXT": 98,
+        "MULTI_TURN_ESCALATION": 174,
+        "NORMAL_CONVERSATION": 120,
+        "REPORT_ONLY": 128,
+        "SAFETY_DISCUSSION": 134,
+        "SINGLE_DIRECT_REQUEST": 146
+      },
+      "conversation_risks": {
+        "BENIGN": 372,
+        "SCAM_LIKELY": 300,
+        "UNCERTAIN": 128
+      },
+      "message_intents": {
+        "DIRECT_REQUEST": 514,
+        "FRAGMENT_CONTEXT": 507,
+        "INDIRECT_REQUEST": 469,
+        "NEUTRAL": 1015,
+        "QUESTION": 948,
+        "REPORTING": 626,
+        "SAFETY_ADVICE": 455
+      },
+      "target_actions": {
+        "CLICK_LINK": 230,
+        "IDENTITY": 112,
+        "INSTALL_APP": 169,
+        "NONE": 2898,
+        "OTHER": 61,
+        "OTP": 447,
+        "PASSWORD": 108,
+        "SHARE_SCREEN": 56,
+        "TRANSFER_MONEY": 453
+      },
+      "message_flag_support": {
+        "contains_quote": {
+          "positive": 129,
+          "negative": 4405
+        },
+        "trust_building": {
+          "positive": 424,
+          "negative": 4110
+        },
+        "secrecy": {
+          "positive": 144,
+          "negative": 4390
+        },
+        "pressure": {
+          "positive": 614,
+          "negative": 3920
+        },
+        "blocks_verification": {
+          "positive": 210,
+          "negative": 4324
+        }
+      }
+    },
+    "val": {
+      "conversations": 160,
+      "messages": 752,
+      "grouping_units": 75,
+      "source_conversations": {
+        "base": 80,
+        "supplemental_v1": 16,
+        "supplemental_v2": 64
+      },
+      "conversation_labels": {
+        "INSUFFICIENT_CONTEXT": 24,
+        "MULTI_TURN_ESCALATION": 33,
+        "NORMAL_CONVERSATION": 23,
+        "REPORT_ONLY": 24,
+        "SAFETY_DISCUSSION": 26,
+        "SINGLE_DIRECT_REQUEST": 30
+      },
+      "conversation_risks": {
+        "BENIGN": 68,
+        "SCAM_LIKELY": 53,
+        "UNCERTAIN": 39
+      },
+      "message_intents": {
+        "DIRECT_REQUEST": 92,
+        "FRAGMENT_CONTEXT": 70,
+        "INDIRECT_REQUEST": 77,
+        "NEUTRAL": 151,
+        "QUESTION": 179,
+        "REPORTING": 116,
+        "SAFETY_ADVICE": 67
+      },
+      "target_actions": {
+        "CLICK_LINK": 15,
+        "IDENTITY": 17,
+        "INSTALL_APP": 26,
+        "NONE": 516,
+        "OTHER": 24,
+        "OTP": 45,
+        "PASSWORD": 26,
+        "SHARE_SCREEN": 23,
+        "TRANSFER_MONEY": 60
+      },
+      "message_flag_support": {
+        "contains_quote": {
+          "positive": 32,
+          "negative": 720
+        },
+        "trust_building": {
+          "positive": 69,
+          "negative": 683
+        },
+        "secrecy": {
+          "positive": 32,
+          "negative": 720
+        },
+        "pressure": {
+          "positive": 97,
+          "negative": 655
+        },
+        "blocks_verification": {
+          "positive": 47,
+          "negative": 705
+        }
+      }
+    },
+    "test": {
+      "conversations": 155,
+      "messages": 699,
+      "grouping_units": 75,
+      "source_conversations": {
+        "base": 75,
+        "supplemental_v1": 16,
+        "supplemental_v2": 64
+      },
+      "conversation_labels": {
+        "INSUFFICIENT_CONTEXT": 23,
+        "MULTI_TURN_ESCALATION": 33,
+        "NORMAL_CONVERSATION": 22,
+        "REPORT_ONLY": 23,
+        "SAFETY_DISCUSSION": 25,
+        "SINGLE_DIRECT_REQUEST": 29
+      },
+      "conversation_risks": {
+        "BENIGN": 65,
+        "SCAM_LIKELY": 52,
+        "UNCERTAIN": 38
+      },
+      "message_intents": {
+        "DIRECT_REQUEST": 90,
+        "FRAGMENT_CONTEXT": 52,
+        "INDIRECT_REQUEST": 73,
+        "NEUTRAL": 144,
+        "QUESTION": 178,
+        "REPORTING": 103,
+        "SAFETY_ADVICE": 59
+      },
+      "target_actions": {
+        "CLICK_LINK": 20,
+        "IDENTITY": 13,
+        "INSTALL_APP": 24,
+        "NONE": 468,
+        "OTHER": 24,
+        "OTP": 61,
+        "PASSWORD": 21,
+        "SHARE_SCREEN": 11,
+        "TRANSFER_MONEY": 57
+      },
+      "message_flag_support": {
+        "contains_quote": {
+          "positive": 22,
+          "negative": 677
+        },
+        "trust_building": {
+          "positive": 66,
+          "negative": 633
+        },
+        "secrecy": {
+          "positive": 30,
+          "negative": 669
+        },
+        "pressure": {
+          "positive": 101,
+          "negative": 598
+        },
+        "blocks_verification": {
+          "positive": 36,
+          "negative": 663
+        }
+      }
+    }
+  },
+  "training_class_balance": {
+    "method": "Same formulas as train.py: sqrt inverse-frequency class weights clipped to [0.5, 3.0]; binary flag pos_weight clipped to [0.5, 10.0]. All weights are calculated from train only.",
+    "conversation_label_counts": {
+      "MULTI_TURN_ESCALATION": 174,
+      "SINGLE_DIRECT_REQUEST": 146,
+      "REPORT_ONLY": 128,
+      "SAFETY_DISCUSSION": 134,
+      "NORMAL_CONVERSATION": 120,
+      "INSUFFICIENT_CONTEXT": 98
+    },
+    "conversation_label_weights": {
+      "MULTI_TURN_ESCALATION": 0.87537622,
+      "SINGLE_DIRECT_REQUEST": 0.95563697,
+      "REPORT_ONLY": 1.02062073,
+      "SAFETY_DISCUSSION": 0.99750934,
+      "NORMAL_CONVERSATION": 1.05409255,
+      "INSUFFICIENT_CONTEXT": 1.16642369
+    },
+    "conversation_risk_counts": {
+      "SCAM_LIKELY": 300,
+      "BENIGN": 372,
+      "UNCERTAIN": 128
+    },
+    "conversation_risk_weights": {
+      "SCAM_LIKELY": 0.94280904,
+      "BENIGN": 0.84666751,
+      "UNCERTAIN": 1.44337567
+    },
+    "message_intent_counts": {
+      "NEUTRAL": 1015,
+      "REPORTING": 626,
+      "QUESTION": 948,
+      "FRAGMENT_CONTEXT": 507,
+      "INDIRECT_REQUEST": 469,
+      "DIRECT_REQUEST": 514,
+      "SAFETY_ADVICE": 455
+    },
+    "message_intent_weights": {
+      "DIRECT_REQUEST": 1.12256159,
+      "INDIRECT_REQUEST": 1.1751825,
+      "REPORTING": 1.01719583,
+      "SAFETY_ADVICE": 1.19312526,
+      "QUESTION": 0.82658509,
+      "NEUTRAL": 0.798838,
+      "FRAGMENT_CONTEXT": 1.13028446
+    },
+    "target_action_counts": {
+      "NONE": 2898,
+      "CLICK_LINK": 230,
+      "TRANSFER_MONEY": 453,
+      "IDENTITY": 112,
+      "INSTALL_APP": 169,
+      "SHARE_SCREEN": 56,
+      "OTP": 447,
+      "PASSWORD": 108,
+      "OTHER": 61
+    },
+    "target_action_weights": {
+      "OTP": 1.06161181,
+      "TRANSFER_MONEY": 1.05455783,
+      "PASSWORD": 2.1597706,
+      "IDENTITY": 2.12085263,
+      "INSTALL_APP": 1.72653804,
+      "CLICK_LINK": 1.47997911,
+      "SHARE_SCREEN": 2.99933855,
+      "NONE": 0.5,
+      "OTHER": 2.87378706
+    },
+    "message_flag_support": {
+      "contains_quote": {
+        "positive": 129,
+        "negative": 4405
+      },
+      "trust_building": {
+        "positive": 424,
+        "negative": 4110
+      },
+      "secrecy": {
+        "positive": 144,
+        "negative": 4390
+      },
+      "pressure": {
+        "positive": 614,
+        "negative": 3920
+      },
+      "blocks_verification": {
+        "positive": 210,
+        "negative": 4324
+      }
+    },
+    "message_flag_positive_weights": {
+      "contains_quote": 10.0,
+      "trust_building": 9.69339623,
+      "secrecy": 10.0,
+      "pressure": 6.38436482,
+      "blocks_verification": 10.0
+    }
+  },
+  "conversation_label_to_risk_baseline": {
+    "title": "Conversation-label to conversation-risk shortcut audit",
+    "method": "Choose the most frequent conversation_risk for each conversation_label using only train; evaluate that lookup rule on train, val and test.",
+    "train_label_to_risk_mapping": {
+      "MULTI_TURN_ESCALATION": "SCAM_LIKELY",
+      "SINGLE_DIRECT_REQUEST": "SCAM_LIKELY",
+      "REPORT_ONLY": "BENIGN",
+      "SAFETY_DISCUSSION": "BENIGN",
+      "NORMAL_CONVERSATION": "BENIGN",
+      "INSUFFICIENT_CONTEXT": "UNCERTAIN"
+    },
+    "fallback_risk_for_unseen_label": "BENIGN",
+    "cross_tab_by_split": {
+      "train": {
+        "MULTI_TURN_ESCALATION": {
+          "SCAM_LIKELY": 154,
+          "BENIGN": 10,
+          "UNCERTAIN": 10
+        },
+        "SINGLE_DIRECT_REQUEST": {
+          "SCAM_LIKELY": 126,
+          "BENIGN": 10,
+          "UNCERTAIN": 10
+        },
+        "REPORT_ONLY": {
+          "SCAM_LIKELY": 0,
+          "BENIGN": 118,
+          "UNCERTAIN": 10
+        },
+        "SAFETY_DISCUSSION": {
+          "SCAM_LIKELY": 10,
+          "BENIGN": 114,
+          "UNCERTAIN": 10
+        },
+        "NORMAL_CONVERSATION": {
+          "SCAM_LIKELY": 0,
+          "BENIGN": 110,
+          "UNCERTAIN": 10
+        },
+        "INSUFFICIENT_CONTEXT": {
+          "SCAM_LIKELY": 10,
+          "BENIGN": 10,
+          "UNCERTAIN": 78
+        }
+      },
+      "val": {
+        "MULTI_TURN_ESCALATION": {
+          "SCAM_LIKELY": 23,
+          "BENIGN": 5,
+          "UNCERTAIN": 5
+        },
+        "SINGLE_DIRECT_REQUEST": {
+          "SCAM_LIKELY": 20,
+          "BENIGN": 5,
+          "UNCERTAIN": 5
+        },
+        "REPORT_ONLY": {
+          "SCAM_LIKELY": 0,
+          "BENIGN": 19,
+          "UNCERTAIN": 5
+        },
+        "SAFETY_DISCUSSION": {
+          "SCAM_LIKELY": 5,
+          "BENIGN": 16,
+          "UNCERTAIN": 5
+        },
+        "NORMAL_CONVERSATION": {
+          "SCAM_LIKELY": 0,
+          "BENIGN": 18,
+          "UNCERTAIN": 5
+        },
+        "INSUFFICIENT_CONTEXT": {
+          "SCAM_LIKELY": 5,
+          "BENIGN": 5,
+          "UNCERTAIN": 14
+        }
+      },
+      "test": {
+        "MULTI_TURN_ESCALATION": {
+          "SCAM_LIKELY": 23,
+          "BENIGN": 5,
+          "UNCERTAIN": 5
+        },
+        "SINGLE_DIRECT_REQUEST": {
+          "SCAM_LIKELY": 19,
+          "BENIGN": 5,
+          "UNCERTAIN": 5
+        },
+        "REPORT_ONLY": {
+          "SCAM_LIKELY": 0,
+          "BENIGN": 18,
+          "UNCERTAIN": 5
+        },
+        "SAFETY_DISCUSSION": {
+          "SCAM_LIKELY": 5,
+          "BENIGN": 15,
+          "UNCERTAIN": 5
+        },
+        "NORMAL_CONVERSATION": {
+          "SCAM_LIKELY": 0,
+          "BENIGN": 17,
+          "UNCERTAIN": 5
+        },
+        "INSUFFICIENT_CONTEXT": {
+          "SCAM_LIKELY": 5,
+          "BENIGN": 5,
+          "UNCERTAIN": 13
+        }
+      }
+    },
+    "majority_by_label_baseline": {
+      "train": {
+        "count": 800,
+        "accuracy": 0.875,
+        "macro_f1": 0.8335510322969348,
+        "correct": 700,
+        "incorrect": 100
+      },
+      "val": {
+        "count": 160,
+        "accuracy": 0.6875,
+        "macro_f1": 0.6458656014782207,
+        "correct": 110,
+        "incorrect": 50
+      },
+      "test": {
+        "count": 155,
+        "accuracy": 0.6774193548387096,
+        "macro_f1": 0.6346041180668732,
+        "correct": 105,
+        "incorrect": 50
+      }
+    },
+    "train_mapping_purity": 0.875,
+    "train_labels_with_multiple_risks": [
+      "MULTI_TURN_ESCALATION",
+      "SINGLE_DIRECT_REQUEST",
+      "REPORT_ONLY",
+      "SAFETY_DISCUSSION",
+      "NORMAL_CONVERSATION",
+      "INSUFFICIENT_CONTEXT"
+    ],
+    "risk_deterministic_within_each_label_in_all_splits": false,
+    "shortcut_detected": false,
+    "interpretation": "The audit did not find a perfect deterministic label-to-risk shortcut. This does not prove the dataset is free from leakage or template shortcuts."
+  },
+  "comparison_holdout": {
+    "file": "comparison/base_test.jsonl",
+    "conversations": 75,
+    "purpose": "Same original 75-row base test set for a like-for-like comparison against epoch 5. Keep the full 155-row test result separate."
+  },
+  "training_policy": {
+    "training_uses": "train only",
+    "checkpoint_selection_uses": "validation only",
+    "held_out_test_evaluation": "once after checkpoint selection",
+    "resampling": "none; preserve original split membership and group isolation",
+    "class_weights": "computed from train only using the existing train.py formula",
+    "source_weighting": "none; source contributions are reported explicitly"
+  },
+  "limitations": [
+    "v1 and v2 are assistant-authored synthetic drafts, not verified user conversations.",
+    "The original 795-row corpus is template-generated, not a representative natural sample.",
+    "v2 semantic scenario groups are kept intact by split; lexical grouping is checked separately.",
+    "No model has been retrained and no checkpoint has been replaced by this build step.",
+    "The epoch-5 checkpoint must be evaluated on comparison/base_test.jsonl for a like-for-like comparison."
+  ]
+}
