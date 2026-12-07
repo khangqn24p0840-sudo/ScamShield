@@ -28,3 +28,22 @@ V2 được lưu riêng; 795 hội thoại gốc và v1 không bị thay đổi.
 ```bash
 python -m ml.phobert_multitask.validate_supplemental_v2 --repo-root .
 ```
+
+
+## Kết quả kiểm định sau rà soát chất lượng
+
+GitHub Actions run [47816145505](https://github.com/khangqn24p0840-sudo/ScamShield/actions/runs/47816145505) hoàn thành thành công tất cả bước:
+
+- 256 hội thoại / 688 tin nhắn; 16 nhóm chủ đề được chia riêng: 8 train, 4 validation, 4 test.
+- 0 nhóm chủ đề xuyên split; 0 cặp gần trùng v2 với dữ liệu gốc/v1 theo ngưỡng Jaccard của validator.
+- 32 mẫu REPORT_ONLY và 48 mẫu SAFETY_DISCUSSION qua kiểm tra riêng.
+- Không còn cờ quote sai trong lời khuyên an toàn; ví dụ OTP hợp pháp và nộp giấy tờ qua cổng chính thức đều được kiểm tra.
+- Unit tests và py_compile: PASS.
+
+Baseline chỉ dùng conversation_label trên dữ liệu gốc + v1 + v2:
+
+| Train | Validation | Test |
+|---:|---:|---:|
+| 87.50% | 68.75% | 67.74% |
+
+Đây là phép đoán theo nhãn đa số, không phải điểm PhoBERT. V2 vẫn là synthetic draft cần người duyệt; trainer chưa lấy bộ này làm đầu vào.
