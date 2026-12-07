@@ -20,6 +20,7 @@ from sklearn.metrics import accuracy_score, classification_report, f1_score
 from torch.utils.data import DataLoader
 from transformers import AutoTokenizer, get_linear_schedule_with_warmup
 
+from .audit import audit_conversation_risk_coupling
 from .data import (
     ConversationCollator,
     ConversationDataset,
@@ -70,6 +71,14 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--warmup-ratio", type=float, default=0.1)
     parser.add_argument("--early-stopping-patience", type=int, default=2)
     parser.add_argument("--seed", type=int, default=42)
+    parser.add_argument(
+        "--allow-label-risk-shortcut",
+        action="store_true",
+        help=(
+            "Run a diagnostic-only training despite a perfect label-to-risk shortcut. "
+            "Do not use its conversation-risk metrics as evidence of generalisation."
+        ),
+    )
     parser.add_argument("--num-workers", type=int, default=0)
     parser.add_argument("--allow-cpu", action="store_true")
     parser.add_argument("--no-gradient-checkpointing", action="store_true")
@@ -84,6 +93,9 @@ def set_seed(seed: int) -> None:
     torch.manual_seed(seed)
     if torch.cuda.is_available():
         torch.cuda.manual_seed_all(seed)
+    if hasattr(torch.backends, "cudnn"):
+        torch.backends.cudnn.deterministic = True
+        torch.backends.cudnn.benchmark = False
 
 
 def resolve_path(root: Path, path: Path) -> Path:
@@ -291,6 +303,8 @@ def load_group_counts(path: Path) -> dict[str, int]:
 
 def main() -> int:
     args = parse_args()
+    set_seed(args.seed)
+    print(f"Random seed: {args.seed}")
     if args.epochs < 1 or args.batch_size < 1 or args.gradient_accumulation < 1:
         raise ValueError("epochs, batch-size and gradient-accumulation must be positive.")
     if not 2 <= args.max_length <= 256:
@@ -344,6 +358,18 @@ def main() -> int:
     for split, conversations in split_conversations.items():
         if not conversations:
             raise ValueError(f"{split} split is empty.")
+
+    risk_audit = audit_conversation_risk_coupling(split_conversations)
+    print("Conversation label/risk shortcut audit:")
+    print(json.dumps(risk_audit, ensure_ascii=False, indent=2))
+    if risk_audit["shortcut_detected"] and not args.allow_label_risk_shortcut:
+        raise RuntimeError(
+            "Training stopped: conversation_risk is perfectly recoverable from "
+            "conversation_label in train, validation and test. Add independently "
+            "reviewed examples with legitimate label/risk variation, then rerun. "
+            "Use --allow-label-risk-shortcut only for a diagnostic ablation; "
+            "the resulting risk-head metrics are not deployment evidence."
+        )
 
     if not groups_file.is_file():
         raise FileNotFoundError(
@@ -618,12 +644,19 @@ def main() -> int:
         json.dump(model_config, handle, ensure_ascii=False, indent=2)
     with (output_dir / "test_metrics.json").open("w", encoding="utf-8") as handle:
         json.dump(test_metrics, handle, ensure_ascii=False, indent=2)
+    with (output_dir / "dataset_audit.json").open("w", encoding="utf-8") as handle:
+        json.dump(risk_audit, handle, ensure_ascii=False, indent=2)
     run_metadata = {
         "created_utc": datetime.now(timezone.utc).isoformat(),
         "device": str(device),
         "gpu": torch.cuda.get_device_name(0) if device.type == "cuda" else None,
         "torch_version": torch.__version__,
         "best_epoch": best_epoch,
+        "training_seed": args.seed,
+        "dataset_audit": risk_audit,
+        "diagnostic_only": bool(
+            risk_audit["shortcut_detected"] and args.allow_label_risk_shortcut
+        ),
         "dataset_conversations": {
             split: len(rows) for split, rows in split_conversations.items()
         },
