@@ -1,0 +1,49 @@
+{
+  "title": "ScamShield supplemental synthetic conversation dataset v2",
+  "dataset_version": "2.0",
+  "guideline_version": "1.0",
+  "source_type": "synthetic_assistant_draft",
+  "review_status": "draft_requires_human_review",
+  "conversation_count": 256,
+  "message_count": 688,
+  "template_groups": 256,
+  "label_risk_counts": {
+    "MULTI_TURN_ESCALATION|SCAM_LIKELY": 16,
+    "MULTI_TURN_ESCALATION|BENIGN": 16,
+    "MULTI_TURN_ESCALATION|UNCERTAIN": 16,
+    "SINGLE_DIRECT_REQUEST|SCAM_LIKELY": 16,
+    "SINGLE_DIRECT_REQUEST|BENIGN": 16,
+    "SINGLE_DIRECT_REQUEST|UNCERTAIN": 16,
+    "REPORT_ONLY|BENIGN": 16,
+    "REPORT_ONLY|UNCERTAIN": 16,
+    "SAFETY_DISCUSSION|SCAM_LIKELY": 16,
+    "SAFETY_DISCUSSION|BENIGN": 16,
+    "SAFETY_DISCUSSION|UNCERTAIN": 16,
+    "NORMAL_CONVERSATION|BENIGN": 16,
+    "NORMAL_CONVERSATION|UNCERTAIN": 16,
+    "INSUFFICIENT_CONTEXT|SCAM_LIKELY": 16,
+    "INSUFFICIENT_CONTEXT|BENIGN": 16,
+    "INSUFFICIENT_CONTEXT|UNCERTAIN": 16
+  },
+  "split_counts": {
+    "train": {
+      "conversations": 128,
+      "messages": 344
+    },
+    "val": {
+      "conversations": 64,
+      "messages": 172
+    },
+    "test": {
+      "conversations": 64,
+      "messages": 172
+    }
+  },
+  "near_duplicate_pairs_with_jaccard_at_least_0_90": 0,
+  "limitations": [
+    "All rows are assistant-authored synthetic drafts, not verified user conversations.",
+    "The supported label-risk cells follow guideline v1.0; no unsupported combinations were forced.",
+    "The combined corpus remains synthetic-heavy and requires human review and real-world evaluation.",
+    "The dataset is not yet consumed by the training script."
+  ]
+}
