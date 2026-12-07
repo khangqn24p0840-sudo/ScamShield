@@ -1,46 +1,100 @@
 {
-  "title": "ScamShield supplemental synthetic conversation dataset v2",
+  "title": "ScamShield supplemental synthetic dataset v2",
   "dataset_version": "2.0",
   "guideline_version": "1.0",
   "source_type": "synthetic_assistant_draft",
   "review_status": "draft_requires_human_review",
   "conversation_count": 256,
   "message_count": 688,
-  "template_groups_by_jaccard_heuristic": 256,
+  "lexical_near_duplicate_groups": 256,
+  "scenario_domain_groups": 16,
   "label_risk_counts": {
-    "MULTI_TURN_ESCALATION|SCAM_LIKELY": 16,
+    "INSUFFICIENT_CONTEXT|BENIGN": 16,
+    "INSUFFICIENT_CONTEXT|SCAM_LIKELY": 16,
+    "INSUFFICIENT_CONTEXT|UNCERTAIN": 16,
     "MULTI_TURN_ESCALATION|BENIGN": 16,
+    "MULTI_TURN_ESCALATION|SCAM_LIKELY": 16,
     "MULTI_TURN_ESCALATION|UNCERTAIN": 16,
-    "SINGLE_DIRECT_REQUEST|SCAM_LIKELY": 16,
-    "SINGLE_DIRECT_REQUEST|BENIGN": 16,
-    "SINGLE_DIRECT_REQUEST|UNCERTAIN": 16,
-    "REPORT_ONLY|BENIGN": 16,
-    "REPORT_ONLY|UNCERTAIN": 16,
-    "SAFETY_DISCUSSION|SCAM_LIKELY": 16,
-    "SAFETY_DISCUSSION|BENIGN": 16,
-    "SAFETY_DISCUSSION|UNCERTAIN": 16,
     "NORMAL_CONVERSATION|BENIGN": 16,
     "NORMAL_CONVERSATION|UNCERTAIN": 16,
-    "INSUFFICIENT_CONTEXT|SCAM_LIKELY": 16,
-    "INSUFFICIENT_CONTEXT|BENIGN": 16,
-    "INSUFFICIENT_CONTEXT|UNCERTAIN": 16
+    "REPORT_ONLY|BENIGN": 16,
+    "REPORT_ONLY|UNCERTAIN": 16,
+    "SAFETY_DISCUSSION|BENIGN": 16,
+    "SAFETY_DISCUSSION|SCAM_LIKELY": 16,
+    "SAFETY_DISCUSSION|UNCERTAIN": 16,
+    "SINGLE_DIRECT_REQUEST|BENIGN": 16,
+    "SINGLE_DIRECT_REQUEST|SCAM_LIKELY": 16,
+    "SINGLE_DIRECT_REQUEST|UNCERTAIN": 16
   },
   "split_stats": {
     "train": {
       "conversations": 128,
       "messages": 344,
-      "examples_per_cell": 8
+      "scenario_domains": 8,
+      "conversation_labels": {
+        "INSUFFICIENT_CONTEXT": 24,
+        "MULTI_TURN_ESCALATION": 24,
+        "NORMAL_CONVERSATION": 16,
+        "REPORT_ONLY": 16,
+        "SAFETY_DISCUSSION": 24,
+        "SINGLE_DIRECT_REQUEST": 24
+      },
+      "conversation_risks": {
+        "BENIGN": 48,
+        "SCAM_LIKELY": 32,
+        "UNCERTAIN": 48
+      }
     },
     "val": {
       "conversations": 64,
       "messages": 172,
-      "examples_per_cell": 4
+      "scenario_domains": 4,
+      "conversation_labels": {
+        "INSUFFICIENT_CONTEXT": 12,
+        "MULTI_TURN_ESCALATION": 12,
+        "NORMAL_CONVERSATION": 8,
+        "REPORT_ONLY": 8,
+        "SAFETY_DISCUSSION": 12,
+        "SINGLE_DIRECT_REQUEST": 12
+      },
+      "conversation_risks": {
+        "BENIGN": 24,
+        "SCAM_LIKELY": 16,
+        "UNCERTAIN": 24
+      }
     },
     "test": {
       "conversations": 64,
       "messages": 172,
-      "examples_per_cell": 4
+      "scenario_domains": 4,
+      "conversation_labels": {
+        "INSUFFICIENT_CONTEXT": 12,
+        "MULTI_TURN_ESCALATION": 12,
+        "NORMAL_CONVERSATION": 8,
+        "REPORT_ONLY": 8,
+        "SAFETY_DISCUSSION": 12,
+        "SINGLE_DIRECT_REQUEST": 12
+      },
+      "conversation_risks": {
+        "BENIGN": 24,
+        "SCAM_LIKELY": 16,
+        "UNCERTAIN": 24
+      }
     }
+  },
+  "review_focus": {
+    "report_only_rows_reviewed": 32,
+    "safety_discussion_rows_reviewed": 48,
+    "benign_sensitive_request_examples": {
+      "otp": [
+        "SUPV2-0073"
+      ],
+      "identity_document": [
+        "SUPV2-0076"
+      ]
+    },
+    "safety_quote_flag_false_positives": 0,
+    "malformed_safety_instructions": 0
   },
   "combined_base_v1_v2_lookup_baseline": {
     "train": {
@@ -65,12 +119,14 @@
       "incorrect": 50
     }
   },
+  "validation_status": "PASS",
+  "validation_run_id": 47816145505,
   "limitations": [
-    "V2 examples were drafted by the assistant and are synthetic, not verified user conversations.",
-    "The Jaccard near-duplicate check is lexical and does not prove semantic independence; the examples share a systematic generation framework.",
-    "The label-only baseline is a diagnostic, not a model metric.",
-    "Human review is required before treating v2 as approved training labels.",
-    "The trainer still uses only the original cleaned 795-example split files; v1 and v2 are not merged into training.",
-    "The epoch-5 checkpoint and Android app were not changed."
+    "All v2 examples are synthetic assistant-authored drafts, not verified user conversations.",
+    "Label-only audit is a lookup baseline, not PhoBERT model quality.",
+    "Synthetic validation does not establish real-world generalisation.",
+    "The 16 scenario domains are designed examples, not a representative sample of real conversations.",
+    "Human approval is required before treating v2 as gold labels.",
+    "The trainer still consumes only the original cleaned base splits; v1 and v2 are not merged."
   ]
 }
