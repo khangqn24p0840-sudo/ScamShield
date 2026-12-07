@@ -29,5 +29,9 @@ jobs:
           python-version: "3.11"
       - name: Validate data schema and grouped split
         run: python ml/phobert_multitask/validate_dataset.py --repo-root .
+      - name: Audit conversation label/risk shortcut
+        run: python -m ml.phobert_multitask.audit_dataset --repo-root .
+      - name: Test shortcut audit logic
+        run: python -m unittest discover -s ml/phobert_multitask/tests -v
       - name: Compile Python files
         run: python -m py_compile ml/phobert_multitask/*.py
