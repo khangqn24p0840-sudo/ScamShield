@@ -22,6 +22,8 @@ This directory contains a **separate synthetic draft dataset** following
 - Test: 16 conversations / 46 messages.
 - Six conversation labels are represented. Every label has at least two risk
   classes; 16 supported label-risk cells have four distinct scenarios each.
+- Edge cases include quoted scam text, OTP mentions, teencode, a genuine newline
+  inside one message, fragmented context, and benign everyday requests.
 - `REPORT_ONLY` and `NORMAL_CONVERSATION` do not force `SCAM_LIKELY`
   where that would contradict the meaning of those labels.
 
