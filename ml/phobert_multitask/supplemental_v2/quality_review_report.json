@@ -75,6 +75,13 @@
       "records_affected": [
         "SUPV2-0147"
       ]
+    },
+    {
+      "issue": "One class-platform safety example referred to a login code but omitted the explicit OTP term.",
+      "correction": "Clarified that the code is an OTP, while preserving the instruction to enter it only on the screen the user initiated.",
+      "records_affected": [
+        "SUPV2-0159"
+      ]
     }
   ],
   "focus_review": {
