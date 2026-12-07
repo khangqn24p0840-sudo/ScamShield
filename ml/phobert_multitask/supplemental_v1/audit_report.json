@@ -1,0 +1,146 @@
+{
+  "title": "Conversation-label to conversation-risk shortcut audit",
+  "method": "Choose the most frequent conversation_risk for each conversation_label using only train; evaluate that lookup rule on train, val and test.",
+  "train_label_to_risk_mapping": {
+    "MULTI_TURN_ESCALATION": "SCAM_LIKELY",
+    "SINGLE_DIRECT_REQUEST": "SCAM_LIKELY",
+    "REPORT_ONLY": "BENIGN",
+    "SAFETY_DISCUSSION": "SCAM_LIKELY",
+    "NORMAL_CONVERSATION": "BENIGN",
+    "INSUFFICIENT_CONTEXT": "SCAM_LIKELY"
+  },
+  "fallback_risk_for_unseen_label": "BENIGN",
+  "cross_tab_by_split": {
+    "train": {
+      "MULTI_TURN_ESCALATION": {
+        "SCAM_LIKELY": 2,
+        "BENIGN": 2,
+        "UNCERTAIN": 2
+      },
+      "SINGLE_DIRECT_REQUEST": {
+        "SCAM_LIKELY": 2,
+        "BENIGN": 2,
+        "UNCERTAIN": 2
+      },
+      "REPORT_ONLY": {
+        "SCAM_LIKELY": 0,
+        "BENIGN": 2,
+        "UNCERTAIN": 2
+      },
+      "SAFETY_DISCUSSION": {
+        "SCAM_LIKELY": 2,
+        "BENIGN": 2,
+        "UNCERTAIN": 2
+      },
+      "NORMAL_CONVERSATION": {
+        "SCAM_LIKELY": 0,
+        "BENIGN": 2,
+        "UNCERTAIN": 2
+      },
+      "INSUFFICIENT_CONTEXT": {
+        "SCAM_LIKELY": 2,
+        "BENIGN": 2,
+        "UNCERTAIN": 2
+      }
+    },
+    "val": {
+      "MULTI_TURN_ESCALATION": {
+        "SCAM_LIKELY": 1,
+        "BENIGN": 1,
+        "UNCERTAIN": 1
+      },
+      "SINGLE_DIRECT_REQUEST": {
+        "SCAM_LIKELY": 1,
+        "BENIGN": 1,
+        "UNCERTAIN": 1
+      },
+      "REPORT_ONLY": {
+        "SCAM_LIKELY": 0,
+        "BENIGN": 1,
+        "UNCERTAIN": 1
+      },
+      "SAFETY_DISCUSSION": {
+        "SCAM_LIKELY": 1,
+        "BENIGN": 1,
+        "UNCERTAIN": 1
+      },
+      "NORMAL_CONVERSATION": {
+        "SCAM_LIKELY": 0,
+        "BENIGN": 1,
+        "UNCERTAIN": 1
+      },
+      "INSUFFICIENT_CONTEXT": {
+        "SCAM_LIKELY": 1,
+        "BENIGN": 1,
+        "UNCERTAIN": 1
+      }
+    },
+    "test": {
+      "MULTI_TURN_ESCALATION": {
+        "SCAM_LIKELY": 1,
+        "BENIGN": 1,
+        "UNCERTAIN": 1
+      },
+      "SINGLE_DIRECT_REQUEST": {
+        "SCAM_LIKELY": 1,
+        "BENIGN": 1,
+        "UNCERTAIN": 1
+      },
+      "REPORT_ONLY": {
+        "SCAM_LIKELY": 0,
+        "BENIGN": 1,
+        "UNCERTAIN": 1
+      },
+      "SAFETY_DISCUSSION": {
+        "SCAM_LIKELY": 1,
+        "BENIGN": 1,
+        "UNCERTAIN": 1
+      },
+      "NORMAL_CONVERSATION": {
+        "SCAM_LIKELY": 0,
+        "BENIGN": 1,
+        "UNCERTAIN": 1
+      },
+      "INSUFFICIENT_CONTEXT": {
+        "SCAM_LIKELY": 1,
+        "BENIGN": 1,
+        "UNCERTAIN": 1
+      }
+    }
+  },
+  "majority_by_label_baseline": {
+    "train": {
+      "count": 32,
+      "accuracy": 0.375,
+      "macro_f1": 0.3,
+      "correct": 12,
+      "incorrect": 20
+    },
+    "val": {
+      "count": 16,
+      "accuracy": 0.375,
+      "macro_f1": 0.3,
+      "correct": 6,
+      "incorrect": 10
+    },
+    "test": {
+      "count": 16,
+      "accuracy": 0.375,
+      "macro_f1": 0.3,
+      "correct": 6,
+      "incorrect": 10
+    }
+  },
+  "train_mapping_purity": 0.375,
+  "train_labels_with_multiple_risks": [
+    "MULTI_TURN_ESCALATION",
+    "SINGLE_DIRECT_REQUEST",
+    "REPORT_ONLY",
+    "SAFETY_DISCUSSION",
+    "NORMAL_CONVERSATION",
+    "INSUFFICIENT_CONTEXT"
+  ],
+  "risk_deterministic_within_each_label_in_all_splits": false,
+  "shortcut_detected": false,
+  "interpretation": "The audit did not find a perfect deterministic label-to-risk shortcut. This does not prove the dataset is free from leakage or template shortcuts."
+}
