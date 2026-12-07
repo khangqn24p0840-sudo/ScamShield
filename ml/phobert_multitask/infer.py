@@ -113,6 +113,7 @@ def main() -> int:
         dropout=float(config.get("dropout", 0.1)),
         context_layers=int(config.get("context_layers", 2)),
         context_heads=int(config.get("context_heads", 8)),
+        flag_head_mode=config.get("flag_head_mode", "contextual"),
     )
     state = torch.load(
         model_dir / "best_model.pt",
