@@ -222,3 +222,6 @@ not launch GPU training or replace the epoch-5 checkpoint.
 
 
 Colab notebook for the 1,115-conversation experiment: [ScamShield_PhoBERT_Merged_1115_Training.ipynb](https://github.com/khangqn24p0840-sudo/ScamShield/blob/ml/phobert-audit-fix-2026-12-07/ml/phobert_multitask/ScamShield_PhoBERT_Merged_1115_Training.ipynb). Open the notebook in Colab and choose a GPU runtime.
+
+
+Kaggle notebook for the 1,115-conversation experiment (use only when the account meets Kaggle's minor-consent requirements): [ScamShield_PhoBERT_Merged_1115_Kaggle.ipynb](https://github.com/khangqn24p0840-sudo/ScamShield/blob/ml/phobert-audit-fix-2026-12-07/ml/phobert_multitask/ScamShield_PhoBERT_Merged_1115_Kaggle.ipynb).
