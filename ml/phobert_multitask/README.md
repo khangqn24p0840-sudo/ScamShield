@@ -188,3 +188,34 @@ The selected **vinai/phobert-base-v2** repository declares AGPL-3.0. Review the
 licence and its obligations before redistributing the fine-tuned weights or
 integrating the model into a distributed product. Do not treat this repository
 note as legal advice.
+
+
+## Merged 1,115-conversation experiment dataset
+
+The separate experiment bundle is generated under
+`ml/phobert_multitask/merged_v1v2/`. It combines the cleaned base data (795),
+supplemental v1 (64), and reviewed-draft supplemental v2 (256) without
+modifying any source split. The derived splits contain 800/160/155 rows.
+
+The builder verifies source manifests, unique IDs, label/schema support,
+namespaced grouping units, lexical near-duplicate groups, split isolation,
+and the label-only risk baseline. It reports message-level distributions and
+the same train-only class-weight formula used by the trainer:
+
+~~~bash
+python -m ml.phobert_multitask.build_merged_dataset --repo-root .
+python -m ml.phobert_multitask.build_merged_dataset --repo-root . --check
+~~~
+
+For the new experiment, pass
+`--data-dir ml/phobert_multitask/merged_v1v2/splits` and
+`--groups-file ml/phobert_multitask/merged_v1v2/template_groups.csv` to
+`ml.phobert_multitask.train`. The trainer validates the derived bundle
+before tokenization. Class weights are computed from train only; no
+oversampling or test-set tuning is applied.
+
+A common 75-conversation base-only test file is also generated under
+`merged_v1v2/comparison/base_test.jsonl` to support a like-for-like future
+comparison with the saved epoch-5 checkpoint. Keep that comparison separate
+from the new experiment's full 155-conversation test metrics. This step does
+not launch GPU training or replace the epoch-5 checkpoint.
