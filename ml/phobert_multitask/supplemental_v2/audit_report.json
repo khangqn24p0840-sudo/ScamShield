@@ -1,6 +1,6 @@
 {
   "title": "Conversation-label to conversation-risk shortcut audit",
-  "method": "Fit the most frequent conversation_risk for each conversation_label on the v2 train split only, then evaluate the lookup on v2 train, val and test.",
+  "method": "Choose the most frequent conversation_risk for each conversation_label using only train; evaluate that lookup rule on train, val and test.",
   "train_label_to_risk_mapping": {
     "MULTI_TURN_ESCALATION": "SCAM_LIKELY",
     "SINGLE_DIRECT_REQUEST": "SCAM_LIKELY",
@@ -10,6 +10,104 @@
     "INSUFFICIENT_CONTEXT": "SCAM_LIKELY"
   },
   "fallback_risk_for_unseen_label": "BENIGN",
+  "cross_tab_by_split": {
+    "train": {
+      "MULTI_TURN_ESCALATION": {
+        "SCAM_LIKELY": 8,
+        "BENIGN": 8,
+        "UNCERTAIN": 8
+      },
+      "SINGLE_DIRECT_REQUEST": {
+        "SCAM_LIKELY": 8,
+        "BENIGN": 8,
+        "UNCERTAIN": 8
+      },
+      "REPORT_ONLY": {
+        "SCAM_LIKELY": 0,
+        "BENIGN": 8,
+        "UNCERTAIN": 8
+      },
+      "SAFETY_DISCUSSION": {
+        "SCAM_LIKELY": 8,
+        "BENIGN": 8,
+        "UNCERTAIN": 8
+      },
+      "NORMAL_CONVERSATION": {
+        "SCAM_LIKELY": 0,
+        "BENIGN": 8,
+        "UNCERTAIN": 8
+      },
+      "INSUFFICIENT_CONTEXT": {
+        "SCAM_LIKELY": 8,
+        "BENIGN": 8,
+        "UNCERTAIN": 8
+      }
+    },
+    "val": {
+      "MULTI_TURN_ESCALATION": {
+        "SCAM_LIKELY": 4,
+        "BENIGN": 4,
+        "UNCERTAIN": 4
+      },
+      "SINGLE_DIRECT_REQUEST": {
+        "SCAM_LIKELY": 4,
+        "BENIGN": 4,
+        "UNCERTAIN": 4
+      },
+      "REPORT_ONLY": {
+        "SCAM_LIKELY": 0,
+        "BENIGN": 4,
+        "UNCERTAIN": 4
+      },
+      "SAFETY_DISCUSSION": {
+        "SCAM_LIKELY": 4,
+        "BENIGN": 4,
+        "UNCERTAIN": 4
+      },
+      "NORMAL_CONVERSATION": {
+        "SCAM_LIKELY": 0,
+        "BENIGN": 4,
+        "UNCERTAIN": 4
+      },
+      "INSUFFICIENT_CONTEXT": {
+        "SCAM_LIKELY": 4,
+        "BENIGN": 4,
+        "UNCERTAIN": 4
+      }
+    },
+    "test": {
+      "MULTI_TURN_ESCALATION": {
+        "SCAM_LIKELY": 4,
+        "BENIGN": 4,
+        "UNCERTAIN": 4
+      },
+      "SINGLE_DIRECT_REQUEST": {
+        "SCAM_LIKELY": 4,
+        "BENIGN": 4,
+        "UNCERTAIN": 4
+      },
+      "REPORT_ONLY": {
+        "SCAM_LIKELY": 0,
+        "BENIGN": 4,
+        "UNCERTAIN": 4
+      },
+      "SAFETY_DISCUSSION": {
+        "SCAM_LIKELY": 4,
+        "BENIGN": 4,
+        "UNCERTAIN": 4
+      },
+      "NORMAL_CONVERSATION": {
+        "SCAM_LIKELY": 0,
+        "BENIGN": 4,
+        "UNCERTAIN": 4
+      },
+      "INSUFFICIENT_CONTEXT": {
+        "SCAM_LIKELY": 4,
+        "BENIGN": 4,
+        "UNCERTAIN": 4
+      }
+    }
+  },
   "majority_by_label_baseline": {
     "train": {
       "count": 128,
@@ -44,5 +142,5 @@
   ],
   "risk_deterministic_within_each_label_in_all_splits": false,
   "shortcut_detected": false,
-  "interpretation": "The label-only lookup performs poorly on this deliberately varied synthetic v2 set. This is a dataset diagnostic, not a PhoBERT metric and not evidence of real-world generalization."
+  "interpretation": "The audit did not find a perfect deterministic label-to-risk shortcut. This does not prove the dataset is free from leakage or template shortcuts."
 }
