@@ -26,9 +26,9 @@ V12 = Path("ml/phobert_multitask/merged_v1v2")
 V3 = Path("ml/phobert_multitask/supplemental_v3")
 OUTPUT = Path("ml/phobert_multitask/merged_v1v2v3")
 SPLITS = ("train", "val", "test")
-EXPECTED = {"train": 848, "val": 184, "test": 179}
+EXPECTED = {"train": 832, "val": 192, "test": 187}
 EXPECTED_SOURCE = {
-    "train": {"base": 640, "supplemental_v1": 32, "supplemental_v2": 128, "supplemental_v3": 48},
+    "train": {"base": 640, "supplemental_v1": 32, "supplemental_v2": 128, "supplemental_v3": 32},
     "val": {"base": 80, "supplemental_v1": 16, "supplemental_v2": 64, "supplemental_v3": 32},
     "test": {"base": 75, "supplemental_v1": 16, "supplemental_v2": 64, "supplemental_v3": 32},
 }
