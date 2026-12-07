@@ -92,6 +92,7 @@ def main() -> int:
         dropout=float(config.get("dropout", 0.1)),
         context_layers=int(config.get("context_layers", 2)),
         context_heads=int(config.get("context_heads", 8)),
+        flag_head_mode=config.get("flag_head_mode", "contextual"),
     )
     state = torch.load(weights_path, map_location=device, weights_only=True)
     model.load_state_dict(state)
