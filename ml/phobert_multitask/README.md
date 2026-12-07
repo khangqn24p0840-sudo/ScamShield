@@ -103,6 +103,25 @@ If the GPU reports out-of-memory, use batch size 1 and increase gradient
 accumulation to 16. The script refuses CPU training by default; **--allow-cpu**
 is intended only for a deliberate diagnostic run.
 
+## Supplemental synthetic dataset v2
+
+A separate expanded draft dataset is stored in
+`ml/phobert_multitask/supplemental_v2/`. It contains 256 conversations and
+688 messages across the 16 semantically supported label-risk combinations
+from guideline v1.0. It is split by independently authored template group into
+128 train, 64 validation and 64 test examples. The v2 validator checks exact
+master/split consistency, schema, provenance, label-risk distribution,
+near-duplicates against the base corpus and v1, split isolation, and the
+combined label-only risk baseline:
+
+```bash
+python -m ml.phobert_multitask.validate_supplemental_v2 --repo-root .
+```
+
+V2 is a synthetic draft requiring human review. It is not automatically
+included in the trainer; the existing 795 examples, v1 files and epoch-5
+checkpoint remain unchanged.
+
 ## Conversation-risk shortcut audit
 
 Before training, inspect whether a simple lookup from `conversation_label` to
