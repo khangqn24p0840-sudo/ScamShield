@@ -345,12 +345,28 @@ def main() -> int:
         )
     output_dir.mkdir(parents=True, exist_ok=True)
 
-    merged_splits_dir = (
+    merged_v1v2_splits_dir = (
         root / "ml" / "phobert_multitask" / "merged_v1v2" / "splits"
     ).resolve()
-    if data_dir.resolve() == merged_splits_dir:
-        # build_merged_dataset uses package-relative imports, so run it as a
-        # module instead of executing its .py file directly.
+    merged_v1v2v3_splits_dir = (
+        root / "ml" / "phobert_multitask" / "merged_v1v2v3" / "splits"
+    ).resolve()
+    if data_dir.resolve() == merged_v1v2v3_splits_dir:
+        # Validate the isolated v1/v2/v3 bundle before tokenization.
+        subprocess.run(
+            [
+                sys.executable,
+                "-m",
+                "ml.phobert_multitask.build_merged_dataset_v3",
+                "--repo-root",
+                str(root),
+                "--check",
+            ],
+            cwd=root,
+            check=True,
+        )
+    elif data_dir.resolve() == merged_v1v2_splits_dir:
+        # Keep the existing 1,115-row experiment path unchanged.
         subprocess.run(
             [
                 sys.executable,
