@@ -28,3 +28,17 @@ python -m ml.phobert_multitask.validate_supplemental_v2 --repo-root .
 ```
 
 Validator kiểm tra schema, nhãn, phân bố 16 tổ hợp, ID, manifest, split isolation, gần trùng lặp với dữ liệu v1 và corpus gốc; sau đó chạy audit baseline trên v2 riêng và trên dữ liệu gốc + v1 + v2.
+
+
+## Kết quả kiểm định v2 (GitHub Actions run 47813558734)
+
+| Baseline chỉ dùng conversation_label | Train | Validation | Test |
+|---|---:|---:|---:|
+| Dữ liệu gốc + v1 | 97,02% | 89,58% | 89,01% |
+| Dữ liệu gốc + v1 + v2 | 87,50% | 68,75% | 67,74% |
+
+Trên test, baseline giảm **21,27 điểm phần trăm** so với kết quả sau v1. Macro-F1 của baseline kết hợp trên test là 0,6346. Bài kiểm tra trên v2 riêng đạt 37,50% ở cả ba tập.
+
+Đây chỉ là phép thử tra cứu nhãn đa số, **không phải điểm của PhoBERT**. Kết quả cho thấy ánh xạ hoàn hảo đã bị phá vỡ, nhưng train vẫn còn lệch đáng kể (87,50%). Các ví dụ v2 được tạo có hệ thống theo 16 miền ngữ cảnh, vượt qua bộ lọc gần trùng Jaccard 0,90; điều đó không chứng minh chúng giống dữ liệu tự nhiên hoặc hoàn toàn độc lập về ngữ nghĩa. Cần người rà soát nhãn trước khi đưa vào huấn luyện.
+
+CI đã chạy thành công schema/grouped split, validator v1 và v2, unit tests, và `py_compile`.
