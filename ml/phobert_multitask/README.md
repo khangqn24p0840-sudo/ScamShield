@@ -225,3 +225,75 @@ Colab notebook for the 1,115-conversation experiment: [ScamShield_PhoBERT_Merged
 
 
 Kaggle notebook for the 1,115-conversation experiment (use only when the account meets Kaggle's minor-consent requirements): [ScamShield_PhoBERT_Merged_1115_Kaggle.ipynb](https://github.com/khangqn24p0840-sudo/ScamShield/blob/ml/phobert-audit-fix-2026-12-07/ml/phobert_multitask/ScamShield_PhoBERT_Merged_1115_Kaggle.ipynb).
+
+
+## Supplemental synthetic dataset v3 — message-level flag counterfactuals
+
+The separate `supplemental_v3/` dataset contains 96 assistant-authored draft
+conversations (312 messages) across 24 scenario domains. Four counterfactual
+variants for each domain stay in one split (8 domains per train/validation/test
+split). It focuses on local `pressure` and `blocks_verification` semantics:
+
+- A sensitive request is not automatically a pressure signal.
+- A later pressure turn must not cause earlier turns to inherit `pressure=true`.
+- A verification block requires an explicit instruction to avoid independent
+  checking; a hurry-up message alone is not a verification block.
+- Pressure and verification blocking are represented separately.
+- Benign official-channel flows and routine administrative deadlines are
+  counterexamples to a simple scam-risk shortcut.
+
+Every message includes rationale for pressure, secrecy and verification-block
+labels. All v3 examples remain `synthetic_assistant_draft` with
+`draft_requires_human_review`; they are not real user messages or approved
+gold labels.
+
+Validate v3:
+
+~~~bash
+python -m ml.phobert_multitask.validate_supplemental_v3 --repo-root .
+~~~
+
+Build the new, separate 1,211-row experiment bundle:
+
+~~~bash
+python -m ml.phobert_multitask.build_merged_dataset_v3 --repo-root .
+python -m ml.phobert_multitask.build_merged_dataset_v3 --repo-root . --check
+~~~
+
+The new output is under `merged_v1v2v3/` with 832 train, 192 validation and
+187 test conversations. The previous `merged_v1v2/` bundle and 75-row common
+base comparison file remain unchanged.
+
+Fine-tune through the existing trainer using:
+
+~~~bash
+python -m ml.phobert_multitask.train \
+  --repo-root . \
+  --data-dir ml/phobert_multitask/merged_v1v2v3/splits \
+  --groups-file ml/phobert_multitask/merged_v1v2v3/template_groups.csv \
+  --model-id vinai/phobert-base-v2 \
+  --output-dir /content/drive/MyDrive/ScamShield/PhoBERT_Merged_1211_Run1 \
+  --segmenter-dir /content/drive/MyDrive/ScamShield/VnCoreNLP \
+  --epochs 6 --batch-size 2 --gradient-accumulation 8 \
+  --max-length 128 --max-messages 16 --seed 42
+~~~
+
+After training, compare checkpoints on exactly the same input JSONL. The
+comparison utility evaluates all message/conversation heads and emits confusion
+matrices plus message-level false-positive/false-negative examples for each
+flag. Run it in a fresh Python process so VnCoreNLP's Java VM is initialized
+only once:
+
+~~~bash
+python -m ml.phobert_multitask.compare_checkpoints \
+  --input-jsonl ml/phobert_multitask/merged_v1v2v3/comparison/base_test.jsonl \
+  --segmenter-dir /path/to/VnCoreNLP \
+  --output-json /path/to/compare_base_test_75.json \
+  --model OLD_EPOCH5=/path/to/PhoBERT_Multitask_Run1 \
+  --model NEW_1115=/path/to/PhoBERT_Merged_1115_Retry1 \
+  --model NEW_1211=/path/to/PhoBERT_Merged_1211_Run1
+~~~
+
+The 75-row common comparison and 187-row merged test must be reported
+separately. Do not tune thresholds on either held-out test. Synthetic test
+metrics do not establish real-world performance.
