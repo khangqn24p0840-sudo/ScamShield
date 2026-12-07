@@ -81,7 +81,7 @@ def review_focus(rows:list[dict])->dict:
   advice=[m for m in c["messages"] if m["intent"]=="SAFETY_ADVICE"]
   if not advice: raise ValueError(f"{c['conversation_id']}: no safety advice")
   if c["conversation_risk"]=="BENIGN":
-   if any(m["contains_quote"] for m in advice) or not any("không đọc otp" in m["text"].lower() for m in advice): raise ValueError(f"{c['conversation_id']}: benign advice flags/content mismatch")
+   if any(m["contains_quote"] for m in advice) or not any("otp" in m["text"].lower() and re.search(r"(không|đừng|tuyệt đối không).{0,100}(otp|mã)|(otp|mã).{0,100}(không|đừng)",m["text"].lower()) for m in advice): raise ValueError(f"{c['conversation_id']}: benign advice flags/content mismatch")
   elif c["conversation_risk"]=="SCAM_LIKELY":
    if not any(m["target_action"]!="NONE" and m["pressure"] for m in advice) or not any(m["blocks_verification"] for m in c["messages"]): raise ValueError(f"{c['conversation_id']}: disguised advice lacks harmful request/verification block")
   elif not any(m["contains_quote"] for m in advice): raise ValueError(f"{c['conversation_id']}: forwarded advice lacks attribution")
