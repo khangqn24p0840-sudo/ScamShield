@@ -14,10 +14,10 @@ This directory contains a **separate synthetic draft dataset** following
 
 ## Dataset summary
 
-- 64 conversations and 186 messages.
+- 64 conversations and 185 messages.
 - 64 independently authored template groups after the repository's Jaccard
   near-duplicate check (0.90 threshold, at least five shared 3-token shingles).
-- Train: 32 conversations / 93 messages.
+- Train: 32 conversations / 92 messages.
 - Validation: 16 conversations / 47 messages.
 - Test: 16 conversations / 46 messages.
 - Six conversation labels are represented. Every label has at least two risk
