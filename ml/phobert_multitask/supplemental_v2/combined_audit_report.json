@@ -1,6 +1,6 @@
 {
   "title": "Conversation-label to conversation-risk shortcut audit",
-  "method": "Choose the most frequent conversation_risk for each conversation_label using only the combined train split; evaluate that lookup on combined train, val and test.",
+  "method": "Choose the most frequent conversation_risk for each conversation_label using only train; evaluate that lookup rule on train, val and test.",
   "train_label_to_risk_mapping": {
     "MULTI_TURN_ESCALATION": "SCAM_LIKELY",
     "SINGLE_DIRECT_REQUEST": "SCAM_LIKELY",
@@ -142,14 +142,5 @@
   ],
   "risk_deterministic_within_each_label_in_all_splits": false,
   "shortcut_detected": false,
-  "comparison_to_base_plus_v1": {
-    "previous_train_accuracy": 0.9702380952380952,
-    "previous_val_accuracy": 0.8958333333333334,
-    "previous_test_accuracy": 0.8901098901098901,
-    "current_train_accuracy": 0.875,
-    "current_val_accuracy": 0.6875,
-    "current_test_accuracy": 0.6774193548387096,
-    "test_reduction_percentage_points": 21.26905312571804
-  },
-  "interpretation": "The perfect deterministic label-to-risk shortcut is no longer present. A label-only baseline still reaches 87.5% on train, but falls to 68.75% on validation and 67.74% on test. This is a synthetic-dataset diagnostic, not a PhoBERT score and not proof of real-world generalization."
+  "interpretation": "The audit did not find a perfect deterministic label-to-risk shortcut. This does not prove the dataset is free from leakage or template shortcuts."
 }
