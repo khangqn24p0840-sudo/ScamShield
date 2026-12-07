@@ -349,21 +349,30 @@ def main() -> int:
         root / "ml" / "phobert_multitask" / "merged_v1v2" / "splits"
     ).resolve()
     if data_dir.resolve() == merged_splits_dir:
-        validator_path = root / "ml" / "phobert_multitask" / "build_merged_dataset.py"
+        # build_merged_dataset uses package-relative imports, so run it as a
+        # module instead of executing its .py file directly.
         subprocess.run(
             [
                 sys.executable,
-                str(validator_path),
+                "-m",
+                "ml.phobert_multitask.build_merged_dataset",
                 "--repo-root",
                 str(root),
                 "--check",
             ],
+            cwd=root,
             check=True,
         )
     else:
-        validator_path = root / "ml" / "phobert_multitask" / "validate_dataset.py"
         subprocess.run(
-            [sys.executable, str(validator_path), "--repo-root", str(root)],
+            [
+                sys.executable,
+                "-m",
+                "ml.phobert_multitask.validate_dataset",
+                "--repo-root",
+                str(root),
+            ],
+            cwd=root,
             check=True,
         )
 
