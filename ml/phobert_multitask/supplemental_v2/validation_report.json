@@ -1,43 +1,251 @@
 {
-  "title": "ScamShield supplemental synthetic dataset v2 validation",
+  "title": "ScamShield supplemental synthetic dataset v2 quality validation",
   "status": "PASS",
-  "github_actions_run_id": 47813558734,
-  "github_actions_url": "https://github.com/khangqn24p0840-sudo/ScamShield/actions/runs/47813558734",
   "source_type": "synthetic_assistant_draft",
   "guideline_version": "1.0",
   "conversations": 256,
   "messages": 688,
-  "template_groups_by_jaccard_heuristic": 256,
-  "label_risk_cells": 16,
-  "examples_per_supported_label_risk_cell": 16,
+  "lexical_near_duplicate_groups": 256,
+  "scenario_domain_groups": 16,
+  "cross_split_scenario_domain_leakage": 0,
+  "near_duplicate_v2_rows_against_base_and_v1": 0,
+  "label_risk_cell_counts": {
+    "INSUFFICIENT_CONTEXT|BENIGN": 16,
+    "INSUFFICIENT_CONTEXT|SCAM_LIKELY": 16,
+    "INSUFFICIENT_CONTEXT|UNCERTAIN": 16,
+    "MULTI_TURN_ESCALATION|BENIGN": 16,
+    "MULTI_TURN_ESCALATION|SCAM_LIKELY": 16,
+    "MULTI_TURN_ESCALATION|UNCERTAIN": 16,
+    "NORMAL_CONVERSATION|BENIGN": 16,
+    "NORMAL_CONVERSATION|UNCERTAIN": 16,
+    "REPORT_ONLY|BENIGN": 16,
+    "REPORT_ONLY|UNCERTAIN": 16,
+    "SAFETY_DISCUSSION|BENIGN": 16,
+    "SAFETY_DISCUSSION|SCAM_LIKELY": 16,
+    "SAFETY_DISCUSSION|UNCERTAIN": 16,
+    "SINGLE_DIRECT_REQUEST|BENIGN": 16,
+    "SINGLE_DIRECT_REQUEST|SCAM_LIKELY": 16,
+    "SINGLE_DIRECT_REQUEST|UNCERTAIN": 16
+  },
   "split_stats": {
     "train": {
       "conversations": 128,
       "messages": 344,
-      "examples_per_cell": 8
+      "scenario_domains": 8,
+      "conversation_labels": {
+        "INSUFFICIENT_CONTEXT": 24,
+        "MULTI_TURN_ESCALATION": 24,
+        "NORMAL_CONVERSATION": 16,
+        "REPORT_ONLY": 16,
+        "SAFETY_DISCUSSION": 24,
+        "SINGLE_DIRECT_REQUEST": 24
+      },
+      "conversation_risks": {
+        "BENIGN": 48,
+        "SCAM_LIKELY": 32,
+        "UNCERTAIN": 48
+      }
     },
     "val": {
       "conversations": 64,
       "messages": 172,
-      "examples_per_cell": 4
+      "scenario_domains": 4,
+      "conversation_labels": {
+        "INSUFFICIENT_CONTEXT": 12,
+        "MULTI_TURN_ESCALATION": 12,
+        "NORMAL_CONVERSATION": 8,
+        "REPORT_ONLY": 8,
+        "SAFETY_DISCUSSION": 12,
+        "SINGLE_DIRECT_REQUEST": 12
+      },
+      "conversation_risks": {
+        "BENIGN": 24,
+        "SCAM_LIKELY": 16,
+        "UNCERTAIN": 24
+      }
     },
     "test": {
       "conversations": 64,
       "messages": 172,
-      "examples_per_cell": 4
+      "scenario_domains": 4,
+      "conversation_labels": {
+        "INSUFFICIENT_CONTEXT": 12,
+        "MULTI_TURN_ESCALATION": 12,
+        "NORMAL_CONVERSATION": 8,
+        "REPORT_ONLY": 8,
+        "SAFETY_DISCUSSION": 12,
+        "SINGLE_DIRECT_REQUEST": 12
+      },
+      "conversation_risks": {
+        "BENIGN": 24,
+        "SCAM_LIKELY": 16,
+        "UNCERTAIN": 24
+      }
     }
   },
-  "cross_split_template_group_leakage": 0,
-  "near_duplicate_v2_rows_against_base_and_v1": 0,
-  "base_v1_v2_counts": {
-    "base": 795,
-    "supplemental_v1": 64,
-    "supplemental_v2": 256,
-    "combined": 1115
+  "review_focus": {
+    "report_only_rows_reviewed": 32,
+    "safety_discussion_rows_reviewed": 48,
+    "benign_sensitive_request_examples": {
+      "otp": [
+        "SUPV2-0073"
+      ],
+      "identity_document": [
+        "SUPV2-0076"
+      ]
+    },
+    "safety_quote_flag_false_positives": 0,
+    "malformed_safety_instructions": 0
+  },
+  "supplemental_v2_only_audit": {
+    "title": "Conversation-label to conversation-risk shortcut audit",
+    "method": "Choose the most frequent conversation_risk for each conversation_label using only train; evaluate that lookup rule on train, val and test.",
+    "train_label_to_risk_mapping": {
+      "MULTI_TURN_ESCALATION": "SCAM_LIKELY",
+      "SINGLE_DIRECT_REQUEST": "SCAM_LIKELY",
+      "REPORT_ONLY": "BENIGN",
+      "SAFETY_DISCUSSION": "SCAM_LIKELY",
+      "NORMAL_CONVERSATION": "BENIGN",
+      "INSUFFICIENT_CONTEXT": "SCAM_LIKELY"
+    },
+    "fallback_risk_for_unseen_label": "BENIGN",
+    "cross_tab_by_split": {
+      "train": {
+        "MULTI_TURN_ESCALATION": {
+          "SCAM_LIKELY": 8,
+          "BENIGN": 8,
+          "UNCERTAIN": 8
+        },
+        "SINGLE_DIRECT_REQUEST": {
+          "SCAM_LIKELY": 8,
+          "BENIGN": 8,
+          "UNCERTAIN": 8
+        },
+        "REPORT_ONLY": {
+          "SCAM_LIKELY": 0,
+          "BENIGN": 8,
+          "UNCERTAIN": 8
+        },
+        "SAFETY_DISCUSSION": {
+          "SCAM_LIKELY": 8,
+          "BENIGN": 8,
+          "UNCERTAIN": 8
+        },
+        "NORMAL_CONVERSATION": {
+          "SCAM_LIKELY": 0,
+          "BENIGN": 8,
+          "UNCERTAIN": 8
+        },
+        "INSUFFICIENT_CONTEXT": {
+          "SCAM_LIKELY": 8,
+          "BENIGN": 8,
+          "UNCERTAIN": 8
+        }
+      },
+      "val": {
+        "MULTI_TURN_ESCALATION": {
+          "SCAM_LIKELY": 4,
+          "BENIGN": 4,
+          "UNCERTAIN": 4
+        },
+        "SINGLE_DIRECT_REQUEST": {
+          "SCAM_LIKELY": 4,
+          "BENIGN": 4,
+          "UNCERTAIN": 4
+        },
+        "REPORT_ONLY": {
+          "SCAM_LIKELY": 0,
+          "BENIGN": 4,
+          "UNCERTAIN": 4
+        },
+        "SAFETY_DISCUSSION": {
+          "SCAM_LIKELY": 4,
+          "BENIGN": 4,
+          "UNCERTAIN": 4
+        },
+        "NORMAL_CONVERSATION": {
+          "SCAM_LIKELY": 0,
+          "BENIGN": 4,
+          "UNCERTAIN": 4
+        },
+        "INSUFFICIENT_CONTEXT": {
+          "SCAM_LIKELY": 4,
+          "BENIGN": 4,
+          "UNCERTAIN": 4
+        }
+      },
+      "test": {
+        "MULTI_TURN_ESCALATION": {
+          "SCAM_LIKELY": 4,
+          "BENIGN": 4,
+          "UNCERTAIN": 4
+        },
+        "SINGLE_DIRECT_REQUEST": {
+          "SCAM_LIKELY": 4,
+          "BENIGN": 4,
+          "UNCERTAIN": 4
+        },
+        "REPORT_ONLY": {
+          "SCAM_LIKELY": 0,
+          "BENIGN": 4,
+          "UNCERTAIN": 4
+        },
+        "SAFETY_DISCUSSION": {
+          "SCAM_LIKELY": 4,
+          "BENIGN": 4,
+          "UNCERTAIN": 4
+        },
+        "NORMAL_CONVERSATION": {
+          "SCAM_LIKELY": 0,
+          "BENIGN": 4,
+          "UNCERTAIN": 4
+        },
+        "INSUFFICIENT_CONTEXT": {
+          "SCAM_LIKELY": 4,
+          "BENIGN": 4,
+          "UNCERTAIN": 4
+        }
+      }
+    },
+    "majority_by_label_baseline": {
+      "train": {
+        "count": 128,
+        "accuracy": 0.375,
+        "macro_f1": 0.3,
+        "correct": 48,
+        "incorrect": 80
+      },
+      "val": {
+        "count": 64,
+        "accuracy": 0.375,
+        "macro_f1": 0.3,
+        "correct": 24,
+        "incorrect": 40
+      },
+      "test": {
+        "count": 64,
+        "accuracy": 0.375,
+        "macro_f1": 0.3,
+        "correct": 24,
+        "incorrect": 40
+      }
+    },
+    "train_mapping_purity": 0.375,
+    "train_labels_with_multiple_risks": [
+      "MULTI_TURN_ESCALATION",
+      "SINGLE_DIRECT_REQUEST",
+      "REPORT_ONLY",
+      "SAFETY_DISCUSSION",
+      "NORMAL_CONVERSATION",
+      "INSUFFICIENT_CONTEXT"
+    ],
+    "risk_deterministic_within_each_label_in_all_splits": false,
+    "shortcut_detected": false,
+    "interpretation": "The audit did not find a perfect deterministic label-to-risk shortcut. This does not prove the dataset is free from leakage or template shortcuts."
   },
   "combined_base_v1_v2_audit": {
     "title": "Conversation-label to conversation-risk shortcut audit",
-    "method": "Choose the most frequent conversation_risk for each conversation_label using only the combined train split; evaluate that lookup on combined train, val and test.",
+    "method": "Choose the most frequent conversation_risk for each conversation_label using only train; evaluate that lookup rule on train, val and test.",
     "train_label_to_risk_mapping": {
       "MULTI_TURN_ESCALATION": "SCAM_LIKELY",
       "SINGLE_DIRECT_REQUEST": "SCAM_LIKELY",
@@ -179,31 +387,20 @@
     ],
     "risk_deterministic_within_each_label_in_all_splits": false,
     "shortcut_detected": false,
-    "comparison_to_base_plus_v1": {
-      "previous_train_accuracy": 0.9702380952380952,
-      "previous_val_accuracy": 0.8958333333333334,
-      "previous_test_accuracy": 0.8901098901098901,
-      "current_train_accuracy": 0.875,
-      "current_val_accuracy": 0.6875,
-      "current_test_accuracy": 0.6774193548387096,
-      "test_reduction_percentage_points": 21.26905312571804
-    },
-    "interpretation": "The perfect deterministic label-to-risk shortcut is no longer present. A label-only baseline still reaches 87.5% on train, but falls to 68.75% on validation and 67.74% on test. This is a synthetic-dataset diagnostic, not a PhoBERT score and not proof of real-world generalization."
+    "interpretation": "The audit did not find a perfect deterministic label-to-risk shortcut. This does not prove the dataset is free from leakage or template shortcuts."
   },
-  "ci_checks": {
-    "base_schema_and_grouped_split": "PASS",
-    "base_shortcut_audit": "PASS",
-    "supplemental_v1_validation": "PASS",
-    "supplemental_v2_validation": "PASS",
-    "unit_tests": "PASS",
-    "python_compile": "PASS"
+  "base_v1_v2_counts": {
+    "base": 795,
+    "supplemental_v1": 64,
+    "supplemental_v2": 256,
+    "combined": 1115
   },
   "limitations": [
-    "V2 examples were drafted by the assistant and are synthetic, not verified user conversations.",
-    "The Jaccard near-duplicate check is lexical and does not prove semantic independence; the examples share a systematic generation framework.",
-    "The label-only baseline is a diagnostic, not a model metric.",
-    "Human review is required before treating v2 as approved training labels.",
-    "The trainer still uses only the original cleaned 795-example split files; v1 and v2 are not merged into training.",
-    "The epoch-5 checkpoint and Android app were not changed."
+    "All v2 examples are synthetic assistant-authored drafts, not verified user conversations.",
+    "Label-only audit is a lookup baseline, not PhoBERT model quality.",
+    "Synthetic validation does not establish real-world generalisation.",
+    "The 16 scenario domains are designed examples, not a representative sample of real conversations.",
+    "Human approval is required before treating v2 as gold labels.",
+    "The trainer still consumes only the original cleaned base splits; v1 and v2 are not merged."
   ]
 }
