@@ -345,11 +345,27 @@ def main() -> int:
         )
     output_dir.mkdir(parents=True, exist_ok=True)
 
-    validator_path = root / "ml" / "phobert_multitask" / "validate_dataset.py"
-    subprocess.run(
-        [sys.executable, str(validator_path), "--repo-root", str(root)],
-        check=True,
-    )
+    merged_splits_dir = (
+        root / "ml" / "phobert_multitask" / "merged_v1v2" / "splits"
+    ).resolve()
+    if data_dir.resolve() == merged_splits_dir:
+        validator_path = root / "ml" / "phobert_multitask" / "build_merged_dataset.py"
+        subprocess.run(
+            [
+                sys.executable,
+                str(validator_path),
+                "--repo-root",
+                str(root),
+                "--check",
+            ],
+            check=True,
+        )
+    else:
+        validator_path = root / "ml" / "phobert_multitask" / "validate_dataset.py"
+        subprocess.run(
+            [sys.executable, str(validator_path), "--repo-root", str(root)],
+            check=True,
+        )
 
     split_conversations = {
         split: load_jsonl(data_dir / f"{split}.jsonl")
@@ -382,10 +398,22 @@ def main() -> int:
         {name: len(rows) for name, rows in split_conversations.items()},
     )
     print("Independent template groups:", group_counts)
-    print(
-        "Dataset warning: this corpus is template-generated, not verified real-world "
-        "conversations. Test support is 55 template groups in the current cleaned split."
-    )
+    print("Grouping units by split:", group_counts)
+    dataset_report_path = groups_file.parent / "dataset_report.json"
+    dataset_report = None
+    if dataset_report_path.is_file():
+        with dataset_report_path.open("r", encoding="utf-8") as handle:
+            dataset_report = json.load(handle)
+        print("Dataset source counts:", dataset_report.get("source_counts_by_split", {}))
+        print(
+            "Dataset provenance warning: includes generated/synthetic examples; "
+            "do not interpret validation/test metrics as real-world deployment evidence."
+        )
+    else:
+        print(
+            "Dataset warning: template-generated corpus; not verified real-world "
+            "conversations. Report conversation counts and grouping-unit counts separately."
+        )
 
     print(f"Loading tokenizer: {args.model_id}")
     tokenizer = AutoTokenizer.from_pretrained(args.model_id, use_fast=False)
@@ -661,8 +689,13 @@ def main() -> int:
             split: len(rows) for split, rows in split_conversations.items()
         },
         "dataset_template_groups": group_counts,
+        "dataset_report": str(dataset_report_path) if dataset_report_path.is_file() else None,
+        "dataset_source_counts": (
+            dataset_report.get("source_counts_by_split", {}) if dataset_report else {}
+        ),
         "dataset_provenance_warning": (
-            "Template-generated corpus; not verified real-world conversations."
+            "The corpus contains generated/synthetic examples and is not a verified "
+            "sample of naturally occurring user conversations."
         ),
         "training_arguments": vars(args) | {
             "repo_root": str(root),
