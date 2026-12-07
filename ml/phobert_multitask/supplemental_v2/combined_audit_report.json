@@ -1,0 +1,155 @@
+{
+  "title": "Conversation-label to conversation-risk shortcut audit",
+  "method": "Choose the most frequent conversation_risk for each conversation_label using only the combined train split; evaluate that lookup on combined train, val and test.",
+  "train_label_to_risk_mapping": {
+    "MULTI_TURN_ESCALATION": "SCAM_LIKELY",
+    "SINGLE_DIRECT_REQUEST": "SCAM_LIKELY",
+    "REPORT_ONLY": "BENIGN",
+    "SAFETY_DISCUSSION": "BENIGN",
+    "NORMAL_CONVERSATION": "BENIGN",
+    "INSUFFICIENT_CONTEXT": "UNCERTAIN"
+  },
+  "fallback_risk_for_unseen_label": "BENIGN",
+  "cross_tab_by_split": {
+    "train": {
+      "MULTI_TURN_ESCALATION": {
+        "SCAM_LIKELY": 154,
+        "BENIGN": 10,
+        "UNCERTAIN": 10
+      },
+      "SINGLE_DIRECT_REQUEST": {
+        "SCAM_LIKELY": 126,
+        "BENIGN": 10,
+        "UNCERTAIN": 10
+      },
+      "REPORT_ONLY": {
+        "SCAM_LIKELY": 0,
+        "BENIGN": 118,
+        "UNCERTAIN": 10
+      },
+      "SAFETY_DISCUSSION": {
+        "SCAM_LIKELY": 10,
+        "BENIGN": 114,
+        "UNCERTAIN": 10
+      },
+      "NORMAL_CONVERSATION": {
+        "SCAM_LIKELY": 0,
+        "BENIGN": 110,
+        "UNCERTAIN": 10
+      },
+      "INSUFFICIENT_CONTEXT": {
+        "SCAM_LIKELY": 10,
+        "BENIGN": 10,
+        "UNCERTAIN": 78
+      }
+    },
+    "val": {
+      "MULTI_TURN_ESCALATION": {
+        "SCAM_LIKELY": 23,
+        "BENIGN": 5,
+        "UNCERTAIN": 5
+      },
+      "SINGLE_DIRECT_REQUEST": {
+        "SCAM_LIKELY": 20,
+        "BENIGN": 5,
+        "UNCERTAIN": 5
+      },
+      "REPORT_ONLY": {
+        "SCAM_LIKELY": 0,
+        "BENIGN": 19,
+        "UNCERTAIN": 5
+      },
+      "SAFETY_DISCUSSION": {
+        "SCAM_LIKELY": 5,
+        "BENIGN": 16,
+        "UNCERTAIN": 5
+      },
+      "NORMAL_CONVERSATION": {
+        "SCAM_LIKELY": 0,
+        "BENIGN": 18,
+        "UNCERTAIN": 5
+      },
+      "INSUFFICIENT_CONTEXT": {
+        "SCAM_LIKELY": 5,
+        "BENIGN": 5,
+        "UNCERTAIN": 14
+      }
+    },
+    "test": {
+      "MULTI_TURN_ESCALATION": {
+        "SCAM_LIKELY": 23,
+        "BENIGN": 5,
+        "UNCERTAIN": 5
+      },
+      "SINGLE_DIRECT_REQUEST": {
+        "SCAM_LIKELY": 19,
+        "BENIGN": 5,
+        "UNCERTAIN": 5
+      },
+      "REPORT_ONLY": {
+        "SCAM_LIKELY": 0,
+        "BENIGN": 18,
+        "UNCERTAIN": 5
+      },
+      "SAFETY_DISCUSSION": {
+        "SCAM_LIKELY": 5,
+        "BENIGN": 15,
+        "UNCERTAIN": 5
+      },
+      "NORMAL_CONVERSATION": {
+        "SCAM_LIKELY": 0,
+        "BENIGN": 17,
+        "UNCERTAIN": 5
+      },
+      "INSUFFICIENT_CONTEXT": {
+        "SCAM_LIKELY": 5,
+        "BENIGN": 5,
+        "UNCERTAIN": 13
+      }
+    }
+  },
+  "majority_by_label_baseline": {
+    "train": {
+      "count": 800,
+      "accuracy": 0.875,
+      "macro_f1": 0.8335510322969348,
+      "correct": 700,
+      "incorrect": 100
+    },
+    "val": {
+      "count": 160,
+      "accuracy": 0.6875,
+      "macro_f1": 0.6458656014782207,
+      "correct": 110,
+      "incorrect": 50
+    },
+    "test": {
+      "count": 155,
+      "accuracy": 0.6774193548387096,
+      "macro_f1": 0.6346041180668732,
+      "correct": 105,
+      "incorrect": 50
+    }
+  },
+  "train_mapping_purity": 0.875,
+  "train_labels_with_multiple_risks": [
+    "MULTI_TURN_ESCALATION",
+    "SINGLE_DIRECT_REQUEST",
+    "REPORT_ONLY",
+    "SAFETY_DISCUSSION",
+    "NORMAL_CONVERSATION",
+    "INSUFFICIENT_CONTEXT"
+  ],
+  "risk_deterministic_within_each_label_in_all_splits": false,
+  "shortcut_detected": false,
+  "comparison_to_base_plus_v1": {
+    "previous_train_accuracy": 0.9702380952380952,
+    "previous_val_accuracy": 0.8958333333333334,
+    "previous_test_accuracy": 0.8901098901098901,
+    "current_train_accuracy": 0.875,
+    "current_val_accuracy": 0.6875,
+    "current_test_accuracy": 0.6774193548387096,
+    "test_reduction_percentage_points": 21.26905312571804
+  },
+  "interpretation": "The perfect deterministic label-to-risk shortcut is no longer present. A label-only baseline still reaches 87.5% on train, but falls to 68.75% on validation and 67.74% on test. This is a synthetic-dataset diagnostic, not a PhoBERT score and not proof of real-world generalization."
+}
