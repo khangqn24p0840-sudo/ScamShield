@@ -38,6 +38,28 @@
       "issue": "The same scenario domains were spread across all splits.",
       "correction": "Added scenario_domain_id and assigned all examples in each domain to one split (8 train, 4 validation, 4 test domains).",
       "records_affected": 16
+    },
+    {
+      "issue": "The benign safety-advice text was too similar across different scenario domains, creating a near-duplicate group that crossed train/validation/test.",
+      "correction": "Rewrote the 16 prevention messages with domain-specific advice, preserving the same benign intent and non-disclosure principle.",
+      "records_affected": [
+        "SUPV2-0145",
+        "SUPV2-0146",
+        "SUPV2-0147",
+        "SUPV2-0148",
+        "SUPV2-0149",
+        "SUPV2-0150",
+        "SUPV2-0151",
+        "SUPV2-0152",
+        "SUPV2-0153",
+        "SUPV2-0154",
+        "SUPV2-0155",
+        "SUPV2-0156",
+        "SUPV2-0157",
+        "SUPV2-0158",
+        "SUPV2-0159",
+        "SUPV2-0160"
+      ]
     }
   ],
   "focus_review": {
@@ -79,7 +101,8 @@
     },
     "contains_quote_true_messages": 48,
     "benign_direct_otp_example": "SUPV2-0073",
-    "benign_direct_identity_example": "SUPV2-0076"
+    "benign_direct_identity_example": "SUPV2-0076",
+    "distinct_benign_safety_advice": 16
   },
   "limitations": [
     "This review combines code checks and assistant review; it is not independent double annotation by two human reviewers.",
