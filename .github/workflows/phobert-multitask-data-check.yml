@@ -35,8 +35,14 @@ jobs:
         run: python -m ml.phobert_multitask.validate_supplemental --repo-root .
       - name: Validate supplemental v2 and combined base/v1/v2 audit
         run: python -m ml.phobert_multitask.validate_supplemental_v2 --repo-root .
+      - name: Validate supplemental v3 counterfactual flag examples
+        run: python -m ml.phobert_multitask.validate_supplemental_v3 --repo-root .
       - name: Test shortcut audit logic
         run: python -m unittest discover -s ml/phobert_multitask/tests -v
+      - name: Build isolated merged 1,211-conversation v1/v2/v3 dataset
+        run: python -m ml.phobert_multitask.build_merged_dataset_v3 --repo-root .
+      - name: Verify merged v1/v2/v3 outputs are reproducible
+        run: python -m ml.phobert_multitask.build_merged_dataset_v3 --repo-root . --check
       - name: Build merged 1,115-conversation training dataset
         run: python -m ml.phobert_multitask.build_merged_dataset --repo-root .
       - name: Verify merged dataset outputs are reproducible
