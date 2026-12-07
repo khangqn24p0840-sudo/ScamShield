@@ -60,6 +60,14 @@
         "SUPV2-0159",
         "SUPV2-0160"
       ]
+    },
+    {
+      "issue": "Some benign safety-advice variants used non-disclosure wording instead of the exact phrase 'không đọc OTP'.",
+      "correction": "Clarified OTP in two examples and generalized the validator to accept equivalent explicit non-disclosure wording.",
+      "records_affected": [
+        "SUPV2-0151",
+        "SUPV2-0156"
+      ]
     }
   ],
   "focus_review": {
