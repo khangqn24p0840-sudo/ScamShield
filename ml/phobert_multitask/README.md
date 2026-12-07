@@ -94,6 +94,28 @@ If the GPU reports out-of-memory, use batch size 1 and increase gradient
 accumulation to 16. The script refuses CPU training by default; **--allow-cpu**
 is intended only for a deliberate diagnostic run.
 
+## Conversation-risk shortcut audit
+
+Before training, inspect whether a simple lookup from `conversation_label` to
+`conversation_risk` already predicts the held-out risk labels:
+
+~~~bash
+python -m ml.phobert_multitask.audit_dataset --repo-root .
+~~~
+
+The audit fits the majority risk for each conversation label on the training
+split only, then reports its accuracy and macro-F1 on all three splits. If this
+lookup is perfect on both validation and test, the trainer stops by default:
+the corpus does not independently evaluate the conversation-risk head. Add
+independently reviewed examples with valid variation between conversation type
+and risk before training again. The
+`--allow-label-risk-shortcut` option is for diagnostic ablations only; any
+resulting conversation-risk metrics must not be presented as evidence of
+generalisation or used to justify deployment.
+
+The trainer also sets the configured random seed and writes
+`dataset_audit.json` alongside the run reports.
+
 ## Evaluation and model selection
 
 - The validation set selects the checkpoint using the unweighted mean of
