@@ -33,6 +33,8 @@ jobs:
         run: python -m ml.phobert_multitask.audit_dataset --repo-root .
       - name: Validate supplemental synthetic conversations and combined audit
         run: python -m ml.phobert_multitask.validate_supplemental --repo-root .
+      - name: Validate supplemental v2 and combined base/v1/v2 audit
+        run: python -m ml.phobert_multitask.validate_supplemental_v2 --repo-root .
       - name: Test shortcut audit logic
         run: python -m unittest discover -s ml/phobert_multitask/tests -v
       - name: Compile Python files
