@@ -68,6 +68,13 @@
         "SUPV2-0151",
         "SUPV2-0156"
       ]
+    },
+    {
+      "issue": "One safety-advice sample referred to a verification code without spelling out OTP.",
+      "correction": "Made both OTP and verification-code wording explicit so the target action is clear.",
+      "records_affected": [
+        "SUPV2-0147"
+      ]
     }
   ],
   "focus_review": {
