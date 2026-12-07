@@ -49,6 +49,15 @@ Collect more consented, anonymised, naturally occurring examples before making
 deployment claims. Keep the separate single-message SMS set separate; do not
 merge it into this multi-turn corpus without a reviewed task design.
 
+## Conversation labeling guideline
+
+Before adding or reviewing conversation-level labels, follow
+[CONVERSATION_LABELING_GUIDELINES_VI.md](CONVERSATION_LABELING_GUIDELINES_VI.md).
+It separates conversation structure from scam risk and defines how to handle
+quoted scam messages, reported incidents, OTP mentions, teencode, and
+insufficient context. The guideline applies to new supplemental data; it does
+not relabel the existing 795-conversation corpus.
+
 ## Why word segmentation is included
 
 PhoBERT expects Vietnamese input that has already been word-segmented. This
