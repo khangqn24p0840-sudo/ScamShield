@@ -37,5 +37,7 @@ jobs:
         run: python -m ml.phobert_multitask.validate_supplemental_v2 --repo-root .
       - name: Test shortcut audit logic
         run: python -m unittest discover -s ml/phobert_multitask/tests -v
+      - name: Verify merged 1,115-conversation training dataset
+        run: python -m ml.phobert_multitask.build_merged_dataset --repo-root . --check
       - name: Compile Python files
         run: python -m py_compile ml/phobert_multitask/*.py
