@@ -72,6 +72,15 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--early-stopping-patience", type=int, default=2)
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument(
+        "--flag-head-mode",
+        choices=("contextual", "local_blocks_verification"),
+        default="contextual",
+        help=(
+            "Use conversation context for all flags (default), or predict only "
+            "blocks_verification from the current message representation."
+        ),
+    )
+    parser.add_argument(
         "--allow-label-risk-shortcut",
         action="store_true",
         help=(
@@ -487,6 +496,7 @@ def main() -> int:
         model_name=args.model_id,
         max_messages=args.max_messages,
         pretrained=True,
+        flag_head_mode=args.flag_head_mode,
     )
     if not args.no_gradient_checkpointing and hasattr(
         model.encoder, "gradient_checkpointing_enable"
@@ -677,6 +687,7 @@ def main() -> int:
     model.encoder.config.save_pretrained(output_dir)
     model_config = {
         "architecture": "phobert_message_encoder_plus_transformer_conversation_pooling",
+        "flag_head_mode": args.flag_head_mode,
         "model_id": args.model_id,
         "max_messages": args.max_messages,
         "max_length": args.max_length,
