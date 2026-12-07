@@ -27,8 +27,16 @@ class PhoBERTConversationMultiTask(nn.Module):
         dropout: float = 0.1,
         context_layers: int = 2,
         context_heads: int = 8,
+        flag_head_mode: str = "contextual",
     ):
         super().__init__()
+        allowed_flag_head_modes = {"contextual", "local_blocks_verification"}
+        if flag_head_mode not in allowed_flag_head_modes:
+            raise ValueError(
+                f"flag_head_mode must be one of {sorted(allowed_flag_head_modes)}, "
+                f"got {flag_head_mode!r}."
+            )
+        self.flag_head_mode = flag_head_mode
         if pretrained:
             self.encoder = AutoModel.from_pretrained(model_name)
         else:
@@ -115,6 +123,10 @@ class PhoBERTConversationMultiTask(nn.Module):
             batch_size, message_count, message_vectors.shape[-1]
         )
 
+        # Keep the pooled per-message text vector before any cross-message mixing.
+        # The local blocks-verification ablation uses this representation directly.
+        local_message_vectors = message_vectors
+
         positions = torch.arange(message_count, device=input_ids.device)
         positions = positions.unsqueeze(0).expand(batch_size, -1)
         metadata = torch.cat(
@@ -144,10 +156,27 @@ class PhoBERTConversationMultiTask(nn.Module):
         contextual = self.dropout(contextual)
         conversation_vector = self.dropout(conversation_vector)
 
+        flags_logits = self.flags_head(contextual)
+        if self.flag_head_mode == "local_blocks_verification":
+            # This flag is defined at message level. Predict it from the current
+            # message only, without the bidirectional conversation Transformer.
+            # Reuse the same head weights: checkpoint tensor shapes stay identical.
+            flag_index = MESSAGE_FLAGS.index("blocks_verification")
+            local_logits = self.flags_head(self.dropout(local_message_vectors))
+            local_block_logit = local_logits[..., flag_index : flag_index + 1]
+            flags_logits = torch.cat(
+                [
+                    flags_logits[..., :flag_index],
+                    local_block_logit,
+                    flags_logits[..., flag_index + 1 :],
+                ],
+                dim=-1,
+            )
+
         return {
             "intent_logits": self.intent_head(contextual),
             "action_logits": self.action_head(contextual),
-            "flags_logits": self.flags_head(contextual),
+            "flags_logits": flags_logits,
             "conversation_label_logits": self.conversation_label_head(
                 conversation_vector
             ),
