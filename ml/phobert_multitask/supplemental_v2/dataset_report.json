@@ -6,7 +6,7 @@
   "review_status": "draft_requires_human_review",
   "conversation_count": 256,
   "message_count": 688,
-  "template_groups": 256,
+  "template_groups_by_jaccard_heuristic": 256,
   "label_risk_counts": {
     "MULTI_TURN_ESCALATION|SCAM_LIKELY": 16,
     "MULTI_TURN_ESCALATION|BENIGN": 16,
@@ -25,25 +25,52 @@
     "INSUFFICIENT_CONTEXT|BENIGN": 16,
     "INSUFFICIENT_CONTEXT|UNCERTAIN": 16
   },
-  "split_counts": {
+  "split_stats": {
     "train": {
       "conversations": 128,
-      "messages": 344
+      "messages": 344,
+      "examples_per_cell": 8
     },
     "val": {
       "conversations": 64,
-      "messages": 172
+      "messages": 172,
+      "examples_per_cell": 4
     },
     "test": {
       "conversations": 64,
-      "messages": 172
+      "messages": 172,
+      "examples_per_cell": 4
     }
   },
-  "near_duplicate_pairs_with_jaccard_at_least_0_90": 0,
+  "combined_base_v1_v2_lookup_baseline": {
+    "train": {
+      "count": 800,
+      "accuracy": 0.875,
+      "macro_f1": 0.8335510322969348,
+      "correct": 700,
+      "incorrect": 100
+    },
+    "val": {
+      "count": 160,
+      "accuracy": 0.6875,
+      "macro_f1": 0.6458656014782207,
+      "correct": 110,
+      "incorrect": 50
+    },
+    "test": {
+      "count": 155,
+      "accuracy": 0.6774193548387096,
+      "macro_f1": 0.6346041180668732,
+      "correct": 105,
+      "incorrect": 50
+    }
+  },
   "limitations": [
-    "All rows are assistant-authored synthetic drafts, not verified user conversations.",
-    "The supported label-risk cells follow guideline v1.0; no unsupported combinations were forced.",
-    "The combined corpus remains synthetic-heavy and requires human review and real-world evaluation.",
-    "The dataset is not yet consumed by the training script."
+    "V2 examples were drafted by the assistant and are synthetic, not verified user conversations.",
+    "The Jaccard near-duplicate check is lexical and does not prove semantic independence; the examples share a systematic generation framework.",
+    "The label-only baseline is a diagnostic, not a model metric.",
+    "Human review is required before treating v2 as approved training labels.",
+    "The trainer still uses only the original cleaned 795-example split files; v1 and v2 are not merged into training.",
+    "The epoch-5 checkpoint and Android app were not changed."
   ]
 }
