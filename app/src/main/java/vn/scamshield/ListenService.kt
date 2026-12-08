@@ -90,7 +90,7 @@ class ListenService : Service() {
         lastAiText = text
         lastAiAt = now
         Api.call(this, "POST", "/api/analyze/text", JSONObject().put("text", text)) { code, result ->
-            if (code !in 200..299 || result == null) return@call
+            if (!running || code !in 200..299 || result == null) return@call
             val risk = result.optInt("risk", 0).coerceIn(0, 100)
             val level = when {
                 risk >= 70 -> 2
