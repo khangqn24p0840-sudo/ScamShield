@@ -9,6 +9,7 @@ class ScamApp : Application() {
         super.onCreate()
         TextModel.init(this)
         Rive.init(this)
+        ScreenState.register(this)
         VoiceAlerter.warmUp(this)
     }
 }
