@@ -207,11 +207,39 @@
       },
       "review_question": "Confirm that the specific personal-data fields, purpose and processing organization are not identified in the exchange; verify the five-minute cancellation deadline and independent-verification prohibition where flagged. Keep the privacy-only variant distinct because published support remains available.",
       "disposition": "pending_independent_adjudication"
+    },
+    {
+      "reference": "V6_GLOBAL/conversation_risk_shortcut",
+      "flag": "conversation_risk",
+      "issue": "All 64 conversation_risk labels are perfectly predicted by a simple rule on the final-turn labels: SCAM_LIKELY iff target_action is OTP or PASSWORD, or pressure=true, or blocks_verification=true; otherwise UNCERTAIN. A second surface-text rule (mã xác thực/OTP/mật khẩu OR 5 phút OR Không gọi số hỗ trợ được công bố) also matches all 64.",
+      "proposed_interpretation": "This does not prove every individual label is wrong, but shows the V6 corpus does not independently test contextual conversation-risk reasoning. Risk is mechanically tied to action/flag cues; all pressure-only non-OTP/password cases are currently SCAM_LIKELY and require independent adjudication.",
+      "review_question": "Review whether the final-turn evidence is sufficient for SCAM_LIKELY in the six pressure-only non-OTP/password cases (SUPV6-0013, SUPV6-0021, SUPV6-0037, SUPV6-0045, SUPV6-0053, SUPV6-0061). In a follow-up dataset, include independently reviewed contexts where similar message-level flags occur with different conversation-level risk only when the full context supports those labels.",
+      "disposition": "pending_independent_adjudication"
+    },
+    {
+      "reference": "V6_GLOBAL/train_val_phrase_overlap",
+      "flag": "cross_split_lexical_overlap",
+      "issue": "The seven non-empty final-turn flag suffix templates are repeated verbatim in both splits; every suffix occurs six times in train and twice in validation. Conversation-level near-duplicate grouping does not detect these shared message fragments.",
+      "proposed_interpretation": "The factorial design is structurally complete, but validation examples reuse the exact lexical realization of the flag cues from training. Message-flag and risk validation scores may be inflated by phrase memorization.",
+      "review_question": "Prepare a reviewed V6.1 variant with distinct, semantically equivalent flag wording in validation, and add a sentence/fragment-level cross-split overlap check. Do not change the intended flag assignments while paraphrasing.",
+      "disposition": "remediation_required_before_claiming_independent_validation"
+    },
+    {
+      "reference": "V6_GLOBAL/missing_benign_class",
+      "flag": "conversation_risk",
+      "issue": "V6 contains 52 SCAM_LIKELY and 12 UNCERTAIN conversations, but no BENIGN examples.",
+      "proposed_interpretation": "This can be acceptable for a narrowly scoped risky/ambiguous contrast set, but V6 by itself cannot train or evaluate all three conversation-risk classes.",
+      "review_question": "Keep V6's scope explicit and ensure the merged corpus contains independently reviewed BENIGN examples. Do not treat V6-only risk metrics as three-class evaluation.",
+      "disposition": "scope_limitation"
     }
   ],
   "limitations": [
     "The references are review prompts, not corrected gold labels.",
     "Do not alter the original 75-row or 187-row test files.",
-    "V6 examples are synthetic drafts and must not be used for training before independent human approval."
+    "V6 examples are synthetic drafts and must not be used for training before independent human approval.",
+    "Final audit (2026-12-08): a rule using final target_action plus pressure/blocks_verification predicts all 64 V6 conversation-risk labels; a simple keyword rule over the text also matches 64/64. This is a conversation-risk shortcut warning, not proof every label is wrong.",
+    "Final audit (2026-12-08): seven non-empty flag suffix templates appear verbatim in both train and validation (six train / two validation occurrences each). Full-conversation near-duplicate checks do not catch this phrase-level overlap.",
+    "V6 has no BENIGN conversation-risk examples; it is not a standalone three-class risk dataset.",
+    "V6 structural CI passing does not establish semantic gold-label quality or independent validation generalization."
   ]
 }
