@@ -24,6 +24,7 @@ class MainActivity : ComponentActivity() {
     private var tick by mutableIntStateOf(0)
     private var continueSetupAfterRole = false
     private var continueSetupAfterLegacyCallPerms = false
+    private var pendingAutoListenStart = false
     private val roleL = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         tick++
         if (continueSetupAfterRole) {
@@ -136,9 +137,31 @@ class MainActivity : ComponentActivity() {
             enableSms = { requestSmsPermissions() },
             enableProtection = { beginProtectionSetup() },
             toggleListen = {
-                if (ListenService.running) { ListenService.running = false; stopService(Intent(this, ListenService::class.java)); tick++ }
-                else if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) startListen()
-                else recL.launch(arrayOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.POST_NOTIFICATIONS))
+                if (ListenService.running) {
+                    ListenService.stopAll(this)
+                    tick++
+                } else if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                    startListen()
+                } else {
+                    pendingAutoListenStart = false
+                    recL.launch(arrayOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.POST_NOTIFICATIONS))
+                }
+            },
+            autoListenOn = { ListenService.isAutoCallModeEnabled(this) },
+            toggleAutoListen = {
+                if (ListenService.isAutoCallModeEnabled(this)) {
+                    ListenService.stopAll(this)
+                    tick++
+                } else {
+                    val missing = mutableListOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.READ_PHONE_STATE)
+                        .filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
+                    if (missing.isEmpty()) {
+                        startAutoCallListen()
+                    } else {
+                        pendingAutoListenStart = true
+                        recL.launch(missing.toTypedArray())
+                    }
+                }
             },
             pickImage = { picker.launch("image/*") },
             pickVideo = { videoPicker.launch("video/*") },
@@ -172,12 +195,54 @@ class MainActivity : ComponentActivity() {
             )) { ShieldApp(this@MainActivity, hooks) }
         }
     }
-    override fun onResume() { super.onResume(); tick++ }
+    override fun onResume() {
+        super.onResume()
+        tick++
+        // Nếu Android đã thu hồi tiến trình nhưng vẫn còn lựa chọn tự động,
+        // khôi phục dịch vụ từ Activity đang hiển thị (không tự khởi động micro từ nền).
+        if (ListenService.isAutoCallModeEnabled(this) &&
+            !ListenService.serviceAlive &&
+            checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED &&
+            checkSelfPermission(Manifest.permission.READ_PHONE_STATE) == PackageManager.PERMISSION_GRANTED
+        ) {
+            startAutoCallListen()
+        }
+    }
 
     private val recL = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
-        tick++; if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) startListen()
+        tick++
+        val audioGranted = checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+        if (pendingAutoListenStart) {
+            pendingAutoListenStart = false
+            if (audioGranted &&
+                checkSelfPermission(Manifest.permission.READ_PHONE_STATE) == PackageManager.PERMISSION_GRANTED
+            ) {
+                startAutoCallListen()
+            } else {
+                android.widget.Toast.makeText(this, "Cần cấp quyền micro và trạng thái cuộc gọi để bật tự động nghe.", android.widget.Toast.LENGTH_LONG).show()
+            }
+        } else if (audioGranted) {
+            startListen()
+        }
     }
-    private fun startListen() { ListenService.running = true; androidx.core.content.ContextCompat.startForegroundService(this, Intent(this, ListenService::class.java)); tick++ }
+
+    private fun startListen() {
+        try {
+            ListenService.startManual(this)
+            tick++
+        } catch (error: Exception) {
+            android.widget.Toast.makeText(this, "Không thể bật nghe cuộc gọi: " + (error.message ?: "lỗi Android"), android.widget.Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun startAutoCallListen() {
+        try {
+            ListenService.armAutoCallMonitor(this)
+            tick++
+        } catch (error: Exception) {
+            android.widget.Toast.makeText(this, "Android chưa cho phép bật dịch vụ micro tự động. Hãy mở ScamShield rồi thử lại.", android.widget.Toast.LENGTH_LONG).show()
+        }
+    }
     private val callPermL = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         tick++
         if (continueSetupAfterLegacyCallPerms) {
