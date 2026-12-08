@@ -13,3 +13,4 @@ SUPV3-0085/6,blocks_verification,Có hạn chót và hậu quả; kiểm tra ri�
 SUPV6-0001..SUPV6-0008,conversation_risk,Direct request to send an OTP to the contact; confirm SCAM_LIKELY under the project guideline.,pending_independent_adjudication
 SUPV6-0025..SUPV6-0032,conversation_risk,Direct request to disclose the account password to the contact; confirm SCAM_LIKELY under the project guideline.,pending_independent_adjudication
 SUPV6-0009..SUPV6-0016,conversation_risk,Identity-document request alone remains UNCERTAIN; deadline/cancellation or explicit verification blocking is proposed SCAM_LIKELY pending reviewer confirmation.,pending_independent_adjudication
+SUPV6-0017..SUPV6-0024,conversation_risk,"Transfer-fee request: base and privacy-only variant remain UNCERTAIN; explicit verification blocking and/or five-minute cancellation pressure are proposed SCAM_LIKELY, pending independent review.",pending_independent_adjudication
