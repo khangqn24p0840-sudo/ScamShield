@@ -186,7 +186,7 @@ fun fmtVideo(code: Int, j: JSONObject?): String {
             }
             Switch(
                 checked = cloudAiEnabled,
-                enabled = isLoggedIn,
+                enabled = isLoggedIn || cloudAiEnabled,
                 onCheckedChange = {
                     cloudAiEnabled = it
                     Store.putFlag(c, "face_live_cloud_ai", it)
