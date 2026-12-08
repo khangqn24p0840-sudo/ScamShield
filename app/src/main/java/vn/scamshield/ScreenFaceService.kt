@@ -80,13 +80,18 @@ class ScreenFaceService : Service() {
             startForeground(8, notification)
         }
 
-        val data = intent?.getParcelableExtra<Intent>("data")
+        val startIntent = intent
+        if (startIntent == null) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        val data = startIntent.getParcelableExtra<Intent>("data")
         if (data == null) {
             stopSelf()
             return START_NOT_STICKY
         }
         val managerProjection = getSystemService(MediaProjectionManager::class.java)
-        val createdProjection = managerProjection.getMediaProjection(intent.getIntExtra("code", 0), data)
+        val createdProjection = managerProjection.getMediaProjection(startIntent.getIntExtra("code", 0), data)
         if (createdProjection == null) {
             stopForeground(true)
             stopSelf()
