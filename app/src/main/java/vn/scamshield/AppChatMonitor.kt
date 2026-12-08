@@ -20,12 +20,28 @@ object AppChatMonitor {
 
     fun setEnabled(context: Context, packageName: String, enabled: Boolean) {
         require(packageName in supported) { "Unsupported chat application" }
-        prefs(context).edit().putBoolean("enabled_$packageName", enabled).apply()
+        prefs(context).edit().apply {
+            putBoolean("enabled_$packageName", enabled)
+            if (!enabled) putBoolean("virustotal_url_scan_$packageName", false)
+        }.apply()
         ChatAccessibilityService.refreshPackageFilter(context)
     }
 
     fun enabledPackages(context: Context): Set<String> =
         supported.filterTo(linkedSetOf()) { isEnabled(context, it) }
+
+    /** VirusTotal URL checks are a separate per-app opt-in from local chat reading. */
+    fun isVirusTotalLinkScanEnabled(context: Context, packageName: String): Boolean =
+        isEnabled(context, packageName) &&
+            prefs(context).getBoolean("virustotal_url_scan_$packageName", false)
+
+    fun setVirusTotalLinkScanEnabled(context: Context, packageName: String, enabled: Boolean) {
+        require(packageName in supported) { "Unsupported chat application" }
+        require(!enabled || isEnabled(context, packageName)) {
+            "Enable visible chat monitoring before enabling URL checks"
+        }
+        prefs(context).edit().putBoolean("virustotal_url_scan_$packageName", enabled).apply()
+    }
 
     fun hasExplainedConsent(context: Context, packageName: String): Boolean =
         packageName in supported && prefs(context).getBoolean("explained_$packageName", false)
