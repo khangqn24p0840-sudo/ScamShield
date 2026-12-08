@@ -190,20 +190,22 @@ class ScreenFaceService : Service() {
         var crop: Bitmap? = null
         var scaled: Bitmap? = null
         try {
-            crop = Bitmap.createBitmap(bitmap, faceRect.left, faceRect.top, faceRect.width(), faceRect.height())
+            val faceCrop = Bitmap.createBitmap(bitmap, faceRect.left, faceRect.top, faceRect.width(), faceRect.height())
+            crop = faceCrop
             val maxSide = 480
-            val scale = min(1.0, maxSide.toDouble() / max(crop.width, crop.height))
-            val width = max(1, (crop.width * scale).toInt())
-            val height = max(1, (crop.height * scale).toInt())
-            scaled = if (width != crop.width || height != crop.height)
-                Bitmap.createScaledBitmap(crop, width, height, true) else crop
+            val scale = min(1.0, maxSide.toDouble() / max(faceCrop.width, faceCrop.height))
+            val width = max(1, (faceCrop.width * scale).toInt())
+            val height = max(1, (faceCrop.height * scale).toInt())
+            val scaledBitmap = if (width != faceCrop.width || height != faceCrop.height)
+                Bitmap.createScaledBitmap(faceCrop, width, height, true) else faceCrop
+            scaled = scaledBitmap
 
             val output = ByteArrayOutputStream()
             var quality = 76
             var bytes: ByteArray
             do {
                 output.reset()
-                scaled.compress(Bitmap.CompressFormat.JPEG, quality, output)
+                scaledBitmap.compress(Bitmap.CompressFormat.JPEG, quality, output)
                 bytes = output.toByteArray()
                 quality -= 8
             } while (bytes.size > 400 * 1024 && quality >= 52)
