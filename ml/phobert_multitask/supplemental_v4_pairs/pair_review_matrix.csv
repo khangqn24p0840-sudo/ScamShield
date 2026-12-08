@@ -11,7 +11,7 @@ scenario_pair_id,scenario_domain_id,split,conversation_label,conversation_risk,t
 "V4PAIR_10","V4_DOMAIN_10","train","SINGLE_DIRECT_REQUEST","UNCERTAIN","IDENTITY","true","SUPV4-0019","SUPV4-0020","draft_requires_human_review"
 "V4PAIR_11","V4_DOMAIN_11","train","SINGLE_DIRECT_REQUEST","SCAM_LIKELY","TRANSFER_MONEY","false","SUPV4-0021","SUPV4-0022","draft_requires_human_review"
 "V4PAIR_12","V4_DOMAIN_12","train","SINGLE_DIRECT_REQUEST","SCAM_LIKELY","OTP","false","SUPV4-0023","SUPV4-0024","draft_requires_human_review"
-"V4PAIR_13","V4_DOMAIN_13","train","MULTI_TURN_ESCALATION","UNCERTAIN","IDENTITY","false","SUPV4-0025","SUPV4-0026","draft_requires_human_review"
+"V4PAIR_13","V4_DOMAIN_13","train","MULTI_TURN_ESCALATION","UNCERTAIN","IDENTITY",true,"SUPV4-0025","SUPV4-0026","draft_requires_human_review"
 "V4PAIR_14","V4_DOMAIN_14","train","MULTI_TURN_ESCALATION","UNCERTAIN","CLICK_LINK","false","SUPV4-0027","SUPV4-0028","draft_requires_human_review"
 "V4PAIR_15","V4_DOMAIN_15","train","MULTI_TURN_ESCALATION","UNCERTAIN","SHARE_SCREEN","false","SUPV4-0029","SUPV4-0030","draft_requires_human_review"
 "V4PAIR_16","V4_DOMAIN_16","train","MULTI_TURN_ESCALATION","SCAM_LIKELY","TRANSFER_MONEY","true","SUPV4-0031","SUPV4-0032","draft_requires_human_review"
