@@ -454,7 +454,7 @@ fun linkCheck(u: String): Result {
                 }
                 Switch(
                     checked = cloudAiEnabled,
-                    enabled = isLoggedIn,
+                    enabled = isLoggedIn || cloudAiEnabled,
                     onCheckedChange = {
                         cloudAiEnabled = it
                         ListenService.setCloudAiEnabled(c, it)
