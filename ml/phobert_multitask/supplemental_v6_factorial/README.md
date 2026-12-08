@@ -82,3 +82,18 @@ Expected candidate size:
 - V6 addition: 48 train, 16 validation, 0 test
 
 This is a new experiment and does not overwrite NEW_1115, NEW_1259, NEW_1307 V5, or any existing dataset/checkpoint. Do not tune thresholds on the 75- or 187-row repeated diagnostic tests.
+
+
+## Final audit — 2026-12-08
+
+**Status: structural checks pass, but V6 is not ready to support independent validation claims or training approval.** See `final_audit_report.json` for the machine-readable audit.
+
+Findings:
+- Conversation-risk shortcut: all 64/64 labels are reproduced by the rule `SCAM_LIKELY` when the final action is OTP/PASSWORD or `pressure=true` or `blocks_verification=true`; otherwise `UNCERTAIN`. A simple text keyword rule also reproduces all 64 labels. This does not prove every annotation is wrong, but it means V6 does not independently demonstrate contextual risk reasoning.
+- Phrase-level train/validation overlap: the seven non-empty flag suffix templates occur verbatim in both splits (six train and two validation occurrences per suffix). Existing full-conversation near-duplicate checks do not catch these repeated fragments. Validation results for flags and risk can therefore reward phrase memorization.
+- Risk coverage: 52 `SCAM_LIKELY`, 12 `UNCERTAIN`, and zero `BENIGN`. V6 is not a standalone three-class risk dataset.
+- Pressure-only risk labels needing independent adjudication: `SUPV6-0013`, `SUPV6-0021`, `SUPV6-0037`, `SUPV6-0045`, `SUPV6-0053`, `SUPV6-0061`.
+
+Recommended remediation before relying on V6 validation: author a V6.1 wording variant with semantically equivalent but lexically distinct validation flag expressions; add fragment-level split-overlap and action/flag-to-risk shortcut diagnostics; and have an independent reviewer adjudicate the pressure-only risk cases. Do not alter test sets or mark rows approved to bypass the review gate.
+
+Structural status remains: 64 conversations / 320 messages; 48 train / 16 validation; eight 2×2×2 combinations per domain; master and split copies synchronized; all 64 human-review rows remain pending.
