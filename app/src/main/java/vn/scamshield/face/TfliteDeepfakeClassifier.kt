@@ -43,27 +43,29 @@ class TfliteDeepfakeClassifier(context: Context) : DeepfakeClassifier, AutoClose
                 scaled.getPixels(pixels, 0, width, 0, 0, width, height)
                 val input = ByteBuffer.allocateDirect(inputTensor.numBytes()).order(ByteOrder.nativeOrder())
                 val quant = inputTensor.quantizationParams()
-                for (pixel in pixels) {
-                    val rgb = intArrayOf((pixel shr 16) and 0xFF, (pixel shr 8) and 0xFF, pixel and 0xFF)
-                    for (channel in rgb) {
-                        val normalized = channel / 127.5f - 1.0f
-                        when (inputTensor.dataType()) {
-                            DataType.FLOAT32 -> input.putFloat(normalized)
-                            DataType.INT8 -> {
-                                val q = if (quant.scale > 0f) {
-                                    (normalized / quant.scale + quant.zeroPoint).roundToInt()
-                                } else (normalized * 127f).roundToInt()
-                                input.put(q.coerceIn(-128, 127).toByte())
-                            }
-                            DataType.UINT8 -> {
-                                val q = if (quant.scale > 0f) {
-                                    (normalized / quant.scale + quant.zeroPoint).roundToInt()
-                                } else (((normalized + 1f) * 127.5f).roundToInt())
-                                input.put(q.coerceIn(0, 255).toByte())
-                            }
-                            else -> return null
+                fun putChannel(channel: Int) {
+                    val normalized = channel / 127.5f - 1.0f
+                    when (inputTensor.dataType()) {
+                        DataType.FLOAT32 -> input.putFloat(normalized)
+                        DataType.INT8 -> {
+                            val q = if (quant.scale > 0f) {
+                                (normalized / quant.scale + quant.zeroPoint).roundToInt()
+                            } else (normalized * 127f).roundToInt()
+                            input.put(q.coerceIn(-128, 127).toByte())
                         }
+                        DataType.UINT8 -> {
+                            val q = if (quant.scale > 0f) {
+                                (normalized / quant.scale + quant.zeroPoint).roundToInt()
+                            } else ((normalized + 1f) * 127.5f).roundToInt()
+                            input.put(q.coerceIn(0, 255).toByte())
+                        }
+                        else -> throw IllegalArgumentException("Kiểu tensor ảnh không được hỗ trợ")
                     }
+                }
+                for (pixel in pixels) {
+                    putChannel((pixel shr 16) and 0xFF)
+                    putChannel((pixel shr 8) and 0xFF)
+                    putChannel(pixel and 0xFF)
                 }
                 input.rewind()
 
