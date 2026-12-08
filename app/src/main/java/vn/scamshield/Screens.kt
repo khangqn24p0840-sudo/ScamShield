@@ -51,6 +51,8 @@ class Hooks(
     val callOn: () -> Boolean, val smsOn: () -> Boolean,
     val enableCalls: () -> Unit, val enableSms: () -> Unit, val enableProtection: () -> Unit,
     val toggleListen: () -> Unit,
+    val autoListenOn: () -> Boolean,
+    val toggleAutoListen: () -> Unit,
     val pickImage: () -> Unit,
     val pickVideo: () -> Unit,
     val startFace: () -> Unit, val stopFace: () -> Unit,
