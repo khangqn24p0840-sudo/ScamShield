@@ -49,9 +49,12 @@ object ChatAppCatalog {
         }.getOrDefault(emptyList())
     }
 
-    fun discoverMessagingApps(context: Context): List<InstalledChatApp> {
+    fun discoverMessagingApps(
+        context: Context,
+        installedApps: List<InstalledChatApp> = installedLaunchableApps(context)
+    ): List<InstalledChatApp> {
         val pm = context.packageManager
-        return installedLaunchableApps(context).filter { app ->
+        return installedApps.filter { app ->
             val name = (app.packageName + " " + app.label).lowercase(Locale.ROOT)
             val hasMessagingHint = messagingHints.any { hint -> name.contains(hint) }
             val isSocialCategory = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
