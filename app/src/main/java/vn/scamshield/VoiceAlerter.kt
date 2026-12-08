@@ -66,6 +66,10 @@ object VoiceAlerter {
      * lấy được nhãn tên hiển thị rõ ràng; không đọc nội dung tin nhắn.
      */
     fun speakChatAlert(context: Context, senderName: String?, riskLevel: Int, announcement: String?) {
+        if (!ScreenState.isScreenOn(context)) {
+            Log.i(TAG, "Voice alert skipped because screen is off")
+            return
+        }
         synchronized(lock) {
             appContext = context.applicationContext
             pendingChatCount = (pendingChatCount + 1).coerceAtMost(99)
@@ -129,6 +133,10 @@ object VoiceAlerter {
     }
 
     fun speakAlert(context: Context, title: String, customAnnouncement: String? = null) {
+        if (!ScreenState.isScreenOn(context)) {
+            Log.i(TAG, "Voice alert skipped because screen is off")
+            return
+        }
         val normalizedTitle = title.lowercase(Locale.ROOT)
         val defaultMessage = when {
             normalizedTitle.contains("đã chặn cuộc gọi") -> {
@@ -201,6 +209,29 @@ object VoiceAlerter {
                     }
                 }
             }
+        }
+    }
+
+    /** Stop any ongoing/pending speech immediately when the display turns off. */
+    fun onScreenTurnedOff() {
+        synchronized(lock) {
+            chatFlushTask?.let(mainHandler::removeCallbacks)
+            chatFlushTask = null
+            pendingChatCount = 0
+            pendingChatDanger = false
+            pendingChatSenders.clear()
+            pendingChatAnnouncements.clear()
+            pendingAnnouncement = null
+            pendingPriority = -1
+            activeUtteranceId = null
+            focusReleaseTask?.let(mainHandler::removeCallbacks)
+            focusReleaseTask = null
+            try {
+                tts?.stop()
+            } catch (error: Exception) {
+                Log.w(TAG, "Could not stop speech after screen turned off", error)
+            }
+            releaseAudioFocusLocked()
         }
     }
 
