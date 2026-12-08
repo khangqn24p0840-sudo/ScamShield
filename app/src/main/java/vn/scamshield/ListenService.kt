@@ -21,6 +21,8 @@ import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.telephony.TelephonyManager
 import android.util.Log
+import org.json.JSONArray
+import org.json.JSONObject
 import androidx.core.content.ContextCompat
 
 /**
@@ -38,6 +40,7 @@ class ListenService : Service() {
         private const val TAG = "ScamShieldCallListen"
         private const val PREFS = "scamshield_call_listen"
         private const val KEY_AUTO_ENABLED = "auto_call_listen_enabled"
+        private const val KEY_CALL_AI_ENABLED = "call_ai_server_enabled"
         private const val CHANNEL_ID = "listen"
         private const val NOTIFICATION_ID = 7
 
@@ -54,6 +57,15 @@ class ListenService : Service() {
         fun isAutoCallModeEnabled(context: Context): Boolean =
             context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
                 .getBoolean(KEY_AUTO_ENABLED, false)
+
+        fun isCloudAiEnabled(context: Context): Boolean =
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .getBoolean(KEY_CALL_AI_ENABLED, false)
+
+        fun setCloudAiEnabled(context: Context, enabled: Boolean) {
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .edit().putBoolean(KEY_CALL_AI_ENABLED, enabled).apply()
+        }
 
         /** Chỉ gọi từ thao tác trực tiếp trong Activity đang hiển thị. */
         fun startManual(context: Context) {
@@ -84,6 +96,16 @@ class ListenService : Service() {
     private var transcriptBuffer = ""
     private var bestRiskLevel = 0
     private var restartTask: Runnable? = null
+
+    // Chỉ gửi bản chép lời (không gửi audio) sau khi người dùng bật riêng tùy chọn AI.
+    private val aiCallMessages = mutableListOf<JSONObject>()
+    private var aiUploadTask: Runnable? = null
+    private var aiRequestInFlight = false
+    private var aiUploadDirty = false
+    private var aiBestRiskLevel = 0
+    private var aiLastAlertAt = 0L
+    private var aiLastSegmentFingerprint = ""
+    private var aiMemory = JSONObject()
 
     private val phoneStateReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -124,6 +146,7 @@ class ListenService : Service() {
                 getSharedPreferences(PREFS, Context.MODE_PRIVATE)
                     .edit().putBoolean(KEY_AUTO_ENABLED, false).apply()
                 callWasActive = currentCallState() == TelephonyManager.CALL_STATE_OFFHOOK
+                resetCallAiState()
                 startAsForeground("Đang nghe thủ công. Hãy bật loa ngoài để nhận lời thoại phía bên kia.")
                 startRecognition()
                 return START_NOT_STICKY
@@ -215,10 +238,14 @@ class ListenService : Service() {
 
             TelephonyManager.EXTRA_STATE_OFFHOOK -> {
                 if (actualState != TelephonyManager.CALL_STATE_OFFHOOK) return
+                val isNewCall = !callWasActive
                 callWasActive = true
                 if (autoCallMode || manualMode) {
-                    transcriptBuffer = ""
-                    bestRiskLevel = 0
+                    if (isNewCall) {
+                        transcriptBuffer = ""
+                        bestRiskLevel = 0
+                        resetCallAiState()
+                    }
                     startRecognition()
                 }
             }
@@ -227,6 +254,7 @@ class ListenService : Service() {
                 if (actualState != TelephonyManager.CALL_STATE_IDLE) return
                 if (callWasActive) {
                     callWasActive = false
+                    flushCallAiContext()
                     stopRecognition()
                     transcriptBuffer = ""
                     bestRiskLevel = 0
@@ -411,7 +439,10 @@ class ListenService : Service() {
             ?: return
 
         val fullText = (transcriptBuffer + " " + recognized).trim().takeLast(700)
-        if (!partial) transcriptBuffer = fullText
+        if (!partial) {
+            transcriptBuffer = fullText
+            queueCallAiSegment(recognized)
+        }
 
         val result = ScamDetector.analyze(fullText)
         if (result.live >= 1 && result.live > bestRiskLevel) {
@@ -435,6 +466,128 @@ class ListenService : Service() {
                 result.reasons.joinToString(", ")
             )
         }
+    }
+
+
+    private fun resetCallAiState() {
+        aiUploadTask?.let(handler::removeCallbacks)
+        aiUploadTask = null
+        aiCallMessages.clear()
+        aiRequestInFlight = false
+        aiUploadDirty = false
+        aiBestRiskLevel = 0
+        aiLastAlertAt = 0L
+        aiLastSegmentFingerprint = ""
+        aiMemory = JSONObject()
+    }
+
+    private fun queueCallAiSegment(rawText: String) {
+        if (!isCloudAiEnabled(this) || Store.str(this, "token").isBlank()) return
+        val safeText = redactCallText(rawText)
+        if (safeText.isBlank()) return
+        val fingerprint = safeText.lowercase().replace(Regex("\\s+"), " ").trim()
+        if (fingerprint == aiLastSegmentFingerprint) return
+        aiLastSegmentFingerprint = fingerprint
+        aiCallMessages += JSONObject()
+            .put("sender", "Lời thoại thu qua micro")
+            .put("text", safeText.take(480))
+            .put("timestamp", System.currentTimeMillis())
+        while (aiCallMessages.size > 12) aiCallMessages.removeAt(0)
+
+        aiUploadTask?.let(handler::removeCallbacks)
+        val task = Runnable {
+            aiUploadTask = null
+            sendCallAiContext()
+        }
+        aiUploadTask = task
+        handler.postDelayed(task, 6500L)
+    }
+
+    private fun flushCallAiContext() {
+        aiUploadTask?.let(handler::removeCallbacks)
+        aiUploadTask = null
+        sendCallAiContext()
+    }
+
+    private fun sendCallAiContext() {
+        if (!isCloudAiEnabled(this) || Store.str(this, "token").isBlank() || aiCallMessages.isEmpty()) return
+        if (aiRequestInFlight) {
+            aiUploadDirty = true
+            return
+        }
+        val messages = JSONArray()
+        aiCallMessages.forEach { messages.put(JSONObject(it.toString())) }
+        val payload = JSONObject()
+            .put("messages", messages)
+            .put("memory", JSONObject(aiMemory.toString()))
+        aiRequestInFlight = true
+        Api.call(this, "POST", "/api/monitor/conversation", payload) { code, response ->
+            aiRequestInFlight = false
+            if (code in 200..299 && response != null &&
+                response.has("risk_score") && response.has("summary")
+            ) {
+                response.optJSONObject("conversation_memory")?.let { aiMemory = JSONObject(it.toString()) }
+                val score = response.optInt("risk_score", 0).coerceIn(0, 100)
+                val level = when {
+                    score >= 70 -> 2
+                    score >= 35 -> 1
+                    else -> 0
+                }
+                if (level > aiBestRiskLevel && level > 0) {
+                    aiBestRiskLevel = level
+                    val now = System.currentTimeMillis()
+                    if (now - aiLastAlertAt >= 30_000L) {
+                        aiLastAlertAt = now
+                        val summary = response.optString("summary").take(500)
+                        val evidenceJson = response.optJSONArray("evidence") ?: JSONArray()
+                        val evidence = (0 until minOf(evidenceJson.length(), 5))
+                            .mapNotNull { evidenceJson.optString(it).takeIf(String::isNotBlank) }
+                        val action = response.optString("recommended_action").take(400)
+                        val title = if (level == 2) {
+                            "🚨 AI ScamShield phát hiện cuộc gọi rủi ro cao"
+                        } else {
+                            "⚠️ AI ScamShield phát hiện lời thoại đáng ngờ"
+                        }
+                        val detail = buildString {
+                            append(summary.ifBlank { "Nội dung cuộc gọi có dấu hiệu cần xác minh." })
+                            if (evidence.isNotEmpty()) append("\\nBằng chứng: ").append(evidence.joinToString("; "))
+                            if (action.isNotBlank()) append("\\nKhuyến nghị: ").append(action)
+                            append("\\nKhông cung cấp mã xác thực hoặc chuyển tiền khi chưa xác minh.")
+                        }.take(900)
+                        Alerter.fire(this, level)
+                        Notifier.show(this, title, detail)
+                        Store.log(this, level, title, detail)
+                    }
+                } else {
+                    aiBestRiskLevel = maxOf(aiBestRiskLevel, level)
+                }
+                updateForegroundNotification(
+                    if (level >= 1) "AI server đã phân tích lời thoại; có dấu hiệu cần kiểm tra."
+                    else "AI server đã phân tích ngữ cảnh lời thoại gần đây."
+                )
+            } else {
+                val error = response?.optString("error")?.takeIf(String::isNotBlank)
+                    ?: "AI server chưa trả kết quả phân tích lời thoại (HTTP $code)."
+                Log.w(TAG, error)
+                updateForegroundNotification(error.take(110))
+            }
+
+            if (aiUploadDirty) {
+                aiUploadDirty = false
+                handler.postDelayed({ sendCallAiContext() }, 1200L)
+            }
+        }
+    }
+
+    private fun redactCallText(input: String): String {
+        var text = input
+        text = Regex("(?i)(otp|mã\\s*xác\\s*thực|mã\\s*bảo\\s*mật|verification\\s*code)\\s*[:=\\-]?\\s*\\d{4,8}")
+            .replace(text) { match -> match.groupValues[1] + " [đã ẩn]" }
+        text = Regex("(?i)(mật\\s*khẩu|password|passcode)\\s*[:=]\\s*[^\\s,;]+")
+            .replace(text) { match -> match.groupValues[1] + ": [đã ẩn]" }
+        text = text.replace(Regex("(?<!\\d)(?:\\+?84|0)\\d{8,10}(?!\\d)"), "[số điện thoại đã ẩn]")
+        text = text.replace(Regex("(?<!\\d)\\d{9,19}(?!\\d)"), "[dãy số đã ẩn]")
+        return text.take(480)
     }
 
     private fun stopRecognition() {
