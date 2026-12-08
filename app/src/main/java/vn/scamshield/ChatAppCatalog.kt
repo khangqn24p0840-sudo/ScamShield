@@ -13,11 +13,9 @@ data class InstalledChatApp(
 )
 
 /**
- * Discovers likely messaging/social apps from the installed launcher apps.
- *
- * CATEGORY_SOCIAL is intentionally treated as a suggestion, not proof that an app
- * is a messenger. The user must explicitly enable each app before Accessibility
- * events or visible text are inspected.
+ * Discovers likely messaging/social apps from installed launcher apps.
+ * Discovery is only a candidate filter: the user explicitly opts in once before
+ * any notifications or visible screen text are monitored.
  */
 object ChatAppCatalog {
     private val messagingHints = listOf(
@@ -49,35 +47,59 @@ object ChatAppCatalog {
         }.getOrDefault(emptyList())
     }
 
+    private fun isMessagingSuggestion(
+        context: Context,
+        app: InstalledChatApp
+    ): Boolean {
+        val pm = context.packageManager
+        val name = (app.packageName + " " + app.label).lowercase(Locale.ROOT)
+        val hasMessagingHint = messagingHints.any { hint -> name.contains(hint) }
+        val isSocialCategory = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            runCatching {
+                pm.getApplicationInfo(app.packageName, 0).category == ApplicationInfo.CATEGORY_SOCIAL
+            }.getOrDefault(false)
+        } else {
+            false
+        }
+        return hasMessagingHint || isSocialCategory
+    }
+
     fun discoverMessagingApps(
         context: Context,
         installedApps: List<InstalledChatApp> = installedLaunchableApps(context)
-    ): List<InstalledChatApp> {
-        val pm = context.packageManager
-        return installedApps.filter { app ->
-            val name = (app.packageName + " " + app.label).lowercase(Locale.ROOT)
-            val hasMessagingHint = messagingHints.any { hint -> name.contains(hint) }
-            val isSocialCategory = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                runCatching {
-                    pm.getApplicationInfo(app.packageName, 0).category == ApplicationInfo.CATEGORY_SOCIAL
-                }.getOrDefault(false)
-            } else {
-                false
-            }
-            hasMessagingHint || isSocialCategory
-        }
-    }
+    ): List<InstalledChatApp> =
+        installedApps.filter { isMessagingSuggestion(context, it) }
 
-    fun findLaunchableApp(context: Context, packageName: String): InstalledChatApp? =
-        installedLaunchableApps(context).firstOrNull { it.packageName == packageName }
-
-    fun isLaunchable(context: Context, packageName: String): Boolean {
+    /** Fast event-time check; avoids rescanning every installed app for every notification. */
+    fun isMessagingCandidate(context: Context, packageName: String): Boolean {
         if (packageName.isBlank() || packageName == context.packageName) return false
-        return runCatching {
-            context.packageManager.getLaunchIntentForPackage(packageName) != null
-        }.getOrDefault(false)
+        val pm = context.packageManager
+        val app = runCatching {
+            val info = pm.getApplicationInfo(packageName, 0)
+            if (!info.enabled || pm.getLaunchIntentForPackage(packageName) == null) return false
+            InstalledChatApp(packageName, pm.getApplicationLabel(info).toString())
+        }.getOrNull() ?: return false
+        return isMessagingSuggestion(context, app)
     }
+
+    fun findLaunchableApp(context: Context, packageName: String): InstalledChatApp? {
+        val pm = context.packageManager
+        return runCatching {
+            val info = pm.getApplicationInfo(packageName, 0)
+            if (!info.enabled || pm.getLaunchIntentForPackage(packageName) == null) return null
+            InstalledChatApp(
+                packageName,
+                pm.getApplicationLabel(info).toString().ifBlank { packageName }
+            )
+        }.getOrNull()
+    }
+
+    fun isLaunchable(context: Context, packageName: String): Boolean =
+        findLaunchableApp(context, packageName) != null
 
     fun appLabel(context: Context, packageName: String): String? =
-        findLaunchableApp(context, packageName)?.label
+        runCatching {
+            val info = context.packageManager.getApplicationInfo(packageName, 0)
+            context.packageManager.getApplicationLabel(info).toString().ifBlank { packageName }
+        }.getOrNull()
 }
