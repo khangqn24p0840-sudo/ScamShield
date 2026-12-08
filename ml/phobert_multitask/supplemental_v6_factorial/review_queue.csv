@@ -10,3 +10,5 @@ C0129/9,blocks_verification,Có thúc giục; không tự suy ra blocks_verifica
 SUPV2-0216/1,secrecy,Có nội dung ngăn gọi xác minh; kiểm tra secrecy độc lập với blocks_verification.,pending_independent_adjudication
 SUPV3-0073/6,secrecy,Có hạn chót và hậu quả; kiểm tra pressure độc lập với secrecy.,pending_independent_adjudication
 SUPV3-0085/6,blocks_verification,Có hạn chót và hậu quả; kiểm tra riêng xem có hành vi ngăn xác minh hay không.,pending_independent_adjudication
+SUPV6-0001..SUPV6-0008,conversation_risk,Direct request to send an OTP to the contact; confirm SCAM_LIKELY under the project guideline.,pending_independent_adjudication
+SUPV6-0025..SUPV6-0032,conversation_risk,Direct request to disclose the account password to the contact; confirm SCAM_LIKELY under the project guideline.,pending_independent_adjudication
