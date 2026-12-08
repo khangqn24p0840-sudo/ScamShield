@@ -48,13 +48,28 @@ fun MessageMonitorScreen(c: Context, openSocialSettings: () -> Unit, back: () ->
     var pendingAppConsent by remember { mutableStateOf("") }
     var pendingVirusTotalConsent by remember { mutableStateOf("") }
 
-    val installedSocialApps = remember(c) {
-        SocialListener.apps.entries.filter { it.key in AppChatMonitor.supportedPackages() }.mapNotNull { (pkg, _) ->
-            runCatching {
-                val info = c.packageManager.getApplicationInfo(pkg, 0)
-                pkg to c.packageManager.getApplicationLabel(info).toString()
-            }.getOrNull()
-        }.distinctBy { it.first }.sortedBy { it.second.lowercase() }
+    var showAppPicker by remember { mutableStateOf(false) }
+    var appPickerQuery by remember { mutableStateOf("") }
+
+    val allLaunchableApps = remember(c, refresh) {
+        ChatAppCatalog.installedLaunchableApps(c)
+    }
+    val installedSocialApps = remember(c, refresh) {
+        val discovered = ChatAppCatalog.discoverMessagingApps(c).map { it.packageName to it.label }
+        val configured = AppChatMonitor.configuredPackages(c).mapNotNull { pkg ->
+            ChatAppCatalog.findLaunchableApp(c, pkg)?.let { it.packageName to it.label }
+        }
+        (discovered + configured).distinctBy { it.first }
+            .sortedBy { it.second.lowercase() }
+    }
+    val appPickerChoices = remember(allLaunchableApps, installedSocialApps, appPickerQuery) {
+        val alreadyListed = installedSocialApps.map { it.first }.toSet()
+        allLaunchableApps.filter { app ->
+            app.packageName !in alreadyListed &&
+                (appPickerQuery.isBlank() ||
+                    app.label.contains(appPickerQuery, ignoreCase = true) ||
+                    app.packageName.contains(appPickerQuery, ignoreCase = true))
+        }.take(120)
     }
     LaunchedEffect(installedSocialApps) {
         if (socialAppPackage.isBlank() || installedSocialApps.none { it.first == socialAppPackage }) {
@@ -155,7 +170,7 @@ fun MessageMonitorScreen(c: Context, openSocialSettings: () -> Unit, back: () ->
         ) {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Bảo vệ chat tự động theo ứng dụng", color = C.Text, fontWeight = FontWeight.Bold)
-                Text("Không cần chọn từng người. Khi bật, ScamShield chỉ phân tích văn bản đang hiển thị trong Zalo hoặc Messenger; không chụp màn hình và không lưu nội dung chat thô.", color = C.Sub, fontSize = 11.sp)
+                Text("ScamShield tự phát hiện ứng dụng nhắn tin/mạng xã hội đã cài. Bạn chọn từng ứng dụng để bật; chỉ văn bản đang hiển thị trong ứng dụng đã chọn mới được kiểm tra. Không chụp màn hình.", color = C.Sub, fontSize = 11.sp)
                 installedSocialApps.forEach { (pkg, label) ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(label, modifier = Modifier.weight(1f), color = C.Text)
@@ -168,6 +183,10 @@ fun MessageMonitorScreen(c: Context, openSocialSettings: () -> Unit, back: () ->
                         )
                     }
                 }
+                OutlinedButton(
+                    onClick = { appPickerQuery = ""; showAppPicker = true },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("Không thấy ứng dụng? Chọn thêm từ điện thoại") }
                 Divider(color = C.Stroke)
                 Text("Tự động kiểm tra link bằng VirusTotal", color = C.Text, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
                 Text(
@@ -204,9 +223,64 @@ fun MessageMonitorScreen(c: Context, openSocialSettings: () -> Unit, back: () ->
                 }
             }
         }
+        if (showAppPicker) {
+            AlertDialog(
+                onDismissRequest = { showAppPicker = false },
+                title = { Text("Chọn ứng dụng đã cài") },
+                text = {
+                    Column(
+                        Modifier.fillMaxWidth().heightIn(max = 440.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedTextField(
+                            value = appPickerQuery,
+                            onValueChange = { appPickerQuery = it },
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true,
+                            label = { Text("Tìm theo tên ứng dụng") }
+                        )
+                        if (appPickerChoices.isEmpty()) {
+                            Text(
+                                "Không còn ứng dụng phù hợp trong danh sách. Các ứng dụng đã được thêm sẽ xuất hiện ở phần trên.",
+                                color = C.Sub,
+                                fontSize = 12.sp
+                            )
+                        } else {
+                            LazyColumn(
+                                Modifier.fillMaxWidth().heightIn(max = 340.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                itemsIndexed(appPickerChoices) { _, app ->
+                                    Row(
+                                        Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(Modifier.weight(1f)) {
+                                            Text(app.label, color = C.Text, fontSize = 13.sp)
+                                            Text(app.packageName, color = C.Sub, fontSize = 9.sp)
+                                        }
+                                        TextButton(onClick = {
+                                            AppChatMonitor.addToCatalog(c, app.packageName)
+                                            showAppPicker = false
+                                            appPickerQuery = ""
+                                            refresh++
+                                            message = "Đã thêm " + app.label + ". Bật công tắc để cho phép ScamShield giám sát ứng dụng này."
+                                        }) { Text("Thêm") }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = { showAppPicker = false }) { Text("Đóng") }
+                }
+            )
+        }
+
         if (pendingAppConsent.isNotBlank()) {
             val pkg = pendingAppConsent
-            val label = SocialListener.apps[pkg] ?: "ứng dụng chat"
+            val label = AppChatMonitor.appLabel(c, pkg) ?: "ứng dụng nhắn tin"
             AlertDialog(
                 onDismissRequest = { pendingAppConsent = "" },
                 title = { Text("Bật phân tích chat trong " + label + "?") },
@@ -224,7 +298,7 @@ fun MessageMonitorScreen(c: Context, openSocialSettings: () -> Unit, back: () ->
         }
         if (pendingVirusTotalConsent.isNotBlank()) {
             val pkg = pendingVirusTotalConsent
-            val label = SocialListener.apps[pkg] ?: "ứng dụng chat"
+            val label = AppChatMonitor.appLabel(c, pkg) ?: "ứng dụng nhắn tin"
             AlertDialog(
                 onDismissRequest = { pendingVirusTotalConsent = "" },
                 title = { Text("Bật kiểm tra link bằng VirusTotal trong " + label + "?") },
@@ -471,7 +545,7 @@ fun MessageMonitorScreen(c: Context, openSocialSettings: () -> Unit, back: () ->
                             Text(target.identifier, color = C.Text, fontWeight = FontWeight.Bold)
                             Text(
                                 if (target.channel == "sms") "SMS"
-                                else "Ứng dụng: " + (SocialListener.apps[target.appPackage] ?: "Mạng xã hội"),
+                                else "Ứng dụng: " + (AppChatMonitor.appLabel(c, target.appPackage) ?: "Mạng xã hội"),
                                 color = C.Sub, fontSize = 11.sp
                             )
                         }
