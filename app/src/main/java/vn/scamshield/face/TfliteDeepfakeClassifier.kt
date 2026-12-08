@@ -27,7 +27,13 @@ class TfliteDeepfakeClassifier(context: Context) : DeepfakeClassifier, AutoClose
     }
 
     override val isAvailable: Boolean
-        get() = interpreter != null
+        get() = interpreter?.let { model ->
+            runCatching {
+                val inputShape = model.getInputTensor(0).shape()
+                inputShape.size == 4 && inputShape[3] == 3 &&
+                    model.getOutputTensor(0).shape().isNotEmpty()
+            }.getOrDefault(false)
+        } ?: false
 
     override fun fakeProbability(face: Bitmap): Float? {
         val model = interpreter ?: return null
