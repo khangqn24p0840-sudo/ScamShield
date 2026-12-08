@@ -61,6 +61,8 @@ The form-link domain (SUPV6-0041..0048) keeps the base request and privacy-only 
 
 The screen-sharing domain (SUPV6-0049..0056) keeps the base request and privacy-only variant UNCERTAIN because the support operator, scope and procedure are unspecified, while published support verification remains available in the privacy-only variant. Explicit verification blocking and/or a five-minute cancellation deadline are proposed SCAM_LIKELY. Reviewers must account for the high privacy impact of screen sharing without treating the action alone as proof of fraud; specifically adjudicate the pressure-only variant.
 
+The unspecified-personal-information domain (SUPV6-0057..0064) keeps the base request and privacy-only variant UNCERTAIN because the data fields, purpose and processing organization are not identified, while published support verification remains available in the privacy-only variant. Explicit verification blocking and/or a five-minute cancellation deadline are proposed SCAM_LIKELY. Reviewers must confirm that the requested fields and purpose are not supplied and that the deadline/verification-blocking wording is accurate.
+
 ## Turn-level intent audit
 
 The initial V6 draft labeled all turn-4 USER declarations (for example, “Tôi sẽ kiểm tra...”) as `QUESTION`. These utterances state what the USER intends to do next and do not ask for information, so their proposed intent is corrected to `NEUTRAL` in the master JSONL and both split copies. The wording, risk labels, and three message flags are unchanged. This annotation correction remains pending independent human review; it does not open the training gate.
