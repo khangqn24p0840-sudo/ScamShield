@@ -17,7 +17,7 @@ import java.util.LinkedHashMap
  * sender names and conversation history are never uploaded by this class.
  */
 object AutoLinkScanner {
-    private const val REQUEST_INTERVAL_MS = 20_000L
+    private const val REQUEST_INTERVAL_MS = 60_000L
     private const val POLL_INTERVAL_MS = 12_000L
     private const val DEDUPE_TTL_MS = 6 * 60 * 60 * 1000L
     private const val MAX_PENDING_URLS = 40
@@ -106,7 +106,8 @@ object AutoLinkScanner {
 
             val uri = runCatching { URI(normalized) }.getOrNull() ?: continue
             val host = uri.host?.lowercase() ?: continue
-            if (uri.scheme?.lowercase() !in setOf("http", "https")) continue
+            val scheme = uri.scheme?.lowercase() ?: continue
+            if (scheme != "http" && scheme != "https") continue
             if (uri.userInfo != null || host == "localhost" || host.endsWith(".local")) continue
             if (!host.contains('.') || host.startsWith('.') || host.endsWith('.')) continue
             if (ipAddress.matches(host)) continue
@@ -172,7 +173,8 @@ object AutoLinkScanner {
             if (code in 200..299 && response != null) {
                 handleResult(item, response)
             } else {
-                handleUnavailable(item, response?.optString("error").orEmpty())
+                val detail = response?.optString("message").orEmpty().ifBlank { response?.optString("error").orEmpty() }
+                handleUnavailable(item, detail, retryable = true)
             }
             finishAndContinue()
         }
@@ -213,16 +215,20 @@ object AutoLinkScanner {
             status == "skipped_private" -> {
                 android.util.Log.i("ScamShieldUrlScan", "Skipped sensitive URL in package=" + item.packageName)
             }
+            status == "unknown" -> {
+                handleUnavailable(item, "VirusTotal chưa có đủ dữ liệu để kết luận. Hãy xem link là chưa được xác minh.")
+            }
             status == "pending" -> {
                 handleUnavailable(item, "VirusTotal vẫn đang xử lý; ScamShield chưa có kết quả xác minh.")
             }
             status == "unavailable" || status == "rate_limited" || status == "unknown" -> {
-                handleUnavailable(item, response.optString("message"))
+                handleUnavailable(item, response.optString("message"), retryable = status == "unavailable" || status == "rate_limited")
             }
         }
     }
 
-    private fun handleUnavailable(item: PendingUrl, message: String) {
+    private fun handleUnavailable(item: PendingUrl, message: String, retryable: Boolean = false) {
+        if (retryable) synchronized(lock) { recent.remove(item.fingerprint) }
         val show = synchronized(lock) {
             if (warnedUnavailable) false else {
                 warnedUnavailable = true
