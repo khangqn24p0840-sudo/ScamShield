@@ -158,6 +158,7 @@ fun fmtVideo(code: Int, j: JSONObject?): String {
 }
 
 @Composable fun FacePanel(
+    c: Context,
     onStart: () -> Unit,
     onStop: () -> Unit,
     onPickVideo: () -> Unit,
@@ -165,6 +166,8 @@ fun fmtVideo(code: Int, j: JSONObject?): String {
     onVideoMessage: (String) -> Unit
 ) {
     val v = FaceBus.verdict
+    val isLoggedIn = Store.str(c, "token").isNotBlank()
+    var cloudAiEnabled by remember(c) { mutableStateOf(Store.flag(c, "face_live_cloud_ai")) }
     Glass {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             IconBadge(Icons.Rounded.Videocam, C.Cyan)
@@ -173,8 +176,33 @@ fun fmtVideo(code: Int, j: JSONObject?): String {
                 Text("Phân tích video có sẵn hoặc theo dõi video call", color = C.Dim, fontSize = 11.sp)
             }
         }
-        Text("Cần đăng nhập để phân tích video. App lấy tối đa 8 khung hình đại diện; chỉ các khung đã nén được gửi tới máy chủ AI, không gửi âm thanh hay toàn bộ video. Kết quả chỉ là chỉ báo, không xác minh danh tính.",
+        Text("Video có sẵn sẽ gửi tối đa 8 khung hình đại diện tới AI server. Video call chạy ML Kit + mô hình TFLite tại máy; bạn có thể bật riêng việc gửi ảnh crop khuôn mặt để AI server phân tích thêm.",
             fontSize = 12.sp, color = C.Sub, lineHeight = 17.sp)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text("Gửi ảnh khuôn mặt video call lên AI server", color = C.Text, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                Text("Chỉ gửi ảnh crop quanh khuôn mặt, không gửi toàn màn hình hay âm thanh. Tắt để chỉ xử lý trên máy.",
+                    color = C.Sub, fontSize = 11.sp, lineHeight = 15.sp)
+            }
+            Switch(
+                checked = cloudAiEnabled,
+                enabled = isLoggedIn,
+                onCheckedChange = {
+                    cloudAiEnabled = it
+                    Store.putFlag(c, "face_live_cloud_ai", it)
+                    FaceBus.cloudStatus = if (it) "Đã bật gửi ảnh crop khuôn mặt lên AI server." else "Đã tắt gửi ảnh lên server; chỉ xử lý trên máy."
+                }
+            )
+        }
+        if (!isLoggedIn) Text("Đăng nhập để bật phân tích video call bằng AI server.", color = C.Warn, fontSize = 11.sp)
+        Text(
+            if (FaceBus.deepfakeModelReady) "Mô hình deepfake TFLite: đã nạp."
+            else "Mô hình deepfake TFLite sẽ được kiểm tra khi bắt đầu video call.",
+            color = C.Sub, fontSize = 11.sp
+        )
+        if (FaceBus.cloudStatus.isNotBlank()) {
+            Text(FaceBus.cloudStatus, color = C.Sub, fontSize = 11.sp, lineHeight = 15.sp)
+        }
         GoldButton("Chọn video từ thư viện (1–30 giây)", leading = Icons.Rounded.VideoLibrary) {
             onVideoMessage("")
             onPickVideo()
