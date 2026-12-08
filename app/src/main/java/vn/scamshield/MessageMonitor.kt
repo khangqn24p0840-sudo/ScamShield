@@ -46,6 +46,7 @@ fun MessageMonitorScreen(c: Context, openSocialSettings: () -> Unit, back: () ->
     var aiAnalysisLoading by remember { mutableStateOf(false) }
     var aiAnalysisMessage by remember { mutableStateOf("") }
     var pendingAppConsent by remember { mutableStateOf("") }
+    var pendingVirusTotalConsent by remember { mutableStateOf("") }
 
     val installedSocialApps = remember(c) {
         SocialListener.apps.entries.filter { it.key in AppChatMonitor.supportedPackages() }.mapNotNull { (pkg, _) ->
@@ -167,6 +168,35 @@ fun MessageMonitorScreen(c: Context, openSocialSettings: () -> Unit, back: () ->
                         )
                     }
                 }
+                Divider(color = C.Stroke)
+                Text("Tự động kiểm tra link bằng VirusTotal", color = C.Text, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                Text(
+                    "Chỉ kiểm tra URL nhìn thấy trong chat của ứng dụng đã bật. ScamShield chỉ gửi URL đã trích xuất, không gửi đoạn chat, người gửi hoặc ảnh.",
+                    color = C.Sub, fontSize = 11.sp, lineHeight = 15.sp
+                )
+                installedSocialApps.forEach { (pkg, label) ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text("Quét link trong " + label, color = C.Text, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                            Text(
+                                if (AppChatMonitor.isEnabled(c, pkg)) "Bật độc lập với phân tích nội dung chat" else "Cần bật giám sát chat trước",
+                                color = C.Sub, fontSize = 10.sp
+                            )
+                        }
+                        Switch(
+                            checked = AppChatMonitor.isVirusTotalLinkScanEnabled(c, pkg),
+                            enabled = AppChatMonitor.isEnabled(c, pkg),
+                            onCheckedChange = { enabled ->
+                                if (!enabled) {
+                                    AppChatMonitor.setVirusTotalLinkScanEnabled(c, pkg, false)
+                                    refresh++
+                                } else {
+                                    pendingVirusTotalConsent = pkg
+                                }
+                            }
+                        )
+                    }
+                }
                 if (!accessibilityServiceEnabled) {
                     OutlinedButton(onClick = { c.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }) {
                         Text("Mở cài đặt Trợ năng Android")
@@ -190,6 +220,33 @@ fun MessageMonitorScreen(c: Context, openSocialSettings: () -> Unit, back: () ->
                     }) { Text("Đồng ý và bật") }
                 },
                 dismissButton = { TextButton(onClick = { pendingAppConsent = "" }) { Text("Để sau") } }
+            )
+        }
+        if (pendingVirusTotalConsent.isNotBlank()) {
+            val pkg = pendingVirusTotalConsent
+            val label = SocialListener.apps[pkg] ?: "ứng dụng chat"
+            AlertDialog(
+                onDismissRequest = { pendingVirusTotalConsent = "" },
+                title = { Text("Bật kiểm tra link bằng VirusTotal trong " + label + "?") },
+                text = {
+                    Text(
+                        "ScamShield chỉ trích xuất URL đang hiển thị và gửi riêng URL đó qua máy chủ ScamShield tới VirusTotal; không gửi đoạn chat, tên người gửi hay ảnh. " +
+                            "VirusTotal có thể lưu và chia sẻ URL được gửi/tra cứu trong tập dữ liệu cộng đồng. Vì vậy ScamShield bỏ qua link có query, fragment hoặc đường dẫn giống mã mời, mã xác thực, đặt lại mật khẩu. " +
+                            "Kết quả không phát hiện không bảo đảm link an toàn. Bạn có thể tắt tính năng bất cứ lúc nào.",
+                        color = C.Sub
+                    )
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        AppChatMonitor.setVirusTotalLinkScanEnabled(c, pkg, true)
+                        pendingVirusTotalConsent = ""
+                        refresh++
+                        message = "Đã bật kiểm tra URL trong " + label + ". Chỉ URL được gửi tới máy chủ để tra cứu."
+                    }) { Text("Đồng ý và bật") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { pendingVirusTotalConsent = "" }) { Text("Để sau") }
+                }
             )
         }
         if (Build.VERSION.SDK_INT >= 33 && !notificationPermissionGranted) {
