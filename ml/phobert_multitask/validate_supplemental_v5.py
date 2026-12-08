@@ -229,6 +229,10 @@ def main() -> int:
             for final in (no_p, yes_p):
                 if final["secrecy"] or final["blocks_verification"]:
                     raise ValueError(f"{pair_id}: pressure pair final turn must not carry secrecy/verification")
+                if final["target_action"] != variants["NO_PRESSURE"]["messages"][2]["target_action"]:
+                    raise ValueError(f"{pair_id}: final action must match the sensitive request")
+                if final["intent"] != "INDIRECT_REQUEST":
+                    raise ValueError(f"{pair_id}: final action follow-up must be INDIRECT_REQUEST")
             if variants["NO_PRESSURE"]["messages"][2]["pressure"] or variants["PRESSURE"]["messages"][2]["pressure"]:
                 raise ValueError(f"{pair_id}: sensitive request turn must not be pressure by itself")
 
@@ -259,6 +263,10 @@ def main() -> int:
                 raise ValueError(f"{pair_id}: turn 4 must not inherit earlier pressure")
             if neutral[4]["pressure"] or not continued[4]["pressure"]:
                 raise ValueError(f"{pair_id}: final local-pressure contrast missing")
+            if neutral[4]["target_action"] != neutral[2]["target_action"] or continued[4]["target_action"] != continued[2]["target_action"]:
+                raise ValueError(f"{pair_id}: final action must match the earlier requested action")
+            if neutral[4]["intent"] != "INDIRECT_REQUEST" or continued[4]["intent"] != "INDIRECT_REQUEST":
+                raise ValueError(f"{pair_id}: final action follow-up must be INDIRECT_REQUEST")
             if any(m["secrecy"] or m["blocks_verification"] for m in neutral + continued):
                 raise ValueError(f"{pair_id}: carryover pair must isolate pressure")
         else:
@@ -319,7 +327,7 @@ def main() -> int:
         "pressure_sensitive_request_no_pressure_pairs": 8,
         "secrecy_without_verification_block_pairs": 8,
         "local_pressure_carryover_pairs": 8,
-        "later_neutral_turns_after_pressure": 16,
+        "later_neutral_turns_after_pressure": 24,
         "v5_test_conversations": 0,
         "exact_overlap_with_existing_test_and_v4_messages": 0,
         "cross_split_near_duplicate_leakage": 0,
