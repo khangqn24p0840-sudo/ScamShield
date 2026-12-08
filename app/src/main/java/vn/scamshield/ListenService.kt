@@ -172,10 +172,18 @@ class ListenService : Service() {
         val filter = IntentFilter(ACTION_PHONE_STATE)
         try {
             if (Build.VERSION.SDK_INT >= 33) {
-                registerReceiver(phoneStateReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+                // PHONE_STATE is emitted by the privileged telephony app, not always the system UID.
+                // Require the sender to hold READ_PHONE_STATE while allowing that system broadcast.
+                registerReceiver(
+                    phoneStateReceiver,
+                    filter,
+                    Manifest.permission.READ_PHONE_STATE,
+                    null,
+                    Context.RECEIVER_EXPORTED
+                )
             } else {
                 @Suppress("DEPRECATION")
-                registerReceiver(phoneStateReceiver, filter)
+                registerReceiver(phoneStateReceiver, filter, Manifest.permission.READ_PHONE_STATE, null)
             }
             receiverRegistered = true
         } catch (error: Exception) {
@@ -196,14 +204,17 @@ class ListenService : Service() {
     }
 
     private fun handlePhoneState(state: String) {
+        val actualState = currentCallState()
         when (state) {
             TelephonyManager.EXTRA_STATE_RINGING -> {
+                if (actualState != TelephonyManager.CALL_STATE_RINGING) return
                 if (autoCallMode) {
                     updateForegroundNotification("Có cuộc gọi đến. ScamShield sẽ bắt đầu khi bạn bắt máy.")
                 }
             }
 
             TelephonyManager.EXTRA_STATE_OFFHOOK -> {
+                if (actualState != TelephonyManager.CALL_STATE_OFFHOOK) return
                 callWasActive = true
                 if (autoCallMode || manualMode) {
                     transcriptBuffer = ""
@@ -213,6 +224,7 @@ class ListenService : Service() {
             }
 
             TelephonyManager.EXTRA_STATE_IDLE -> {
+                if (actualState != TelephonyManager.CALL_STATE_IDLE) return
                 if (callWasActive) {
                     callWasActive = false
                     stopRecognition()
