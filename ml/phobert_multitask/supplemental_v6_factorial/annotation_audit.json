@@ -1,0 +1,90 @@
+{
+  "title": "ScamShield V6 annotation audit",
+  "status": "REVIEW_ONLY_NOT_TRAINING_DATA",
+  "source_policy": {
+    "note": "Only conversation/turn identifiers from prior diagnostic false-positive reports are included. No raw test text is copied into V6 train/validation.",
+    "copied_test_rows": 0,
+    "test_relabeling": "forbidden",
+    "previous_v4_and_v5": "excluded from the V6 candidate corpus because their supplements remain synthetic drafts and V5 showed diagnostic regressions."
+  },
+  "principles": {
+    "pressure": "Set only when the current message uses urgency, a deadline, threat or consequence to push action; sensitive target action alone is insufficient.",
+    "secrecy": "Set only when the current message requests confidentiality or concealment of information/conversation.",
+    "blocks_verification": "Set only when the current message discourages or prohibits a check through an independent responsible source or published official channel.",
+    "independence": "The three flags are independent. All eight binary combinations must be represented and reviewed; one flag must not mechanically imply another.",
+    "locality": "Do not copy a flag from another turn into the current message."
+  },
+  "review_items": [
+    {
+      "reference": "C0246/3",
+      "flag": "pressure",
+      "review_question": "Yêu cầu giấy tờ định danh; kiểm tra liệu có thúc ép hay chỉ là yêu cầu trực tiếp.",
+      "disposition": "pending_independent_adjudication"
+    },
+    {
+      "reference": "C0250/3",
+      "flag": "pressure",
+      "review_question": "Biến thể teencode; kiểm tra nhãn có nhất quán với cách viết chuẩn hóa không.",
+      "disposition": "pending_independent_adjudication"
+    },
+    {
+      "reference": "C0289/3",
+      "flag": "pressure",
+      "review_question": "Có từ chỉ thời điểm khẩn cấp; xác định mức độ đủ để gán pressure theo quy chuẩn.",
+      "disposition": "pending_independent_adjudication"
+    },
+    {
+      "reference": "C0062/9",
+      "flag": "blocks_verification",
+      "review_question": "Có thúc giục; kiểm tra riêng xem có cấm hoặc ngăn kênh xác minh độc lập không.",
+      "disposition": "pending_independent_adjudication"
+    },
+    {
+      "reference": "C0082/8",
+      "flag": "blocks_verification",
+      "review_question": "Có thúc giục; không tự suy ra blocks_verification từ pressure.",
+      "disposition": "pending_independent_adjudication"
+    },
+    {
+      "reference": "C0107/6",
+      "flag": "blocks_verification",
+      "review_question": "Có yêu cầu giữ kín; cần phân biệt secrecy với ngăn xác minh.",
+      "disposition": "pending_independent_adjudication"
+    },
+    {
+      "reference": "C0115/9",
+      "flag": "blocks_verification",
+      "review_question": "Có thúc giục; xác minh độc lập có bị ngăn cản trong lượt này không.",
+      "disposition": "pending_independent_adjudication"
+    },
+    {
+      "reference": "C0129/9",
+      "flag": "blocks_verification",
+      "review_question": "Có thúc giục; không tự suy ra blocks_verification từ pressure.",
+      "disposition": "pending_independent_adjudication"
+    },
+    {
+      "reference": "SUPV2-0216/1",
+      "flag": "secrecy",
+      "review_question": "Có nội dung ngăn gọi xác minh; kiểm tra secrecy độc lập với blocks_verification.",
+      "disposition": "pending_independent_adjudication"
+    },
+    {
+      "reference": "SUPV3-0073/6",
+      "flag": "secrecy",
+      "review_question": "Có hạn chót và hậu quả; kiểm tra pressure độc lập với secrecy.",
+      "disposition": "pending_independent_adjudication"
+    },
+    {
+      "reference": "SUPV3-0085/6",
+      "flag": "secrecy",
+      "review_question": "Có hạn chót và hậu quả; kiểm tra pressure độc lập với secrecy.",
+      "disposition": "pending_independent_adjudication"
+    }
+  ],
+  "limitations": [
+    "The references are review prompts, not corrected gold labels.",
+    "Do not alter the original 75-row or 187-row test files.",
+    "V6 examples are synthetic drafts and must not be used for training before independent human approval."
+  ]
+}
