@@ -21,11 +21,16 @@ import java.util.Locale
 object VoiceAlerter {
     private const val TAG = "ScamShieldTTS"
     private const val CATEGORY_COOLDOWN_MS = 8_000L
+    private const val CHAT_BATCH_WINDOW_MS = 1_400L
     private const val UTTERANCE_TIMEOUT_MS = 18_000L
 
     private val lock = Any()
     private val mainHandler = Handler(Looper.getMainLooper())
     private val recentCategories = LinkedHashMap<String, Long>()
+    private val pendingChatSenders = LinkedHashSet<String>()
+    private var pendingChatCount = 0
+    private var pendingChatDanger = false
+    private var chatFlushTask: Runnable? = null
 
     private var appContext: Context? = null
     private var tts: TextToSpeech? = null
@@ -51,6 +56,70 @@ object VoiceAlerter {
         synchronized(lock) {
             appContext = context.applicationContext
             beginInitializationLocked()
+        }
+    }
+
+    /**
+     * Gom cảnh báo chat trong một cửa sổ ngắn. Chỉ đọc tên người gửi khi Accessibility
+     * lấy được nhãn tên hiển thị rõ ràng; không đọc nội dung tin nhắn.
+     */
+    fun speakChatAlert(context: Context, senderName: String?, riskLevel: Int) {
+        synchronized(lock) {
+            appContext = context.applicationContext
+            pendingChatCount = (pendingChatCount + 1).coerceAtMost(99)
+            if (riskLevel >= 2) pendingChatDanger = true
+            val safeName = senderName?.trim()
+                ?.replace(Regex("\\s+"), " ")
+                ?.takeIf { it.length in 2..40 && it.none(Char::isISOControl) }
+            if (!safeName.isNullOrBlank() && pendingChatSenders.size < 3) {
+                pendingChatSenders.add(safeName)
+            }
+
+            chatFlushTask?.let(mainHandler::removeCallbacks)
+            val task = Runnable { flushChatAlerts() }
+            chatFlushTask = task
+            mainHandler.postDelayed(task, CHAT_BATCH_WINDOW_MS)
+        }
+    }
+
+    private fun flushChatAlerts() {
+        synchronized(lock) {
+            if (pendingChatCount == 0) return
+            // Do not cut off another safety announcement. Wait until it finishes.
+            if (activeUtteranceId != null) {
+                val retry = Runnable { flushChatAlerts() }
+                chatFlushTask = retry
+                mainHandler.postDelayed(retry, 900L)
+                return
+            }
+
+            val count = pendingChatCount
+            val danger = pendingChatDanger
+            val senders = pendingChatSenders.toList()
+            pendingChatCount = 0
+            pendingChatDanger = false
+            pendingChatSenders.clear()
+            chatFlushTask = null
+
+            val senderPart = when {
+                senders.size == 1 -> " Tin nhắn hiển thị từ " + senders.first() + "."
+                senders.size > 1 -> " Các tên người gửi hiển thị gồm " +
+                    senders.joinToString(", ") + "."
+                else -> " Chưa xác định được tên người gửi."
+            }
+            val countPart = if (count > 1) " Có nhiều tin nhắn cần chú ý." else ""
+            val announcement = if (danger) {
+                "Cảnh báo nguy hiểm! ScamShield phát hiện dấu hiệu lừa đảo trong cuộc trò chuyện." +
+                    senderPart + countPart +
+                    " Hãy dừng lại, không chuyển tiền và không cung cấp mã OTP."
+            } else {
+                "Cảnh báo! ScamShield phát hiện tin nhắn đáng ngờ trong cuộc trò chuyện." +
+                    senderPart + countPart +
+                    " Hãy kiểm chứng độc lập trước khi làm theo."
+            }
+            val title = if (danger) "ScamShield phát hiện dấu hiệu lừa đảo"
+                else "ScamShield phát hiện dấu hiệu đáng ngờ"
+            speakAlert(appContext ?: return, title, announcement)
         }
     }
 
