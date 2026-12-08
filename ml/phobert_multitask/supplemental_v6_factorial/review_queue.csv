@@ -9,4 +9,4 @@ C0115/9,blocks_verification,Có thúc giục; xác minh độc lập có bị ng
 C0129/9,blocks_verification,Có thúc giục; không tự suy ra blocks_verification từ pressure.,pending_independent_adjudication
 SUPV2-0216/1,secrecy,Có nội dung ngăn gọi xác minh; kiểm tra secrecy độc lập với blocks_verification.,pending_independent_adjudication
 SUPV3-0073/6,secrecy,Có hạn chót và hậu quả; kiểm tra pressure độc lập với secrecy.,pending_independent_adjudication
-SUPV3-0085/6,secrecy,Có hạn chót và hậu quả; kiểm tra pressure độc lập với secrecy.,pending_independent_adjudication
+SUPV3-0085/6,blocks_verification,Có hạn chót và hậu quả; kiểm tra riêng xem có hành vi ngăn xác minh hay không.,pending_independent_adjudication
