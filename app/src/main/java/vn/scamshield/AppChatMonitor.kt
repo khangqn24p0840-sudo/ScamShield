@@ -6,14 +6,15 @@ import org.json.JSONObject
 import java.util.UUID
 
 /**
- * Per-app opt-in preferences and a privacy-minimal false-positive review queue.
- * Feedback is never used as a training label or applied to the active model.
+ * One global opt-in for automatic monitoring of discovered messaging/social apps.
+ * Conversation profiles are created automatically from notification thread metadata.
  */
 object AppChatMonitor {
     private const val PREFS = "app_chat_monitor_v1"
     private const val CONFIGURED_APPS = "configured_apps"
+    private const val AUTO_MONITOR_ENABLED = "auto_monitor_enabled"
+    private const val AUTO_VIRUSTOTAL_ENABLED = "auto_virustotal_enabled"
 
-    /** Suggested apps plus apps the user explicitly added from the installed-app picker. */
     fun supportedPackages(context: Context): Set<String> =
         (ChatAppCatalog.discoverMessagingApps(context).map { it.packageName } +
             configuredPackages(context))
@@ -29,47 +30,60 @@ object AppChatMonitor {
         val current = configuredPackages(context).toMutableSet()
         current += packageName
         prefs(context).edit().putStringSet(CONFIGURED_APPS, current).apply()
+        ChatAccessibilityService.refreshPackageFilter(context)
     }
 
     fun appLabel(context: Context, packageName: String): String? =
         ChatAppCatalog.appLabel(context, packageName)
 
-    fun isEnabled(context: Context, packageName: String): Boolean =
-        packageName.isNotBlank() &&
-            prefs(context).getBoolean("enabled_$packageName", false)
+    fun isAutoMonitoringEnabled(context: Context): Boolean =
+        prefs(context).getBoolean(AUTO_MONITOR_ENABLED, false)
 
+    fun setAutoMonitoringEnabled(context: Context, enabled: Boolean) {
+        prefs(context).edit().apply {
+            putBoolean(AUTO_MONITOR_ENABLED, enabled)
+            if (!enabled) putBoolean(AUTO_VIRUSTOTAL_ENABLED, false)
+        }.apply()
+        ChatAccessibilityService.refreshPackageFilter(context)
+    }
+
+    fun isEnabled(context: Context, packageName: String): Boolean {
+        if (!isAutoMonitoringEnabled(context)) return false
+        return packageName in configuredPackages(context) ||
+            ChatAppCatalog.isMessagingCandidate(context, packageName)
+    }
+
+    fun enabledPackages(context: Context): Set<String> =
+        if (isAutoMonitoringEnabled(context)) supportedPackages(context) else emptySet()
+
+    fun isAutoVirusTotalEnabled(context: Context): Boolean =
+        prefs(context).getBoolean(AUTO_VIRUSTOTAL_ENABLED, false)
+
+    /** VirusTotal checks are one opt-in covering detected messaging apps, separate from chat reading. */
+    fun isVirusTotalLinkScanEnabled(context: Context, packageName: String): Boolean =
+        isEnabled(context, packageName) && isAutoVirusTotalEnabled(context)
+
+    fun setAutoVirusTotalEnabled(context: Context, enabled: Boolean) {
+        require(!enabled || isAutoMonitoringEnabled(context)) {
+            "Enable automatic chat monitoring before enabling link checks"
+        }
+        prefs(context).edit().putBoolean(AUTO_VIRUSTOTAL_ENABLED, enabled).apply()
+    }
+
+    /** Compatibility wrapper for older call sites; enabling opts into all detected apps. */
     fun setEnabled(context: Context, packageName: String, enabled: Boolean) {
         require(ChatAppCatalog.isLaunchable(context, packageName)) {
             "Unsupported or unavailable application"
         }
         addToCatalog(context, packageName)
-        prefs(context).edit().apply {
-            putBoolean("enabled_$packageName", enabled)
-            if (!enabled) putBoolean("virustotal_url_scan_$packageName", false)
-        }.apply()
-        ChatAccessibilityService.refreshPackageFilter(context)
+        setAutoMonitoringEnabled(context, enabled)
     }
-
-    fun enabledPackages(context: Context): Set<String> =
-        prefs(context).all.entries.asSequence()
-            .filter { (key, value) -> key.startsWith("enabled_") && value == true }
-            .map { (key, _) -> key.removePrefix("enabled_") }
-            .filter { ChatAppCatalog.isLaunchable(context, it) }
-            .toCollection(linkedSetOf())
-
-    /** VirusTotal URL checks are a separate per-app opt-in from local chat reading. */
-    fun isVirusTotalLinkScanEnabled(context: Context, packageName: String): Boolean =
-        isEnabled(context, packageName) &&
-            prefs(context).getBoolean("virustotal_url_scan_$packageName", false)
 
     fun setVirusTotalLinkScanEnabled(context: Context, packageName: String, enabled: Boolean) {
         require(ChatAppCatalog.isLaunchable(context, packageName)) {
             "Unsupported or unavailable application"
         }
-        require(!enabled || isEnabled(context, packageName)) {
-            "Enable visible chat monitoring before enabling URL checks"
-        }
-        prefs(context).edit().putBoolean("virustotal_url_scan_$packageName", enabled).apply()
+        setAutoVirusTotalEnabled(context, enabled)
     }
 
     fun hasExplainedConsent(context: Context, packageName: String): Boolean =
