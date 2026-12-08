@@ -190,7 +190,7 @@ class ChatAccessibilityService : AccessibilityService() {
                 val risk = ScamDetector.analyzeConversation(transcript)
                 if (risk.level < 1) return@execute
                 val eventId = AppChatMonitor.newEventId()
-                val appName = SocialListener.apps[packageName] ?: "ứng dụng nhắn tin"
+                val appName = AppChatMonitor.appLabel(this, packageName) ?: "ứng dụng nhắn tin"
                 val warning = ScamWarningCopy.fromReasons(risk.reasons)
                 val titleText = warning.title
                 val senderName = findLikelySenderName(snapshot)
