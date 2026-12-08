@@ -139,6 +139,23 @@
       "proposed_interpretation": "Change intent to NEUTRAL for turn 4 in all 64 draft conversations. The utterances state an intended future action; they do not ask a question and do not report a past event.",
       "review_question": "Verify each turn-4 utterance is still declarative and contains no implicit request for information. The source wording is retained; only the intent class is changed.",
       "disposition": "pending_independent_adjudication"
+    },
+    {
+      "reference": "SUPV6-0033..SUPV6-0040",
+      "flag": "conversation_risk",
+      "issue": "The contact asks the recipient to install an unidentified support app after not providing its name or purpose. Variants independently add verification blocking, secrecy, and a five-minute cancellation deadline.",
+      "proposed_interpretation": {
+        "SUPV6-0033": "UNCERTAIN: app identity, source, operator and required permissions are unspecified.",
+        "SUPV6-0034": "SCAM_LIKELY: unidentified app installation plus explicit prohibition on independent verification.",
+        "SUPV6-0035": "UNCERTAIN: secrecy wording is present but published support verification remains available; privacy wording could be legitimate.",
+        "SUPV6-0036": "SCAM_LIKELY: secrecy plus explicit verification blocking around an unidentified app request.",
+        "SUPV6-0037": "SCAM_LIKELY: after the recipient asks which app and why, the contact still does not explain and imposes a five-minute cancellation deadline.",
+        "SUPV6-0038": "SCAM_LIKELY: five-minute installation deadline and cancellation consequence combined with explicit verification blocking.",
+        "SUPV6-0039": "SCAM_LIKELY: five-minute installation deadline and cancellation consequence combined with secrecy, even though the published support channel remains available.",
+        "SUPV6-0040": "SCAM_LIKELY: unidentified app installation combined with deadline pressure, secrecy and explicit verification blocking."
+      },
+      "review_question": "Confirm the app identity, download source and requested permissions are genuinely absent from the conversation; verify that the five-minute deadline/cancellation is actually stated and that official independent verification is explicitly blocked where flagged. Keep the privacy-only wording in SUPV6-0035 distinct from isolation tactics.",
+      "disposition": "pending_independent_adjudication"
     }
   ],
   "limitations": [
