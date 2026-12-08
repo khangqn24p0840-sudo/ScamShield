@@ -99,7 +99,10 @@ class SocialListener : NotificationListenerService() {
             return
         }
 
-        val app = apps[sbn.packageName] ?: return
+        if (!AppChatMonitor.isEnabled(this, sbn.packageName)) return
+        val app = AppChatMonitor.appLabel(this, sbn.packageName)
+            ?: apps[sbn.packageName]
+            ?: "Ứng dụng nhắn tin"
         // Bỏ thông báo tổng hợp của nhóm; từng thông báo con mới chứa tin nhắn cụ thể.
         if (sbn.notification.flags and Notification.FLAG_GROUP_SUMMARY != 0) return
 
@@ -128,13 +131,19 @@ class SocialListener : NotificationListenerService() {
             historic.forEach { item ->
                 val body = item.text?.toString()?.trim().orEmpty()
                 if (body.isNotBlank()) {
-                    captured += IncomingMessage(item.senderPerson?.name?.toString()?.takeIf { it.isNotBlank() } ?: title.ifBlank { conversationTitle }.ifBlank { "Người gửi" }, body, item.timestamp)
+                    val person = item.senderPerson
+                    val senderName = person?.name?.toString()?.takeIf { it.isNotBlank() }
+                        ?: if (person == null) "Bạn" else title.ifBlank { conversationTitle }.ifBlank { "Người gửi" }
+                    captured += IncomingMessage(senderName, body, item.timestamp)
                 }
             }
             current.forEach { item ->
                 val body = item.text?.toString()?.trim().orEmpty()
                 if (body.isNotBlank()) {
-                    val entry = IncomingMessage(item.senderPerson?.name?.toString()?.takeIf { it.isNotBlank() } ?: title.ifBlank { conversationTitle }.ifBlank { "Người gửi" }, body, item.timestamp)
+                    val person = item.senderPerson
+                    val senderName = person?.name?.toString()?.takeIf { it.isNotBlank() }
+                        ?: if (person == null) "Bạn" else title.ifBlank { conversationTitle }.ifBlank { "Người gửi" }
+                    val entry = IncomingMessage(senderName, body, item.timestamp)
                     captured += entry
                     // Ưu tiên tin mới nhất từ phía đối thoại; không để tin do chính người dùng gửi
                     // làm mất cảnh báo cho tin đến trong cùng một payload MessagingStyle.
@@ -149,7 +158,7 @@ class SocialListener : NotificationListenerService() {
 
         // Fallback cả khi ứng dụng chỉ cung cấp lịch sử MessagingStyle nhưng không có
         // tin hiện tại. Một số phiên bản Zalo/Messenger đặt tin mới ở EXTRA_TEXT/EXTRA_BIG_TEXT.
-        if (newestIncoming == null) {
+        if (newestIncoming == null && captured.isEmpty()) {
             val body = (
                 extras.getCharSequence(Notification.EXTRA_BIG_TEXT)
                     ?: extras.getCharSequence(Notification.EXTRA_TEXT)
@@ -185,7 +194,7 @@ class SocialListener : NotificationListenerService() {
 
             val threadTitle = conversationTitle.ifBlank { title }
             val matchedTargetId = MonitorStore.findSocialTarget(
-                this, item.sender, sbn.packageName, threadTitle
+                this, item.sender, sbn.packageName, threadTitle, conversationKey
             )
             val capturedTargetId = MonitorStore.captureSocial(
                 this,
