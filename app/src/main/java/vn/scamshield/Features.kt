@@ -53,7 +53,7 @@ import java.util.Locale
     when (sub) {
         "all" -> HistoryScreen(c, 0, back)
         "blocked" -> HistoryScreen(c, 2, back)
-        "video" -> Page("Video Deepfake", back) { FacePanel(h.startFace, h.stopFace, h.pickVideo, h.aiMsg(), h.setAiMsg) }
+        "video" -> Page("Video Deepfake", back) { FacePanel(c, h.startFace, h.stopFace, h.pickVideo, h.aiMsg(), h.setAiMsg) }
         "blocklist" -> BlocklistScreen(c, back)
         "msg" -> MessageScreen(c, back, open)
         "social" -> SocialScreen(c, h, back)
@@ -61,7 +61,7 @@ import java.util.Locale
         "malware", "link" -> MalwareScreen(c, back)
         "ai" -> Page("Yêu cầu AI", back) { AiPanel(c, h.aiMsg(), h.pickImage) { h.setAiMsg(it) } }
         "family" -> FamilyChatScreen(c, back)
-        "live" -> LiveScreen(h, back)
+        "live" -> LiveScreen(c, h, back)
         "stats" -> StatsScreen(c, back)
         else -> OtherScreen(c, back)
     }
@@ -411,9 +411,11 @@ fun linkCheck(u: String): Result {
 
 // ───────────────────────── Nghe cuộc gọi ─────────────────────────
 
-@Composable fun LiveScreen(h: Hooks, back: () -> Unit) {
+@Composable fun LiveScreen(c: Context, h: Hooks, back: () -> Unit) {
     h.tick()
     var pulse by remember { mutableIntStateOf(0) }
+    val isLoggedIn = Store.str(c, "token").isNotBlank()
+    var cloudAiEnabled by remember(c) { mutableStateOf(ListenService.isCloudAiEnabled(c)) }
     LaunchedEffect(Unit) {
         while (true) {
             kotlinx.coroutines.delay(1000)
@@ -441,6 +443,27 @@ fun linkCheck(u: String): Result {
                 "Android 12 trở lên sẽ dùng bộ nhận dạng trên thiết bị nếu máy hỗ trợ. Android 9–11 hoặc máy thiếu bộ nhận dạng ngoại tuyến chỉ có thể yêu cầu ưu tiên offline; dịch vụ nhận dạng có thể bỏ qua yêu cầu này.",
                 fontSize = 10.5.sp, color = C.Dim, lineHeight = 15.sp
             )
+            Divider(color = C.Stroke)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text("Gửi lời thoại lên AI server", color = C.Text, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                    Text(
+                        "Chỉ gửi bản chép lời sau khi nhận dạng, không gửi âm thanh. Nội dung OTP, mật khẩu và số điện thoại được lọc trước khi gửi.",
+                        color = C.Sub, fontSize = 11.sp, lineHeight = 15.sp
+                    )
+                }
+                Switch(
+                    checked = cloudAiEnabled,
+                    enabled = isLoggedIn || cloudAiEnabled,
+                    onCheckedChange = {
+                        cloudAiEnabled = it
+                        ListenService.setCloudAiEnabled(c, it)
+                    }
+                )
+            }
+            if (!isLoggedIn) {
+                Text("Đăng nhập để bật phân tích lời thoại bằng AI server.", color = C.Warn, fontSize = 11.sp)
+            }
             Divider(color = C.Stroke)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
