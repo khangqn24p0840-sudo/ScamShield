@@ -413,26 +413,67 @@ fun linkCheck(u: String): Result {
 
 @Composable fun LiveScreen(h: Hooks, back: () -> Unit) {
     h.tick()
+    var pulse by remember { mutableIntStateOf(0) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            kotlinx.coroutines.delay(1000)
+            pulse++
+        }
+    }
+    val autoEnabled = h.autoListenOn()
+    val listening = ListenService.running
+    // pulse buộc giao diện cập nhật khi receiver phát hiện cuộc gọi mà Activity không nhận sự kiện.
+    pulse
     Page("Nghe cuộc gọi", back) {
         CardX {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                IconBadge(Icons.Rounded.Mic, if (ListenService.running) C.Bad else C.Mint)
+                IconBadge(Icons.Rounded.Mic, if (listening) C.Bad else C.Mint)
                 Column {
                     Text("Nghe qua loa ngoài", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = C.Text)
-                    Text("Phân tích lời thoại khi bạn bắt máy bằng loa ngoài", color = C.Dim, fontSize = 11.5.sp)
+                    Text("Phân tích lời thoại khi cuộc gọi được kết nối", color = C.Dim, fontSize = 11.5.sp)
                 }
             }
-            Text("Khi số lạ gọi tới: bắt máy, bật loa ngoài rồi bấm bắt đầu. App phân tích lời nói và cảnh báo nếu có dấu hiệu lừa đảo.",
-                fontSize = 13.sp, color = C.Sub, lineHeight = 18.sp)
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Box(Modifier.size(9.dp).background(if (ListenService.running) C.Bad else C.Faint, CircleShape))
-                Text(if (ListenService.running) "Đang nghe — phân tích lời thoại trực tiếp" else "Chưa bật",
-                    fontSize = 13.sp, color = if (ListenService.running) C.Bad else C.Sub, fontWeight = FontWeight.SemiBold)
+            Text(
+                "ScamShield dùng micro để nhận dạng lời nói. Để nghe rõ người gọi, bạn cần bật loa ngoài trong ứng dụng Điện thoại.",
+                fontSize = 13.sp, color = C.Sub, lineHeight = 18.sp
+            )
+            Divider(color = C.Stroke)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text("Tự động nghe khi có cuộc gọi", color = C.Text, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                    Text(
+                        "Bật một lần khi ScamShield đang mở. Dịch vụ sẽ chờ cuộc gọi và chỉ mở micro khi cuộc gọi kết nối.",
+                        color = C.Sub, fontSize = 11.sp, lineHeight = 15.sp
+                    )
+                }
+                Switch(checked = autoEnabled, onCheckedChange = { h.toggleAutoListen() })
             }
-            if (ListenService.running) DangerButton("Dừng nghe", leading = Icons.Rounded.Stop) { h.toggleListen() }
-            else GoldButton("Bắt đầu nghe", leading = Icons.Rounded.Mic) { h.toggleListen() }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Box(Modifier.size(9.dp).background(if (listening) C.Bad else if (autoEnabled) C.Mint else C.Faint, CircleShape))
+                Text(
+                    when {
+                        listening && autoEnabled -> "Đang nghe cuộc gọi tự động"
+                        autoEnabled -> "Đã bật — đang chờ cuộc gọi"
+                        listening -> "Đang nghe thủ công"
+                        else -> "Chưa bật nghe"
+                    },
+                    fontSize = 12.sp,
+                    color = if (listening) C.Bad else if (autoEnabled) C.Mint else C.Sub,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+            if (autoEnabled) {
+                Text(
+                    "ScamShield sẽ tự ngừng nhận dạng khi cuộc gọi kết thúc. Thông báo thường trực cho biết chế độ tự động đang bật; chạm công tắc để tắt hoàn toàn.",
+                    color = C.Sub, fontSize = 10.5.sp, lineHeight = 15.sp
+                )
+            } else if (listening) {
+                DangerButton("Dừng nghe", leading = Icons.Rounded.Stop) { h.toggleListen() }
+            } else {
+                GoldButton("Bắt đầu nghe thủ công", leading = Icons.Rounded.Mic) { h.toggleListen() }
+            }
         }
-        TipBanner("Nếu người gọi yêu cầu cài ứng dụng, nhập OTP hoặc chuyển tiền — hãy dừng lại và cúp máy ngay.")
+        TipBanner("Nếu người gọi yêu cầu cài ứng dụng, cung cấp mã xác thực hoặc chuyển tiền — hãy dừng lại và xác minh qua kênh chính thức.")
     }
 }
 
