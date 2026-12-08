@@ -198,7 +198,14 @@ class ChatAccessibilityService : AccessibilityService() {
                 }.take(700)
                 Store.log(this, if (risk.level >= 2) 2 else 1, titleText, detail)
                 Store.putStr(this, "last_chat_review_event", eventId)
-                Notifier.show(this, titleText, detail)
+                Notifier.show(
+                    this,
+                    titleText,
+                    detail,
+                    feedbackEventId = eventId,
+                    feedbackCategory = risk.reasons.take(3).joinToString("|"),
+                    feedbackConfidence = if (risk.level >= 2) "HIGH" else "MEDIUM"
+                )
                 Alerter.fire(this, risk.level)
             }
         }
