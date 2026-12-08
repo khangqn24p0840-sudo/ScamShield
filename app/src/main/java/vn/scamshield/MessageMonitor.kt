@@ -63,6 +63,7 @@ fun MessageMonitorScreen(c: Context, openSocialSettings: () -> Unit, back: () ->
 
     val targets = remember(refresh) { MonitorStore.targets(c) }
     val accessibilityServiceEnabled = remember(refresh) { ChatAccessibilityService.isServiceEnabled(c) }
+    val appChatMonitoringEnabled = remember(refresh) { AppChatMonitor.enabledPackages(c).isNotEmpty() }
     // Chỉ lấy COUNT và ba tin gần nhất của mỗi mục; không tải toàn bộ bảng 10.000 tin mỗi lần refresh.
     val targetMessageCounts = remember(refresh, targets) {
         targets.associate { it.id to MonitorStore.messageCount(c, it.id) }
@@ -351,11 +352,11 @@ fun MessageMonitorScreen(c: Context, openSocialSettings: () -> Unit, back: () ->
                     )
                     Text(
                         "Đọc chat đang mở: " + when {
-                            !screenMonitorEnabled -> "ĐANG TẮT"
+                            !appChatMonitoringEnabled -> "ĐANG TẮT"
                             !accessibilityServiceEnabled -> "CHƯA BẬT DỊCH VỤ TRỢ NĂNG"
                             else -> "ĐÃ BẬT"
                         },
-                        color = if (screenMonitorEnabled && accessibilityServiceEnabled) C.Mint else C.Warn,
+                        color = if (appChatMonitoringEnabled && accessibilityServiceEnabled) C.Mint else C.Warn,
                         fontSize = 11.sp, fontWeight = FontWeight.SemiBold
                     )
                     Text(
@@ -378,7 +379,7 @@ fun MessageMonitorScreen(c: Context, openSocialSettings: () -> Unit, back: () ->
                             color = C.Sub, fontSize = 10.sp, lineHeight = 14.sp
                         )
                     }
-                    if (!screenMonitorEnabled || !accessibilityServiceEnabled) {
+                    if (!appChatMonitoringEnabled || !accessibilityServiceEnabled) {
                         Text(
                             "Khi bạn đang mở Zalo/Messenger để nhắn trực tiếp, thông báo có thể không xuất hiện. Hãy bật “Đọc chat đang mở” và kích hoạt ScamShield trong Trợ năng Android.",
                             color = C.Sub, fontSize = 10.sp, lineHeight = 14.sp
