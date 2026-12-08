@@ -177,6 +177,9 @@ class ChatAccessibilityService : AccessibilityService() {
             .toList()
         if (visible.isEmpty()) return
 
+        // Link checks are separate opt-ins and receive URLs only, never the chat transcript.
+        AutoLinkScanner.inspectVisibleText(this, packageName, visible)
+
         val fingerprint = normalize(visible.joinToString("|").takeLast(2400))
         if (!markIfNew(recentlyCaptured, packageName + "|" + fingerprint,
                 SystemClock.elapsedRealtime(), 90_000L)) return
@@ -187,7 +190,7 @@ class ChatAccessibilityService : AccessibilityService() {
                 val risk = ScamDetector.analyzeConversation(transcript)
                 if (risk.level < 1) return@execute
                 val eventId = AppChatMonitor.newEventId()
-                val appName = SocialListener.apps[packageName] ?: "ứng dụng nhắn tin"
+                val appName = AppChatMonitor.appLabel(this, packageName) ?: "ứng dụng nhắn tin"
                 val warning = ScamWarningCopy.fromReasons(risk.reasons)
                 val titleText = warning.title
                 val senderName = findLikelySenderName(snapshot)

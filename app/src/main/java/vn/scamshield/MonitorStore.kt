@@ -328,7 +328,7 @@ object MonitorStore {
     fun addTarget(c: Context, channel: String, identifier: String, appPackage: String = ""): Boolean {
         val value = identifier.trim()
         if (value.isBlank() || channel !in setOf("sms", "social")) return false
-        if (channel == "social" && appPackage.isNotBlank() && appPackage !in SocialListener.apps) return false
+        if (channel == "social" && appPackage.isNotBlank() && !ChatAppCatalog.isLaunchable(c, appPackage)) return false
         val normalized = if (channel == "sms") Store.digits(value) else value.lowercase()
         if (normalized.isBlank()) return false
         if (targets(c).any {
@@ -482,13 +482,21 @@ object MonitorStore {
         targetId: String,
         conversationKey: String,
         body: String,
-        withinMs: Long = 120_000L
+        withinMs: Long = 120_000L,
+        sender: String? = null
     ): Boolean {
         val since = System.currentTimeMillis() - withinMs
-        return db(c).rawQuery(
-            "SELECT 1 FROM messages WHERE target_id=? AND conversation_key=? AND body=? AND timestamp>=? LIMIT 1",
-            arrayOf(targetId, conversationKey, body, since.toString())
-        ).use { it.moveToFirst() }
+        return if (sender == null) {
+            db(c).rawQuery(
+                "SELECT 1 FROM messages WHERE target_id=? AND conversation_key=? AND body=? AND timestamp>=? LIMIT 1",
+                arrayOf(targetId, conversationKey, body, since.toString())
+            ).use { it.moveToFirst() }
+        } else {
+            db(c).rawQuery(
+                "SELECT 1 FROM messages WHERE target_id=? AND conversation_key=? AND sender=? AND body=? AND timestamp>=? LIMIT 1",
+                arrayOf(targetId, conversationKey, sender, body, since.toString())
+            ).use { it.moveToFirst() }
+        }
     }
 
     fun captureSms(c: Context, sender: String, body: String, timestamp: Long): Boolean {
@@ -506,24 +514,61 @@ object MonitorStore {
         return true
     }
 
+    private fun automaticSocialTargetId(packageName: String, conversationKey: String): String =
+        "conversation_" + sha256("auto|" + packageName + "|" + conversationKey.trim().lowercase()).take(24)
+
     fun findSocialTarget(
         c: Context,
         sender: String,
         packageName: String,
-        conversationTitle: String = ""
+        conversationTitle: String = "",
+        conversationKey: String = ""
     ): String? {
+        val stableKey = conversationKey.trim()
+        val automaticId = if (stableKey.isNotBlank()) automaticSocialTargetId(packageName, stableKey) else ""
         val senderName = normalizeSocialIdentity(sender)
         val threadName = normalizeSocialIdentity(conversationTitle)
-        if (senderName.isBlank() && threadName.isBlank()) return null
         return targets(c).firstOrNull { candidate ->
-            if (candidate.channel != "social" ||
-                (candidate.appPackage.isNotBlank() && candidate.appPackage != packageName)
-            ) return@firstOrNull false
-            val wanted = normalizeSocialIdentity(candidate.identifier)
-            wanted == senderName || wanted == threadName
+            candidate.channel == "social" &&
+                candidate.appPackage == packageName &&
+                (candidate.id == automaticId ||
+                    (candidate.id.startsWith("social_") &&
+                        normalizeSocialIdentity(candidate.identifier) in setOf(senderName, threadName)))
         }?.id
     }
 
+    @Synchronized
+    private fun createAutomaticSocialTarget(
+        c: Context,
+        packageName: String,
+        conversationKey: String,
+        conversationTitle: String,
+        sender: String
+    ): MonitoredTarget {
+        val stableKey = conversationKey.trim().ifBlank {
+            packageName + "|" + conversationTitle.ifBlank { sender }
+        }
+        val id = automaticSocialTargetId(packageName, stableKey)
+        targets(c).firstOrNull { it.id == id }?.let { return it }
+
+        val displayName = conversationTitle.trim()
+            .ifBlank { sender.trim() }
+            .ifBlank { ChatAppCatalog.appLabel(c, packageName) }
+            .ifBlank { "Cuộc trò chuyện" }
+            .take(180)
+        val values = ContentValues().apply {
+            put("id", id)
+            put("channel", "social")
+            put("identifier", displayName)
+            put("created_at", System.currentTimeMillis())
+            put("app_package", packageName.take(120))
+        }
+        db(c).insertWithOnConflict("targets", null, values, SQLiteDatabase.CONFLICT_IGNORE)
+        return targets(c).firstOrNull { it.id == id }
+            ?: MonitoredTarget(id, "social", displayName, System.currentTimeMillis(), packageName)
+    }
+
+    @Synchronized
     fun captureSocial(
         c: Context,
         sender: String,
@@ -533,25 +578,23 @@ object MonitorStore {
         conversationTitle: String = "",
         conversationKey: String = ""
     ): String? {
-        val senderName = normalizeSocialIdentity(sender)
-        val threadName = normalizeSocialIdentity(conversationTitle)
-        if (senderName.isBlank() && threadName.isBlank()) return null
-        val target = targets(c).firstOrNull { candidate ->
-            if (candidate.channel != "social" ||
-                (candidate.appPackage.isNotBlank() && candidate.appPackage != packageName)
-            ) return@firstOrNull false
-            val wanted = normalizeSocialIdentity(candidate.identifier)
-            // So khớp chính xác sau khi chuẩn hóa dấu tiếng Việt, khoảng trắng và dấu câu.
-            // Không dùng contains/fuzzy match để tránh thu thập nhầm cuộc trò chuyện khác.
-            wanted == senderName || wanted == threadName
-        } ?: return null
+        if (body.isBlank() || packageName.isBlank()) return null
         val stableKey = conversationKey.trim().ifBlank {
             packageName + "|" + conversationTitle.ifBlank { sender }
         }
-        if (hasRecentDuplicate(c, target.id, stableKey, body)) return null
+        val targetId = findSocialTarget(
+            c, sender, packageName, conversationTitle, stableKey
+        )
+        val target = targetId?.let { id -> targets(c).firstOrNull { it.id == id } }
+            ?: createAutomaticSocialTarget(
+                c, packageName, stableKey, conversationTitle, sender
+            )
+
+        val threadTitle = conversationTitle.trim().ifBlank { target.identifier }
+        if (hasRecentDuplicate(c, target.id, stableKey, body, sender = sender)) return null
         val inserted = saveMessage(c, MonitoredMessage(
-            "", target.id, "social", sender.ifBlank { conversationTitle }, body, timestamp,
-            packageName, stableKey, conversationTitle
+            "", target.id, "social", sender.ifBlank { threadTitle }, body, timestamp,
+            packageName, stableKey, threadTitle
         ))
         return if (inserted) target.id else null
     }

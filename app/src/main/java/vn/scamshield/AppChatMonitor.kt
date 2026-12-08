@@ -6,36 +6,96 @@ import org.json.JSONObject
 import java.util.UUID
 
 /**
- * Per-app opt-in preferences and a privacy-minimal false-positive review queue.
- * Feedback is never used as a training label or applied to the active model.
+ * One global opt-in for automatic monitoring of discovered messaging/social apps.
+ * Conversation profiles are created automatically from notification thread metadata.
  */
 object AppChatMonitor {
     private const val PREFS = "app_chat_monitor_v1"
-    private val supported = setOf("com.zing.zalo", "com.facebook.orca")
+    private const val CONFIGURED_APPS = "configured_apps"
+    private const val AUTO_MONITOR_ENABLED = "auto_monitor_enabled"
+    private const val AUTO_VIRUSTOTAL_ENABLED = "auto_virustotal_enabled"
 
-    fun supportedPackages(): Set<String> = supported
+    fun supportedPackages(context: Context): Set<String> =
+        (ChatAppCatalog.discoverMessagingApps(context).map { it.packageName } +
+            configuredPackages(context))
+            .filterTo(linkedSetOf()) { ChatAppCatalog.isLaunchable(context, it) }
 
-    fun isEnabled(context: Context, packageName: String): Boolean =
-        packageName in supported && prefs(context).getBoolean("enabled_$packageName", false)
+    fun configuredPackages(context: Context): Set<String> =
+        prefs(context).getStringSet(CONFIGURED_APPS, emptySet()).orEmpty().toSet()
 
-    fun setEnabled(context: Context, packageName: String, enabled: Boolean) {
-        require(packageName in supported) { "Unsupported chat application" }
-        prefs(context).edit().putBoolean("enabled_$packageName", enabled).apply()
+    fun addToCatalog(context: Context, packageName: String) {
+        require(ChatAppCatalog.isLaunchable(context, packageName)) {
+            "Application is not installed or does not have a launcher activity"
+        }
+        val current = configuredPackages(context).toMutableSet()
+        current += packageName
+        prefs(context).edit().putStringSet(CONFIGURED_APPS, current).apply()
         ChatAccessibilityService.refreshPackageFilter(context)
     }
 
+    fun appLabel(context: Context, packageName: String): String? =
+        ChatAppCatalog.appLabel(context, packageName)
+
+    fun isAutoMonitoringEnabled(context: Context): Boolean =
+        prefs(context).getBoolean(AUTO_MONITOR_ENABLED, false)
+
+    fun setAutoMonitoringEnabled(context: Context, enabled: Boolean) {
+        prefs(context).edit().apply {
+            putBoolean(AUTO_MONITOR_ENABLED, enabled)
+            if (!enabled) putBoolean(AUTO_VIRUSTOTAL_ENABLED, false)
+        }.apply()
+        ChatAccessibilityService.refreshPackageFilter(context)
+    }
+
+    fun isEnabled(context: Context, packageName: String): Boolean {
+        if (!isAutoMonitoringEnabled(context)) return false
+        return packageName in configuredPackages(context) ||
+            ChatAppCatalog.isMessagingCandidate(context, packageName)
+    }
+
     fun enabledPackages(context: Context): Set<String> =
-        supported.filterTo(linkedSetOf()) { isEnabled(context, it) }
+        if (isAutoMonitoringEnabled(context)) supportedPackages(context) else emptySet()
+
+    fun isAutoVirusTotalEnabled(context: Context): Boolean =
+        prefs(context).getBoolean(AUTO_VIRUSTOTAL_ENABLED, false)
+
+    /** VirusTotal checks are one opt-in covering detected messaging apps, separate from chat reading. */
+    fun isVirusTotalLinkScanEnabled(context: Context, packageName: String): Boolean =
+        isEnabled(context, packageName) && isAutoVirusTotalEnabled(context)
+
+    fun setAutoVirusTotalEnabled(context: Context, enabled: Boolean) {
+        require(!enabled || isAutoMonitoringEnabled(context)) {
+            "Enable automatic chat monitoring before enabling link checks"
+        }
+        prefs(context).edit().putBoolean(AUTO_VIRUSTOTAL_ENABLED, enabled).apply()
+    }
+
+    /** Compatibility wrapper for older call sites; enabling opts into all detected apps. */
+    fun setEnabled(context: Context, packageName: String, enabled: Boolean) {
+        require(ChatAppCatalog.isLaunchable(context, packageName)) {
+            "Unsupported or unavailable application"
+        }
+        addToCatalog(context, packageName)
+        setAutoMonitoringEnabled(context, enabled)
+    }
+
+    fun setVirusTotalLinkScanEnabled(context: Context, packageName: String, enabled: Boolean) {
+        require(ChatAppCatalog.isLaunchable(context, packageName)) {
+            "Unsupported or unavailable application"
+        }
+        setAutoVirusTotalEnabled(context, enabled)
+    }
 
     fun hasExplainedConsent(context: Context, packageName: String): Boolean =
-        packageName in supported && prefs(context).getBoolean("explained_$packageName", false)
+        packageName.isNotBlank() && prefs(context).getBoolean("explained_$packageName", false)
 
     fun setExplainedConsent(context: Context, packageName: String, accepted: Boolean) {
-        require(packageName in supported)
+        require(packageName.isNotBlank())
         prefs(context).edit().putBoolean("explained_$packageName", accepted).apply()
     }
 
-    private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    private fun prefs(context: Context) =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
     /**
      * Stores only opaque event metadata and the user's response. No message text, contact,

@@ -38,32 +38,43 @@ fun MessageMonitorScreen(c: Context, openSocialSettings: () -> Unit, back: () ->
     var message by remember { mutableStateOf("") }
     var autoContextEnabled by remember { mutableStateOf(ConversationAiMonitor.isEnabled(c)) }
     var askAutoContextConsent by remember { mutableStateOf(false) }
+    var askAutoMonitorConsent by remember { mutableStateOf(false) }
+    var askVirusTotalConsent by remember { mutableStateOf(false) }
     var importTargetId by remember { mutableStateOf("") }
-    var socialAppPackage by remember { mutableStateOf("") }
-    var appExpanded by remember { mutableStateOf(false) }
-    var askNotificationAccess by remember { mutableStateOf(false) }
     var journalTarget by remember { mutableStateOf<MonitoredTarget?>(null) }
     var aiAnalysisLoading by remember { mutableStateOf(false) }
     var aiAnalysisMessage by remember { mutableStateOf("") }
-    var pendingAppConsent by remember { mutableStateOf("") }
 
-    val installedSocialApps = remember(c) {
-        SocialListener.apps.entries.filter { it.key in AppChatMonitor.supportedPackages() }.mapNotNull { (pkg, _) ->
-            runCatching {
-                val info = c.packageManager.getApplicationInfo(pkg, 0)
-                pkg to c.packageManager.getApplicationLabel(info).toString()
-            }.getOrNull()
-        }.distinctBy { it.first }.sortedBy { it.second.lowercase() }
+    var showAppPicker by remember { mutableStateOf(false) }
+    var appPickerQuery by remember { mutableStateOf("") }
+    var appCatalogRefresh by remember { mutableIntStateOf(0) }
+
+    val allLaunchableApps = remember(c, appCatalogRefresh) {
+        ChatAppCatalog.installedLaunchableApps(c)
     }
-    LaunchedEffect(installedSocialApps) {
-        if (socialAppPackage.isBlank() || installedSocialApps.none { it.first == socialAppPackage }) {
-            socialAppPackage = installedSocialApps.firstOrNull()?.first.orEmpty()
+    val installedSocialApps = remember(c, appCatalogRefresh) {
+        val byPackage = allLaunchableApps.associateBy { it.packageName }
+        val discovered = ChatAppCatalog.discoverMessagingApps(c, allLaunchableApps)
+            .map { it.packageName to it.label }
+        val configured = AppChatMonitor.configuredPackages(c).mapNotNull { pkg ->
+            byPackage[pkg]?.let { it.packageName to it.label }
         }
+        (discovered + configured).distinctBy { it.first }
+            .sortedBy { it.second.lowercase() }
     }
-
+    val appPickerChoices = remember(allLaunchableApps, installedSocialApps, appPickerQuery) {
+        val alreadyListed = installedSocialApps.map { it.first }.toSet()
+        allLaunchableApps.filter { app ->
+            app.packageName !in alreadyListed &&
+                (appPickerQuery.isBlank() ||
+                    app.label.contains(appPickerQuery, ignoreCase = true) ||
+                    app.packageName.contains(appPickerQuery, ignoreCase = true))
+        }.take(120)
+    }
     val targets = remember(refresh) { MonitorStore.targets(c) }
     val accessibilityServiceEnabled = remember(refresh) { ChatAccessibilityService.isServiceEnabled(c) }
-    val appChatMonitoringEnabled = remember(refresh) { AppChatMonitor.enabledPackages(c).isNotEmpty() }
+    val appChatMonitoringEnabled = remember(refresh) { AppChatMonitor.isAutoMonitoringEnabled(c) }
+    val autoVirusTotalEnabled = remember(refresh) { AppChatMonitor.isAutoVirusTotalEnabled(c) }
     // Chỉ lấy COUNT và ba tin gần nhất của mỗi mục; không tải toàn bộ bảng 10.000 tin mỗi lần refresh.
     val targetMessageCounts = remember(refresh, targets) {
         targets.associate { it.id to MonitorStore.messageCount(c, it.id) }
@@ -153,19 +164,68 @@ fun MessageMonitorScreen(c: Context, openSocialSettings: () -> Unit, back: () ->
             modifier = Modifier.fillMaxWidth().border(1.dp, Color(0xFFD6E6FA), RoundedCornerShape(18.dp))
         ) {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Bảo vệ chat tự động theo ứng dụng", color = C.Text, fontWeight = FontWeight.Bold)
-                Text("Không cần chọn từng người. Khi bật, ScamShield chỉ phân tích văn bản đang hiển thị trong Zalo hoặc Messenger; không chụp màn hình và không lưu nội dung chat thô.", color = C.Sub, fontSize = 11.sp)
-                installedSocialApps.forEach { (pkg, label) ->
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(label, modifier = Modifier.weight(1f), color = C.Text)
-                        Switch(
-                            checked = AppChatMonitor.isEnabled(c, pkg),
-                            onCheckedChange = { enabled ->
-                                if (!enabled) AppChatMonitor.setEnabled(c, pkg, false)
-                                else pendingAppConsent = pkg
-                            }
+                Text("Bảo vệ chat tự động", color = C.Text, fontWeight = FontWeight.Bold)
+                Text(
+                    "Chỉ cần đồng ý một lần. ScamShield tự theo dõi các ứng dụng nhắn tin/mạng xã hội đã phát hiện và tự tạo hồ sơ riêng cho từng cuộc trò chuyện mới; không cần nhập tên từng người hay chọn từng app.",
+                    color = C.Sub, fontSize = 11.sp, lineHeight = 15.sp
+                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text("Tự động theo dõi hội thoại", color = C.Text, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                        Text(
+                            if (appChatMonitoringEnabled) "Đang bật cho " + installedSocialApps.size + " ứng dụng được phát hiện"
+                            else "Đang tắt — chưa đọc nội dung chat",
+                            color = C.Sub, fontSize = 10.sp
                         )
                     }
+                    Switch(
+                        checked = appChatMonitoringEnabled,
+                        onCheckedChange = { enabled ->
+                            if (!enabled) {
+                                AppChatMonitor.setAutoMonitoringEnabled(c, false)
+                                refresh++
+                                message = "Đã tắt giám sát tự động tất cả ứng dụng chat."
+                            } else {
+                                askAutoMonitorConsent = true
+                            }
+                        }
+                    )
+                }
+                Text(
+                    "Ứng dụng dự kiến: " + installedSocialApps.take(10).joinToString(", ") { it.second } +
+                        if (installedSocialApps.size > 10) " và " + (installedSocialApps.size - 10) + " ứng dụng khác" else "",
+                    color = C.Sub, fontSize = 10.sp, lineHeight = 14.sp
+                )
+                OutlinedButton(
+                    onClick = { appPickerQuery = ""; appCatalogRefresh++; showAppPicker = true },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("Không thấy ứng dụng? Thêm ứng dụng đã cài") }
+                Text(
+                    "Trợ năng chỉ đọc chữ đang hiển thị mà ứng dụng cho phép truy cập. Quyền thông báo chỉ cung cấp nội dung mới mà ứng dụng đưa vào thông báo; không thể mở kho lịch sử riêng của ứng dụng.",
+                    color = C.Sub, fontSize = 10.sp, lineHeight = 14.sp
+                )
+                Divider(color = C.Stroke)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text("Tự động kiểm tra link bằng VirusTotal", color = C.Text, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                        Text(
+                            if (autoVirusTotalEnabled) "Đang kiểm tra link trong các app được giám sát"
+                            else "Cần bật riêng vì URL được gửi tới dịch vụ bên ngoài",
+                            color = C.Sub, fontSize = 10.sp
+                        )
+                    }
+                    Switch(
+                        checked = autoVirusTotalEnabled,
+                        enabled = appChatMonitoringEnabled,
+                        onCheckedChange = { enabled ->
+                            if (!enabled) {
+                                AppChatMonitor.setAutoVirusTotalEnabled(c, false)
+                                refresh++
+                            } else {
+                                askVirusTotalConsent = true
+                            }
+                        }
+                    )
                 }
                 if (!accessibilityServiceEnabled) {
                     OutlinedButton(onClick = { c.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }) {
@@ -174,22 +234,112 @@ fun MessageMonitorScreen(c: Context, openSocialSettings: () -> Unit, back: () ->
                 }
             }
         }
-        if (pendingAppConsent.isNotBlank()) {
-            val pkg = pendingAppConsent
-            val label = SocialListener.apps[pkg] ?: "ứng dụng chat"
+        if (showAppPicker) {
             AlertDialog(
-                onDismissRequest = { pendingAppConsent = "" },
-                title = { Text("Bật phân tích chat trong " + label + "?") },
-                text = { Text("ScamShield sẽ đọc văn bản không phải ô nhập đang hiển thị khi ứng dụng ở trước màn hình. Không quét ứng dụng khác. Bạn có thể tắt bất cứ lúc nào.", color = C.Sub) },
+                onDismissRequest = { showAppPicker = false },
+                title = { Text("Chọn ứng dụng đã cài") },
+                text = {
+                    Column(
+                        Modifier.fillMaxWidth().heightIn(max = 440.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedTextField(
+                            value = appPickerQuery,
+                            onValueChange = { appPickerQuery = it },
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true,
+                            label = { Text("Tìm theo tên ứng dụng") }
+                        )
+                        if (appPickerChoices.isEmpty()) {
+                            Text(
+                                "Không còn ứng dụng phù hợp trong danh sách. Các ứng dụng đã được thêm sẽ xuất hiện ở phần trên.",
+                                color = C.Sub,
+                                fontSize = 12.sp
+                            )
+                        } else {
+                            LazyColumn(
+                                Modifier.fillMaxWidth().heightIn(max = 340.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                itemsIndexed(appPickerChoices) { _, app ->
+                                    Row(
+                                        Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(Modifier.weight(1f)) {
+                                            Text(app.label, color = C.Text, fontSize = 13.sp)
+                                            Text(app.packageName, color = C.Sub, fontSize = 9.sp)
+                                        }
+                                        TextButton(onClick = {
+                                            AppChatMonitor.addToCatalog(c, app.packageName)
+                                            appCatalogRefresh++
+                                            showAppPicker = false
+                                            appPickerQuery = ""
+                                            refresh++
+                                            message = "Đã thêm " + app.label + ". Ứng dụng này sẽ được đưa vào phạm vi tự theo dõi khi công tắc giám sát chung đang bật."
+                                        }) { Text("Thêm") }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = { showAppPicker = false }) { Text("Đóng") }
+                }
+            )
+        }
+
+        if (askAutoMonitorConsent) {
+            AlertDialog(
+                onDismissRequest = { askAutoMonitorConsent = false },
+                title = { Text("Bật theo dõi chat tự động?") },
+                text = {
+                    Text(
+                        "Sau khi đồng ý, ScamShield sẽ theo dõi thông báo mới từ các ứng dụng nhắn tin/mạng xã hội được phát hiện và đọc phần chữ đang hiển thị khi bạn mở các ứng dụng đó. ScamShield tự tạo hồ sơ cho từng cuộc trò chuyện theo thông tin mà ứng dụng cung cấp; bạn không cần nhập tên người gửi hoặc thêm từng người. " +
+                            "ScamShield không truy cập cơ sở dữ liệu riêng, không lấy toàn bộ lịch sử cũ và không chụp màn hình. Nội dung đọc được được lưu trên thiết bị và phân tích ngay trên máy. Việc gửi ngữ cảnh tới AI server là một tùy chọn riêng. Bạn có thể tắt giám sát bất cứ lúc nào.",
+                        color = C.Sub
+                    )
+                },
                 confirmButton = {
                     TextButton(onClick = {
-                        AppChatMonitor.setExplainedConsent(c, pkg, true)
-                        AppChatMonitor.setEnabled(c, pkg, true)
-                        pendingAppConsent = ""
-                        if (!ChatAccessibilityService.isServiceEnabled(c)) c.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                        askAutoMonitorConsent = false
+                        AppChatMonitor.setAutoMonitoringEnabled(c, true)
+                        refresh++
+                        message = "Đã bật theo dõi tự động. ScamShield sẽ tạo hồ sơ khi nhận được thông tin cuộc trò chuyện mới."
+                        if (!SocialListener.enabled(c)) {
+                            openSocialSettings()
+                        } else if (!ChatAccessibilityService.isServiceEnabled(c)) {
+                            c.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                        }
                     }) { Text("Đồng ý và bật") }
                 },
-                dismissButton = { TextButton(onClick = { pendingAppConsent = "" }) { Text("Để sau") } }
+                dismissButton = {
+                    TextButton(onClick = { askAutoMonitorConsent = false }) { Text("Để sau") }
+                }
+            )
+        }
+        if (askVirusTotalConsent) {
+            AlertDialog(
+                onDismissRequest = { askVirusTotalConsent = false },
+                title = { Text("Bật kiểm tra link tự động?") },
+                text = {
+                    Text(
+                        "ScamShield chỉ gửi URL được trích xuất từ nội dung chat đã hiển thị, không gửi đoạn hội thoại, tên người gửi hay ảnh. URL được gửi qua máy chủ ScamShield tới VirusTotal; dịch vụ này có thể lưu và chia sẻ URL trong tập dữ liệu cộng đồng. ScamShield bỏ qua URL có tham số hoặc dấu hiệu chứa mã riêng tư, nhưng bạn không nên chia sẻ link mời hoặc link cá nhân. Kết quả không phát hiện không chứng minh link an toàn. Có thể tắt bất cứ lúc nào.",
+                        color = C.Sub
+                    )
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        AppChatMonitor.setAutoVirusTotalEnabled(c, true)
+                        askVirusTotalConsent = false
+                        refresh++
+                        message = "Đã bật kiểm tra link tự động cho các ứng dụng đang được giám sát."
+                    }) { Text("Đồng ý và bật") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { askVirusTotalConsent = false }) { Text("Để sau") }
+                }
             )
         }
         if (Build.VERSION.SDK_INT >= 33 && !notificationPermissionGranted) {
@@ -221,64 +371,37 @@ fun MessageMonitorScreen(c: Context, openSocialSettings: () -> Unit, back: () ->
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilterChip(selected = channel == "sms", onClick = { channel = "sms" }, label = { Text("SMS") },
                         leadingIcon = { Icon(Icons.Rounded.Sms, null) })
-                    FilterChip(selected = channel == "social", onClick = {
-                        channel = "social"
-                        if (!SocialListener.enabled(c)) askNotificationAccess = true
-                    }, label = { Text("Mạng xã hội") },
+                    FilterChip(selected = channel == "social", onClick = { channel = "social" }, label = { Text("Mạng xã hội") },
                         leadingIcon = { Icon(Icons.Rounded.Forum, null) })
                 }
                 if (channel == "social") {
-                    Text("Chọn ứng dụng", color = C.Text, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                    ExposedDropdownMenuBox(expanded = appExpanded, onExpandedChange = { appExpanded = it }) {
-                        OutlinedTextField(
-                            value = installedSocialApps.firstOrNull { it.first == socialAppPackage }?.second
-                                ?: if (installedSocialApps.isEmpty()) "Không tìm thấy ứng dụng hỗ trợ" else "Chọn ứng dụng",
-                            onValueChange = {},
-                            readOnly = true,
-                            modifier = Modifier.fillMaxWidth().menuAnchor(),
-                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = appExpanded) },
-                            enabled = installedSocialApps.isNotEmpty(),
-                            colors = ExposedDropdownMenuDefaults.outlinedTextFieldColors()
-                        )
-                        ExposedDropdownMenu(expanded = appExpanded, onDismissRequest = { appExpanded = false }) {
-                            installedSocialApps.forEach { (pkg, label) ->
-                                DropdownMenuItem(text = { Text(label) }, onClick = {
-                                    socialAppPackage = pkg
-                                    appExpanded = false
-                                })
-                            }
-                        }
-                    }
                     Text(
-                        "Chọn đúng ứng dụng nhận tin nhắn: thông báo từ Zalo phải theo dõi bằng Zalo, không phải Facebook. Tên người gửi hoặc tên nhóm cũng phải khớp chính xác.",
+                        "Không cần chọn ứng dụng hoặc nhập tên từng người. Khi theo dõi tự động được bật và các quyền đã cấp, ScamShield tự tạo hồ sơ theo từng cuộc trò chuyện khi có thông báo mới.",
                         color = C.Sub, fontSize = 11.sp, lineHeight = 15.sp
                     )
-                }
-                OutlinedTextField(
-                    value = identifier, onValueChange = { identifier = it },
-                    modifier = Modifier.fillMaxWidth(), singleLine = true,
-                    label = { Text(if (channel == "sms") "Số điện thoại người gửi" else "Tên người gửi hiển thị trong thông báo") },
-                    placeholder = { Text(if (channel == "sms") "Ví dụ: 09xxxxxxxx" else "Ví dụ: Nguyen Van A") }
-                )
-                if (channel == "social") {
                     Text(
-                        "Nhập chính xác tên người gửi hoặc tiêu đề nhóm/cuộc trò chuyện đang hiện trên thông báo. Android không cho ScamShield xem danh sách tài khoản đăng nhập hay toàn bộ lịch sử chat riêng.",
+                        "Các hồ sơ xuất hiện bên dưới sau khi có tin nhắn mới. Cuộc trò chuyện không gửi thông báo có thể chỉ được phân tích phần chữ nhìn thấy khi bạn mở ứng dụng.",
                         color = C.Sub, fontSize = 11.sp, lineHeight = 15.sp
                     )
+                } else {
+                    OutlinedTextField(
+                        value = identifier, onValueChange = { identifier = it },
+                        modifier = Modifier.fillMaxWidth(), singleLine = true,
+                        label = { Text("Số điện thoại người gửi") },
+                        placeholder = { Text("Ví dụ: 09xxxxxxxx") }
+                    )
+                    Button(
+                        onClick = {
+                            val ok = MonitorStore.addTarget(c, "sms", identifier)
+                            message = if (ok) "Đã thêm số điện thoại. Tin nhắn mới sẽ được theo dõi tự động."
+                                else "Không thêm được: hãy kiểm tra số điện thoại hoặc đối tượng đã tồn tại."
+                            identifier = ""
+                            refresh++
+                        },
+                        enabled = identifier.trim().isNotEmpty(),
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Icon(Icons.Rounded.Add, null); Spacer(Modifier.width(7.dp)); Text("Thêm số điện thoại SMS") }
                 }
-                Button(
-                    onClick = {
-                        val ok = MonitorStore.addTarget(c, channel, identifier, if (channel == "social") socialAppPackage else "")
-                        ChatAccessibilityService.refreshPackageFilter(c)
-                        message = if (ok) "Đã thêm đối tượng theo dõi. Dữ liệu mới sẽ được lưu cục bộ trên máy."
-                            else "Không thêm được: hãy kiểm tra nội dung hoặc đối tượng đã tồn tại."
-                        identifier = ""
-                        refresh++
-                    },
-                    enabled = identifier.trim().isNotEmpty() &&
-                        (channel != "social" || socialAppPackage.isNotBlank()),
-                    modifier = Modifier.fillMaxWidth()
-                ) { Icon(Icons.Rounded.Add, null); Spacer(Modifier.width(7.dp)); Text("Thêm đối tượng theo dõi") }
             }
         }
 
@@ -291,9 +414,9 @@ fun MessageMonitorScreen(c: Context, openSocialSettings: () -> Unit, back: () ->
                 Text("Quyền truy cập và giới hạn", color = C.Text, fontWeight = FontWeight.Bold)
                 Text("• SMS: nhập lịch sử tin nhắn đến của số bạn đã thêm, sau khi cấp quyền đọc SMS. Bộ theo dõi giữ tối đa 10.000 tin nhắn gần nhất trên thiết bị.",
                     color = C.Sub, fontSize = 12.sp, lineHeight = 17.sp)
-                Text("• Mạng xã hội: chỉ đọc nội dung được hiển thị trong thông báo mới sau khi bạn tự bật quyền Truy cập thông báo. Android không cho ScamShield xem danh sách tài khoản đăng nhập hoặc toàn bộ lịch sử chat cũ trong Zalo/Messenger.",
+                Text("• Chat: sau khi bật giám sát tự động và cấp quyền Truy cập thông báo + Trợ năng, ScamShield tự gom tin mới theo từng cuộc trò chuyện trong các ứng dụng được phát hiện. Android không cho ScamShield xem toàn bộ lịch sử chat cũ hoặc nội dung bị ứng dụng che giấu.",
                     color = C.Sub, fontSize = 12.sp, lineHeight = 17.sp)
-                Text("• Bạn chọn ứng dụng và nhập chính xác tên người gửi hoặc tiêu đề nhóm/cuộc trò chuyện. Chỉ tin khớp ứng dụng và tên đã chọn mới được lưu vào hồ sơ theo dõi.",
+                Text("• Không cần chọn người hay nhóm. Hồ sơ được tạo tự động từ tên/định danh cuộc trò chuyện mà ứng dụng đưa vào thông báo; nếu ứng dụng không công bố định danh này, việc gom nhóm có thể không chính xác.",
                     color = C.Sub, fontSize = 12.sp, lineHeight = 17.sp)
                 Text("• Mỗi tin nhắn mới trong hồ sơ theo dõi được ScamShield tự đánh giá ngay trên thiết bị và lưu kết quả vào nhật ký. Cảnh báo cũng tự động xuất hiện khi phát hiện dấu hiệu. Nếu bật phân tích ngữ cảnh tự động, tối đa 12 tin gần nhất của đúng cuộc trò chuyện có thể được gửi tới máy chủ để AI hiểu thêm ngữ cảnh.",
                     color = C.Sub, fontSize = 12.sp, lineHeight = 17.sp)
@@ -381,7 +504,7 @@ fun MessageMonitorScreen(c: Context, openSocialSettings: () -> Unit, back: () ->
                     }
                     if (!appChatMonitoringEnabled || !accessibilityServiceEnabled) {
                         Text(
-                            "Khi bạn đang mở Zalo/Messenger để nhắn trực tiếp, thông báo có thể không xuất hiện. Hãy bật “Đọc chat đang mở” và kích hoạt ScamShield trong Trợ năng Android.",
+                            "Khi bạn đang mở ứng dụng chat, thông báo có thể không xuất hiện. Hãy bật Trợ năng Android để ScamShield phân tích phần chữ đang hiển thị trong các ứng dụng được giám sát.",
                             color = C.Sub, fontSize = 10.sp, lineHeight = 14.sp
                         )
                     }
@@ -414,7 +537,7 @@ fun MessageMonitorScreen(c: Context, openSocialSettings: () -> Unit, back: () ->
                             Text(target.identifier, color = C.Text, fontWeight = FontWeight.Bold)
                             Text(
                                 if (target.channel == "sms") "SMS"
-                                else "Ứng dụng: " + (SocialListener.apps[target.appPackage] ?: "Mạng xã hội"),
+                                else "Ứng dụng: " + (AppChatMonitor.appLabel(c, target.appPackage) ?: "Mạng xã hội"),
                                 color = C.Sub, fontSize = 11.sp
                             )
                         }
@@ -647,28 +770,5 @@ fun MessageMonitorScreen(c: Context, openSocialSettings: () -> Unit, back: () ->
             )
         }
 
-        if (askNotificationAccess) {
-            AlertDialog(
-                onDismissRequest = { askNotificationAccess = false },
-                title = { Text("Cho phép ScamShield đọc thông báo?") },
-                text = {
-                    Text(
-                        "Để theo dõi tin nhắn mới từ ứng dụng bạn chọn, ScamShield cần quyền Truy cập thông báo của Android. " +
-                            "Đây là quyền ở cấp dịch vụ và có thể cho phép ScamShield nhận thông báo từ nhiều ứng dụng. " +
-                            "Hồ sơ theo dõi chỉ lưu tin nhắn khớp với ứng dụng và tên người gửi bạn chọn; tính năng cảnh báo lừa đảo riêng có thể phân tích thông báo từ các ứng dụng xã hội được hỗ trợ để cảnh báo ngay trên máy. " +
-                            "Nội dung không tự gửi lên máy chủ. Bạn có thể tắt quyền này bất cứ lúc nào trong Cài đặt."
-                    )
-                },
-                confirmButton = {
-                    TextButton(onClick = {
-                        askNotificationAccess = false
-                        openSocialSettings()
-                    }) { Text("Mở cài đặt") }
-                },
-                dismissButton = {
-                    TextButton(onClick = { askNotificationAccess = false }) { Text("Để sau") }
-                }
-            )
-        }
     }
 }
