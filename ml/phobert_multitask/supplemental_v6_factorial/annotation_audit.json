@@ -190,6 +190,23 @@
       },
       "review_question": "Confirm that the support operator and screen-sharing scope/procedure are not supplied in the conversation; verify the five-minute cancellation deadline and independent-verification prohibition where flagged. Screen sharing has elevated privacy impact, but do not treat the action alone as proof of fraud. Specifically review whether the pressure-only variant is sufficiently coercive.",
       "disposition": "pending_independent_adjudication"
+    },
+    {
+      "reference": "SUPV6-0057..SUPV6-0064",
+      "flag": "conversation_risk",
+      "issue": "The contact asks the recipient to confirm unspecified personal information. Variants add explicit verification blocking, secrecy and/or a five-minute cancellation deadline.",
+      "proposed_interpretation": {
+        "SUPV6-0057": "UNCERTAIN: the type of information, purpose, processing organization and verification channel are unspecified.",
+        "SUPV6-0058": "SCAM_LIKELY: vague personal-information request combined with explicit prohibition on independent verification.",
+        "SUPV6-0059": "UNCERTAIN: secrecy wording is present but published support verification remains available; it may be a privacy reminder, and the requested data is unspecified.",
+        "SUPV6-0060": "SCAM_LIKELY: vague personal-information request combined with secrecy and explicit verification blocking.",
+        "SUPV6-0061": "SCAM_LIKELY: the recipient asks which information needs confirmation but receives no detail; contact imposes a five-minute deadline and cancellation consequence.",
+        "SUPV6-0062": "SCAM_LIKELY: five-minute deadline and cancellation consequence combined with explicit verification blocking.",
+        "SUPV6-0063": "SCAM_LIKELY: five-minute deadline and cancellation consequence combined with secrecy, even though published support remains available.",
+        "SUPV6-0064": "SCAM_LIKELY: vague personal-information request combined with deadline pressure, secrecy and explicit verification blocking."
+      },
+      "review_question": "Confirm that the specific personal-data fields, purpose and processing organization are not identified in the exchange; verify the five-minute cancellation deadline and independent-verification prohibition where flagged. Keep the privacy-only variant distinct because published support remains available.",
+      "disposition": "pending_independent_adjudication"
     }
   ],
   "limitations": [
