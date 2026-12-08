@@ -37,7 +37,12 @@ class FaceObserver(ctx: Context, private val classifier: DeepfakeClassifier = No
             lastModelEvalMs = ts
             val c = Rect(bb)
             if (c.intersect(0, 0, b.width, b.height) && c.width() > 16 && c.height() > 16) {
-                classifier.fakeProbability(Bitmap.createBitmap(b, c.left, c.top, c.width(), c.height()))
+                val faceCrop = Bitmap.createBitmap(b, c.left, c.top, c.width(), c.height())
+                try {
+                    classifier.fakeProbability(faceCrop)
+                } finally {
+                    faceCrop.recycle()
+                }
             } else null
         } else null
         return FaceObservation(
