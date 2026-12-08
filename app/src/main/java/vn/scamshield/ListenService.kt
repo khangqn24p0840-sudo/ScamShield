@@ -24,8 +24,11 @@ class ListenService : Service() {
         val nm = getSystemService(NotificationManager::class.java)
         if (Build.VERSION.SDK_INT >= 26) nm.createNotificationChannel(NotificationChannel("listen", "Đang nghe cuộc gọi", NotificationManager.IMPORTANCE_LOW))
         val b = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, "listen") else Notification.Builder(this)
+        val cloudAi = Store.flag(this, "voice_ai_cloud") && Store.str(this, "token").isNotBlank()
+        val statusText = if (cloudAi) "Bản chép lời được gửi qua máy chủ để AI kiểm tra. Hãy bật loa ngoài."
+                         else "Chỉ phân tích trên thiết bị. Hãy bật loa ngoài để nhận cảnh báo."
         val n = b.setSmallIcon(android.R.drawable.ic_btn_speak_now).setContentTitle("🎙️ ScamShield đang nghe cuộc gọi")
-            .setContentText("Hãy bật loa ngoài. Sẽ cảnh báo nếu có dấu hiệu lừa đảo.").setOngoing(true).build()
+            .setContentText(statusText).setOngoing(true).build()
         if (Build.VERSION.SDK_INT >= 29) startForeground(7, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE) else startForeground(7, n)
         running = true; buf = ""; best = 0; lastAiAt = 0L; lastAiText = ""
         if (!SpeechRecognizer.isRecognitionAvailable(this)) {
