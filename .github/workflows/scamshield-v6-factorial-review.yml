@@ -32,6 +32,24 @@ jobs:
       - name: Audit V6 structure and full factorial coverage
         run: python -m ml.phobert_multitask.validate_supplemental_v6 --repo-root .
 
+      - name: Verify independent conversation-risk labels are synchronized
+        run: |
+          python - <<'PY'
+          import csv, json
+          from pathlib import Path
+          root = Path("ml/phobert_multitask/supplemental_v6_factorial")
+          rows = [json.loads(line) for line in (root / "conversations.jsonl").read_text(encoding="utf-8").splitlines() if line]
+          with (root / "human_review.csv").open(encoding="utf-8-sig", newline="") as f:
+              ledger = {r["conversation_id"]: r for r in csv.DictReader(f)}
+          for start in (1, 25):
+              for number in range(start, start + 8):
+                  cid = f"SUPV6-{number:04d}"
+                  assert next(r for r in rows if r["conversation_id"] == cid)["conversation_risk"] == "SCAM_LIKELY"
+                  assert ledger[cid]["conversation_risk"] == "SCAM_LIKELY"
+          assert len(rows) == 64 and len(ledger) == 64
+          print("PASS: direct OTP and password disclosure rows have separate SCAM_LIKELY conversation labels.")
+          PY
+
       - name: Assert the draft training gate remains closed
         run: |
           python - <<'PY'
