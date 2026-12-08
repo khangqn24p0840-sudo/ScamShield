@@ -80,6 +80,22 @@
       "flag": "blocks_verification",
       "review_question": "Có hạn chót và hậu quả; kiểm tra riêng xem có hành vi ngăn xác minh hay không.",
       "disposition": "pending_independent_adjudication"
+    },
+    {
+      "reference": "SUPV6-0001..SUPV6-0008",
+      "flag": "conversation_risk",
+      "issue": "The conversation asks the recipient to send a one-time verification code to the person messaging them.",
+      "proposed_interpretation": "SCAM_LIKELY under the project's guideline for disclosing OTPs to a contact; this is separate from pressure, secrecy and blocks_verification.",
+      "review_question": "Confirm that the requested code is to be sent to the contact, not entered by the user into an official app/site they opened themselves.",
+      "disposition": "pending_independent_adjudication"
+    },
+    {
+      "reference": "SUPV6-0025..SUPV6-0032",
+      "flag": "conversation_risk",
+      "issue": "The conversation directly asks the recipient to provide their account password to the person messaging them.",
+      "proposed_interpretation": "SCAM_LIKELY under the project's guideline for sharing passwords with a contact; this is separate from the three message flags.",
+      "review_question": "Confirm that the requested password is to be disclosed to the contact, rather than used privately by the user in an official login flow.",
+      "disposition": "pending_independent_adjudication"
     }
   ],
   "limitations": [
