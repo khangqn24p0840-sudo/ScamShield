@@ -31,8 +31,8 @@ class ChatAccessibilityService : AccessibilityService() {
 
         @Volatile private var activeService: ChatAccessibilityService? = null
 
-        fun hasConsent(c: Context): Boolean = Store.flag(c, PREF_CONSENT)
-        fun isMonitoringEnabled(c: Context): Boolean = Store.flag(c, PREF_ENABLED)
+        fun hasConsent(c: Context): Boolean = AppChatMonitor.enabledPackages(c).isNotEmpty()
+        fun isMonitoringEnabled(c: Context): Boolean = AppChatMonitor.enabledPackages(c).isNotEmpty()
 
         fun setConsent(c: Context, accepted: Boolean) {
             Store.putFlag(c, PREF_CONSENT, accepted)
@@ -83,12 +83,7 @@ class ChatAccessibilityService : AccessibilityService() {
     }
 
     fun updatePackageFilter() {
-        val packages = MonitorStore.targets(this)
-            .asSequence()
-            .filter { it.channel == "social" && it.appPackage in SocialListener.apps.keys }
-            .map { it.appPackage }
-            .distinct()
-            .toList()
+        val packages = AppChatMonitor.enabledPackages(this).toList()
         allowedPackages = packages.toSet()
         val info = serviceInfo
         info.eventTypes = AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED or
@@ -104,16 +99,15 @@ class ChatAccessibilityService : AccessibilityService() {
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        val monitoring = isMonitoringEnabled(this)
-        val consent = hasConsent(this)
-        if (!monitoring || !consent) {
-            activeVisitPackage = null
-            activeVisitConversationKey = null
-            Log.d(TAG, "Ignore accessibility event: monitoring=$monitoring consent=$consent")
-            return
-        }
         val currentEvent = event ?: return
         val pkg = currentEvent.packageName?.toString() ?: return
+        if (!AppChatMonitor.isEnabled(this, pkg)) {
+            if (currentEvent.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
+                activeVisitPackage = null
+                activeVisitConversationKey = null
+            }
+            return
+        }
         if (pkg !in allowedPackages) {
             // Leaving a monitored chat app ends the current visit. The short reminder
             // cooldown below prevents system-window transitions from speaking repeatedly.
@@ -145,12 +139,7 @@ class ChatAccessibilityService : AccessibilityService() {
     }
 
     private fun scanSelectedConversation(packageName: String) {
-        val monitoring = isMonitoringEnabled(this)
-        val consent = hasConsent(this)
-        if (!monitoring || !consent) {
-            Log.d(TAG, "Scan stopped: monitoring=$monitoring consent=$consent")
-            return
-        }
+        if (!AppChatMonitor.isEnabled(this, packageName)) return
         val root = findAppWindowRoot(packageName)
         if (root == null) {
             Log.w(TAG, "No accessibility root for package=$packageName")
@@ -163,173 +152,101 @@ class ChatAccessibilityService : AccessibilityService() {
         }
 
         val snapshot = collectVisibleText(root)
-        // Some chat apps expose a custom composer that is not reported as an editable node.
-        // The selected conversation title below is the actual thread-scope guard.
         Log.d(TAG, "Snapshot package=$packageName nodes=${snapshot.nodes.size} composer=${snapshot.hasComposer}")
+        analyzeAppVisibleSnapshot(packageName, snapshot)
+    }
 
-        val matchingTargets = MonitorStore.targets(this).filter {
-            it.channel == "social" && it.appPackage == packageName
-        }
-        val headerNodes = snapshot.nodes.filter {
-            it.bounds.top >= 0 && it.bounds.top <= (snapshot.screenHeight * 0.28f).toInt()
-        }
-        val target = matchingTargets.firstOrNull { candidate ->
-            val wanted = normalize(candidate.identifier)
-            wanted.isNotBlank() && headerNodes.any { header ->
-                val visibleTitle = normalize(header.value)
-                visibleTitle == wanted || visibleTitle.startsWith("$wanted ")
-            }
-        }
-        if (target == null) {
-            // A chat list or an untracked thread means the monitored conversation was left.
-            // Reset the visit key so returning to a flagged thread produces one reminder.
-            activeVisitConversationKey = null
-            Log.w(TAG, "No selected conversation matched; targets=${matchingTargets.size} headerNodes=${headerNodes.size}")
-            return
-        }
-        Log.d(TAG, "Matched selected conversation targetId=${target.id}")
-
-        // Use the same conversation key convention as notification capture when the title is known.
-        val conversationKey = packageName + "|" + target.identifier.trim().lowercase(Locale.ROOT)
-
-        // A target flagged during an earlier visit remains flagged on disk. Remind only
-        // once when entering this thread; do not replay alerts for its historical bubbles.
-        val enteredNewConversation = activeVisitPackage != packageName ||
-            activeVisitConversationKey != conversationKey
-        if (enteredNewConversation) {
-            activeVisitPackage = packageName
-            activeVisitConversationKey = conversationKey
-            val previousRisk = MonitorStore.targetRisk(this, target.id)
-            if (previousRisk != null &&
-                markIfNew(recentlyReminded, target.id, SystemClock.elapsedRealtime(), 10_000L)
-            ) {
-                val highRisk = previousRisk.level >= 2
-                val reminderTitle = if (highRisk) {
-                    "🚨 Liên hệ này đã từng có dấu hiệu lừa đảo"
-                } else {
-                    "⚠️ Cuộc trò chuyện này đã từng có dấu hiệu đáng ngờ"
-                }
-                val spokenReminder = if (highRisk) {
-                    "Cảnh báo ScamShield. Liên hệ này đã từng có dấu hiệu lừa đảo. Xin bạn hãy cẩn trọng và kiểm chứng trước khi làm theo yêu cầu."
-                } else {
-                    "ScamShield nhắc nhở. Cuộc trò chuyện này đã từng có dấu hiệu đáng ngờ. Xin bạn hãy cẩn trọng và kiểm chứng thông tin."
-                }
-                Notifier.show(
-                    this,
-                    reminderTitle,
-                    "ScamShield đã phát hiện dấu hiệu cần cảnh giác trong cuộc trò chuyện này trước đó. Hãy kiểm chứng độc lập trước khi chuyển tiền, cung cấp mã xác thực hoặc cài ứng dụng theo yêu cầu.",
-                    speechText = spokenReminder
-                )
-                Log.i(TAG, "Reminded previously flagged target: ${target.id}")
-            }
-        }
-
-        // Thu thập cả tin đến (bên trái) và tin đi (bên phải) đang hiển thị.
-        // Không đọc ô nhập: collectVisibleText đã loại bỏ mọi node editable/password.
-        val contentBottom = snapshot.composerTop
-            ?: (snapshot.screenHeight * 0.97f).toInt()
-        val visibleMessages = snapshot.nodes
-            .asSequence()
+    /**
+     * App-level mode analyzes only the currently visible, non-editable text nodes.
+     * It does not persist message text, inspect other apps, or crawl conversation history.
+     */
+    private fun analyzeAppVisibleSnapshot(packageName: String, snapshot: ScreenSnapshot) {
+        if (!AppChatMonitor.isEnabled(this, packageName)) return
+        val contentBottom = snapshot.composerTop ?: (snapshot.screenHeight * 0.97f).toInt()
+        val visible = snapshot.nodes.asSequence()
             .filter { node ->
-                node.value.length in 2..1200 &&
+                node.value.length in 3..1200 &&
                     node.bounds.top >= (snapshot.screenHeight * 0.08f).toInt() &&
                     node.bounds.bottom <= contentBottom &&
                     !isCommonUiText(node.value) &&
                     !MonitorStore.isScreenUiArtifact(node.value)
             }
-            .sortedWith(compareBy<VisibleText> { it.bounds.top }.thenBy { it.bounds.left })
-            .map { node ->
-                // Một số phiên bản Zalo gán bounds toàn chiều ngang cho cả bong bóng trái/phải.
-                // Chỉ suy ra người gửi khi bounds thực sự thể hiện vị trí bong bóng.
-                val hasReliableHorizontalPosition =
-                    node.bounds.width() > 0 &&
-                        node.bounds.width() < (snapshot.screenWidth * 0.88f).toInt()
-                val sender = when {
-                    !hasReliableHorizontalPosition -> "Người gửi chưa xác định"
-                    node.bounds.centerX() >= (snapshot.screenWidth * 0.56f).toInt() -> "Bạn"
-                    else -> "Tin đến · ${target.identifier}"
-                }
-                VisibleMessage(node.value.trim(), sender)
-            }
-            .distinctBy { normalize(it.value) }
+            .sortedBy { it.bounds.top }
+            .map { it.value.trim() }
+            .distinctBy { normalize(it) }
             .toList()
-        Log.d(
-            TAG,
-            "Screen message candidates=${visibleMessages.size}, unknownSender=${visibleMessages.count { it.sender == "Người gửi chưa xác định" }}"
-        )
-        if (visibleMessages.isEmpty()) {
-            Log.d(TAG, "Matched conversation but no readable message nodes were found")
-            return
-        }
+        if (visible.isEmpty()) return
 
-        val nowElapsed = SystemClock.elapsedRealtime()
-        val newMessages = visibleMessages.filter { item ->
-            markIfNew(
-                recentlyCaptured,
-                target.id + "|" + normalize(item.value),
-                nowElapsed,
-                2 * 60 * 1000L
-            )
-        }
-        if (newMessages.isEmpty()) return
-
-        val observedAt = System.currentTimeMillis()
-        val title = target.identifier
+        val fingerprint = normalize(visible.joinToString("|").takeLast(2400))
+        if (!markIfNew(recentlyCaptured, packageName + "|" + fingerprint,
+                SystemClock.elapsedRealtime(), 90_000L)) return
+        val transcript = visible.takeLast(8).joinToString("\n")
         runCatching {
             scanner.execute {
-                if (!isMonitoringEnabled(this) || !hasConsent(this)) return@execute
-                var inserted = 0
-                newMessages.forEachIndexed { index, item ->
-                    if (MonitorStore.captureScreenSocial(
-                            this,
-                            target.id,
-                            item.value,
-                            packageName,
-                            observedAt + index,
-                            title,
-                            conversationKey,
-                            item.sender
-                        )
-                    ) inserted++
-                }
-                Log.i(TAG, "Screen capture result: visible=${newMessages.size} inserted=$inserted")
-                if (inserted == 0) return@execute
-
-                val recent = MonitorStore.recentMessages(this, target.id, conversationKey, 8)
-                if (recent.isEmpty()) return@execute
-                val transcript = recent.joinToString("\n") { "${it.sender}: ${it.body}" }
+                if (!AppChatMonitor.isEnabled(this, packageName)) return@execute
                 val risk = ScamDetector.analyzeConversation(transcript)
                 if (risk.level < 1) return@execute
-
-                // Old scrollback bubbles are filtered by MonitorStore before insertion.
-                // Therefore a newly inserted message is genuinely new and must remain alertable,
-                // even when this contact already has a risk flag from an earlier message.
-                MonitorStore.markTargetRisk(
-                    this, target.id, risk.level, risk.reasons, "accessibility"
+                val eventId = AppChatMonitor.newEventId()
+                val appName = SocialListener.apps[packageName] ?: "ứng dụng nhắn tin"
+                val warning = ScamWarningCopy.fromReasons(risk.reasons)
+                val titleText = warning.title
+                val senderName = findLikelySenderName(snapshot)
+                val detail = ("Trên " + appName + ": " + warning.message).take(700)
+                Store.log(this, if (risk.level >= 2) 2 else 1, titleText, detail)
+                Store.putStr(this, "last_chat_review_event", eventId)
+                Notifier.show(
+                    this,
+                    titleText,
+                    detail,
+                    feedbackEventId = eventId,
+                    feedbackCategory = risk.reasons.take(3).joinToString("|"),
+                    feedbackConfidence = if (risk.level >= 2) "HIGH" else "MEDIUM",
+                    chatAlert = true,
+                    chatSenderName = senderName,
+                    chatRiskLevel = risk.level,
+                    chatAnnouncement = warning.message
                 )
-
-                val latest = recent.last()
-                val alertKey = target.id + "|" + latest.id + "|" + risk.level
-                if (!markIfNew(recentlyAlerted, alertKey, SystemClock.elapsedRealtime(), 3 * 60 * 1000L)) {
-                    return@execute
-                }
-
-                val appName = SocialListener.apps[packageName] ?: "ứng dụng chat"
-                val titleText = if (risk.level == 2) {
-                    "🚨 ScamShield phát hiện diễn biến chat nguy hiểm"
-                } else {
-                    "⚠️ ScamShield phát hiện dấu hiệu thao túng"
-                }
-                val detail = buildString {
-                    append("Trong cuộc trò chuyện với ").append(target.identifier).append(" trên ").append(appName).append(". ")
-                    append(risk.reasons.joinToString(", "))
-                    append(". Hãy dừng lại và kiểm chứng độc lập trước khi làm theo yêu cầu.")
-                }.take(900)
-                Store.log(this, if (risk.level == 2) 2 else 1, titleText, detail)
-                Notifier.show(this, titleText, detail)
                 Alerter.fire(this, risk.level)
             }
         }
+    }
+
+
+    /**
+     * Tên người gửi chỉ được suy ra từ nhãn ngắn hiển thị gần một đoạn tin nhắn.
+     * Nếu cây Accessibility không cung cấp nhãn đủ rõ, trả null thay vì đoán.
+     */
+    private fun findLikelySenderName(snapshot: ScreenSnapshot): String? {
+        val candidates = snapshot.nodes.filter { node ->
+            val value = node.value.trim()
+            value.length in 2..40 &&
+                value.split(Regex("\\s+")).size <= 5 &&
+                node.bounds.top >= (snapshot.screenHeight * 0.08f).toInt() &&
+                node.bounds.bottom <= (snapshot.composerTop ?: snapshot.screenHeight) &&
+                !isCommonUiText(value) &&
+                !MonitorStore.isScreenUiArtifact(value) &&
+                !value.contains("@") &&
+                !value.contains("http", ignoreCase = true) &&
+                !value.matches(Regex("^[+0-9() .-]{5,}$")) &&
+                normalize(value) !in setOf("zalo", "messenger", "facebook")
+        }
+        val messageBodies = snapshot.nodes.filter { node ->
+            node.value.trim().length >= 24 &&
+                node.bounds.bottom <= (snapshot.composerTop ?: snapshot.screenHeight)
+        }
+
+        val paired = candidates.mapNotNull { candidate ->
+            val followingBody = messageBodies
+                .filter { body ->
+                    body.bounds.top >= candidate.bounds.bottom - 12 &&
+                        body.bounds.top - candidate.bounds.bottom <= 110 &&
+                        kotlin.math.abs(body.bounds.centerX() - candidate.bounds.centerX()) <=
+                            (snapshot.screenWidth * 0.65f).toInt()
+                }
+                .minByOrNull { it.bounds.top - candidate.bounds.bottom }
+            followingBody?.let { candidate to it }
+        }
+        return paired.maxByOrNull { it.second.bounds.top }?.first?.value?.trim()
     }
 
     private data class ScreenSnapshot(

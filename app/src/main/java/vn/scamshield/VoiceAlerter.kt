@@ -12,6 +12,7 @@ import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import android.util.Log
 import java.util.LinkedHashMap
+import java.util.LinkedHashSet
 import java.util.Locale
 
 /**
@@ -21,11 +22,17 @@ import java.util.Locale
 object VoiceAlerter {
     private const val TAG = "ScamShieldTTS"
     private const val CATEGORY_COOLDOWN_MS = 8_000L
+    private const val CHAT_BATCH_WINDOW_MS = 1_400L
     private const val UTTERANCE_TIMEOUT_MS = 18_000L
 
     private val lock = Any()
     private val mainHandler = Handler(Looper.getMainLooper())
     private val recentCategories = LinkedHashMap<String, Long>()
+    private val pendingChatSenders = LinkedHashSet<String>()
+    private val pendingChatAnnouncements = LinkedHashSet<String>()
+    private var pendingChatCount = 0
+    private var pendingChatDanger = false
+    private var chatFlushTask: Runnable? = null
 
     private var appContext: Context? = null
     private var tts: TextToSpeech? = null
@@ -54,7 +61,82 @@ object VoiceAlerter {
         }
     }
 
+    /**
+     * Gom cảnh báo chat trong một cửa sổ ngắn. Chỉ đọc tên người gửi khi Accessibility
+     * lấy được nhãn tên hiển thị rõ ràng; không đọc nội dung tin nhắn.
+     */
+    fun speakChatAlert(context: Context, senderName: String?, riskLevel: Int, announcement: String?) {
+        if (!ScreenState.isScreenOn(context)) {
+            Log.i(TAG, "Voice alert skipped because screen is off")
+            return
+        }
+        synchronized(lock) {
+            appContext = context.applicationContext
+            pendingChatCount = (pendingChatCount + 1).coerceAtMost(99)
+            if (riskLevel >= 2) pendingChatDanger = true
+            announcement?.trim()?.takeIf { it.isNotBlank() }?.let {
+                if (pendingChatAnnouncements.size < 3) pendingChatAnnouncements.add(it.take(260))
+            }
+            val safeName = senderName?.trim()
+                ?.replace(Regex("\\s+"), " ")
+                ?.takeIf { it.length in 2..40 && it.none(Char::isISOControl) }
+            if (!safeName.isNullOrBlank() && pendingChatSenders.size < 3) {
+                pendingChatSenders.add(safeName)
+            }
+
+            chatFlushTask?.let(mainHandler::removeCallbacks)
+            val task = Runnable { flushChatAlerts() }
+            chatFlushTask = task
+            mainHandler.postDelayed(task, CHAT_BATCH_WINDOW_MS)
+        }
+    }
+
+    private fun flushChatAlerts() {
+        synchronized(lock) {
+            if (pendingChatCount == 0) return
+            // Do not cut off another safety announcement. Wait until it finishes.
+            if (activeUtteranceId != null) {
+                val retry = Runnable { flushChatAlerts() }
+                chatFlushTask = retry
+                mainHandler.postDelayed(retry, 900L)
+                return
+            }
+
+            val count = pendingChatCount
+            val danger = pendingChatDanger
+            val senders = pendingChatSenders.toList()
+            val warnings = pendingChatAnnouncements.toList()
+            pendingChatCount = 0
+            pendingChatDanger = false
+            pendingChatSenders.clear()
+            pendingChatAnnouncements.clear()
+            chatFlushTask = null
+
+            val senderPart = when {
+                senders.size == 1 -> " Tin nhắn hiển thị từ " + senders.first() + "."
+                senders.size > 1 -> " Các tên người gửi hiển thị gồm " +
+                    senders.joinToString(", ") + "."
+                else -> " Chưa xác định được tên người gửi."
+            }
+            val warningPart = when {
+                warnings.size == 1 -> warnings.first()
+                warnings.size > 1 -> warnings.take(2).joinToString(" Tiếp theo: ")
+                else -> "ScamShield phát hiện dấu hiệu đáng ngờ. Hãy tạm dừng và xác minh yêu cầu qua kênh chính thức."
+            }
+            val countPart = if (count > 1) " Có nhiều tin nhắn cần chú ý." else ""
+            val announcement = (if (danger) "Cảnh báo nguy hiểm! " else "Cảnh báo! ") +
+                warningPart + senderPart + countPart
+            val title = if (danger) "ScamShield phát hiện dấu hiệu lừa đảo"
+                else "ScamShield phát hiện dấu hiệu đáng ngờ"
+            speakAlert(appContext ?: return, title, announcement)
+        }
+    }
+
     fun speakAlert(context: Context, title: String, customAnnouncement: String? = null) {
+        if (!ScreenState.isScreenOn(context)) {
+            Log.i(TAG, "Voice alert skipped because screen is off")
+            return
+        }
         val normalizedTitle = title.lowercase(Locale.ROOT)
         val defaultMessage = when {
             normalizedTitle.contains("đã chặn cuộc gọi") -> {
@@ -62,14 +144,14 @@ object VoiceAlerter {
             }
             normalizedTitle.contains("lừa đảo") ||
                 normalizedTitle.contains("nguy hiểm") -> {
-                "danger" to "Cảnh báo nguy hiểm! ScamShield phát hiện dấu hiệu lừa đảo. Hãy dừng lại, không chuyển tiền và không cung cấp mã OTP."
+                "danger" to "Cảnh báo nguy hiểm! ScamShield phát hiện dấu hiệu lừa đảo. Hãy tạm dừng và xác minh yêu cầu qua kênh chính thức."
             }
             normalizedTitle.contains("đáng ngờ") ||
                 normalizedTitle.contains("thao túng") -> {
                 "suspicious" to "Cảnh báo! ScamShield phát hiện dấu hiệu đáng ngờ. Hãy dừng lại và kiểm chứng độc lập trước khi làm theo."
             }
             normalizedTitle.contains("số lạ") -> {
-                "unknown" to "Cảnh báo! Có số lạ đang liên hệ với bạn. Không cung cấp mã OTP và không chuyển tiền theo yêu cầu qua điện thoại."
+                "unknown" to "Cảnh báo! Có số lạ đang liên hệ với bạn. Hãy xác minh danh tính qua kênh chính thức trước khi làm theo yêu cầu."
             }
             normalizedTitle.contains("lỗi nhận dạng") ||
                 normalizedTitle.contains("microphone") ||
@@ -77,13 +159,11 @@ object VoiceAlerter {
                 "service" to "ScamShield đang gặp vấn đề khi nghe hoặc nhận dạng giọng nói. Hãy kiểm tra quyền micro và dịch vụ nhận dạng."
             }
             else -> {
-                // Notifier.show chỉ dùng cho cảnh báo/bất thường; không để tiêu đề mới
-                // vô tình khiến một cảnh báo hiển thị nhưng không có lời đọc.
                 "general" to "Cảnh báo từ ScamShield. Hãy tạm dừng và kiểm tra kỹ thông tin trước khi thực hiện yêu cầu."
             }
         }
         val (defaultCategory, defaultAnnouncement) = defaultMessage
-        val category = if (!customAnnouncement.isNullOrBlank()) "previously_flagged" else defaultCategory
+        val category = if (!customAnnouncement.isNullOrBlank()) "chat_" + customAnnouncement.hashCode() else defaultCategory
         val announcement = customAnnouncement?.trim()?.takeIf { it.isNotBlank() }
             ?: defaultAnnouncement
 
@@ -132,12 +212,36 @@ object VoiceAlerter {
         }
     }
 
-    private fun priorityOf(category: String): Int = when (category) {
-        "danger" -> 5
-        "blocked", "previously_flagged" -> 4
-        "suspicious" -> 3
-        "unknown" -> 2
-        "service" -> 1
+    /** Stop any ongoing/pending speech immediately when the display turns off. */
+    fun onScreenTurnedOff() {
+        synchronized(lock) {
+            chatFlushTask?.let(mainHandler::removeCallbacks)
+            chatFlushTask = null
+            pendingChatCount = 0
+            pendingChatDanger = false
+            pendingChatSenders.clear()
+            pendingChatAnnouncements.clear()
+            pendingAnnouncement = null
+            pendingPriority = -1
+            activeUtteranceId = null
+            focusReleaseTask?.let(mainHandler::removeCallbacks)
+            focusReleaseTask = null
+            try {
+                tts?.stop()
+            } catch (error: Exception) {
+                Log.w(TAG, "Could not stop speech after screen turned off", error)
+            }
+            releaseAudioFocusLocked()
+        }
+    }
+
+    private fun priorityOf(category: String): Int = when {
+        category.startsWith("chat_") -> 4
+        category == "danger" -> 5
+        category == "blocked" || category == "previously_flagged" -> 4
+        category == "suspicious" -> 3
+        category == "unknown" -> 2
+        category == "service" -> 1
         else -> 0
     }
 
@@ -156,8 +260,6 @@ object VoiceAlerter {
         }
 
         try {
-            // The init callback is posted to the main thread so tts is assigned first,
-            // even on engines that return their callback very quickly.
             val created = TextToSpeech(context.applicationContext) { status ->
                 mainHandler.post { completeInitialization(status) }
             }
@@ -195,10 +297,9 @@ object VoiceAlerter {
             }
 
             try {
-                val attributes = speechAudioAttributes()
-                val attributesResult = engine.setAudioAttributes(attributes)
+                val attributesResult = engine.setAudioAttributes(speechAudioAttributes())
                 if (attributesResult != TextToSpeech.SUCCESS) {
-                    Log.w(TAG, "TTS engine did not accept alarm audio attributes")
+                    Log.w(TAG, "TTS engine did not accept speech audio attributes")
                 }
 
                 var languageResult = engine.setLanguage(Locale("vi", "VN"))
@@ -258,11 +359,19 @@ object VoiceAlerter {
         }
     }
 
+    /**
+     * Phân loại đầu ra là lời nói hỗ trợ tiếp cận, không phải âm báo thức.
+     * Trên Android cũ dùng luồng media làm phương án tương thích.
+     */
     private fun speechAudioAttributes(): AudioAttributes =
         AudioAttributes.Builder()
-            // Use the alarm volume stream instead of notification volume, which is
-            // frequently muted independently on Android phones.
-            .setUsage(AudioAttributes.USAGE_ALARM)
+            .setUsage(
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    AudioAttributes.USAGE_ASSISTANCE_ACCESSIBILITY
+                } else {
+                    AudioAttributes.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE
+                }
+            )
             .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
             .build()
 
@@ -286,7 +395,7 @@ object VoiceAlerter {
                 @Suppress("DEPRECATION")
                 manager.requestAudioFocus(
                     legacyFocusListener,
-                    AudioManager.STREAM_ALARM,
+                    AudioManager.STREAM_MUSIC,
                     AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK
                 )
             }
@@ -298,8 +407,8 @@ object VoiceAlerter {
         if (result != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
             Log.w(TAG, "Audio focus not granted (result=" + result + "); attempting TTS anyway")
         }
-        if (manager.getStreamVolume(AudioManager.STREAM_ALARM) == 0) {
-            Log.w(TAG, "Alarm volume is zero; increase alarm volume to hear voice warnings")
+        if (manager.getStreamVolume(AudioManager.STREAM_MUSIC) == 0) {
+            Log.w(TAG, "Media volume is zero; increase media volume to hear voice warnings")
         }
     }
 

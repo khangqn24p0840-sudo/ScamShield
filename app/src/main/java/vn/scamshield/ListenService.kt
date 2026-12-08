@@ -1,81 +1,472 @@
 package vn.scamshield
-import android.app.*
+
+import android.Manifest
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.ServiceInfo
-import android.os.*
+import android.os.Build
+import android.os.Bundle
+import android.os.Handler
+import android.os.IBinder
+import android.os.Looper
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
+import android.telephony.TelephonyManager
+import android.util.Log
+import androidx.core.content.ContextCompat
 
-/** Nghe giọng đối phương qua loa ngoài, đổi sang chữ và phát cảnh báo nếu có dấu hiệu lừa đảo. */
+/**
+ * Theo dõi cuộc gọi sau khi người dùng chủ động bật chế độ tự động.
+ *
+ * Dịch vụ microphone được khởi chạy khi Activity còn hiển thị để tuân thủ
+ * giới hạn while-in-use trên Android mới. Khi chờ cuộc gọi, dịch vụ không mở
+ * recognizer và không thu âm. Chỉ khi cuộc gọi chuyển sang OFFHOOK mới nghe.
+ *
+ * Âm thanh đầu bên kia chỉ có thể được nhận qua micro khi người dùng bật loa ngoài;
+ * ứng dụng thông thường không được đọc trực tiếp luồng âm thanh cuộc gọi hệ thống.
+ */
 class ListenService : Service() {
-    companion object { @Volatile var running = false }
-    private var sr: SpeechRecognizer? = null
-    private val h = Handler(Looper.getMainLooper())
-    private var buf = ""; private var best = 0
+    companion object {
+        private const val TAG = "ScamShieldCallListen"
+        private const val PREFS = "scamshield_call_listen"
+        private const val KEY_AUTO_ENABLED = "auto_call_listen_enabled"
+        private const val CHANNEL_ID = "listen"
+        private const val NOTIFICATION_ID = 7
 
-    override fun onBind(i: Intent?): IBinder? = null
+        private const val ACTION_MANUAL_START = "vn.scamshield.action.MANUAL_LISTEN_START"
+        private const val ACTION_AUTO_ARM = "vn.scamshield.action.AUTO_LISTEN_ARM"
+        private const val ACTION_STOP_ALL = "vn.scamshield.action.LISTEN_STOP_ALL"
+        private const val ACTION_PHONE_STATE = "android.intent.action.PHONE_STATE"
 
-    override fun onStartCommand(i: Intent?, f: Int, id: Int): Int {
-        val nm = getSystemService(NotificationManager::class.java)
-        if (Build.VERSION.SDK_INT >= 26) nm.createNotificationChannel(NotificationChannel("listen", "Đang nghe cuộc gọi", NotificationManager.IMPORTANCE_LOW))
-        val b = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, "listen") else Notification.Builder(this)
-        val n = b.setSmallIcon(android.R.drawable.ic_btn_speak_now).setContentTitle("🎙️ ScamShield đang nghe cuộc gọi")
-            .setContentText("Hãy bật loa ngoài. Sẽ cảnh báo nếu có dấu hiệu lừa đảo.").setOngoing(true).build()
-        if (Build.VERSION.SDK_INT >= 29) startForeground(7, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE) else startForeground(7, n)
-        running = true; buf = ""; best = 0
-        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
-            Notifier.show(this, "Không nghe được", "Máy chưa có dịch vụ nhận diện giọng nói (cần app Google).")
-            stopSelf(); return START_NOT_STICKY
+        @Volatile var running = false
+            private set
+        @Volatile var serviceAlive = false
+            private set
+
+        fun isAutoCallModeEnabled(context: Context): Boolean =
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .getBoolean(KEY_AUTO_ENABLED, false)
+
+        /** Chỉ gọi từ thao tác trực tiếp trong Activity đang hiển thị. */
+        fun startManual(context: Context) {
+            val intent = Intent(context, ListenService::class.java).setAction(ACTION_MANUAL_START)
+            ContextCompat.startForegroundService(context.applicationContext, intent)
         }
-        h.post { listen() }
-        return START_NOT_STICKY
+
+        /** Bật trước một lần; dịch vụ chờ cuộc gọi với thông báo thường trực. */
+        fun armAutoCallMonitor(context: Context) {
+            val intent = Intent(context, ListenService::class.java).setAction(ACTION_AUTO_ARM)
+            ContextCompat.startForegroundService(context.applicationContext, intent)
+        }
+
+        fun stopAll(context: Context) {
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .edit().putBoolean(KEY_AUTO_ENABLED, false).apply()
+            context.stopService(Intent(context, ListenService::class.java))
+        }
     }
 
-    private fun listen() {
-        if (!running) return
-        val r = sr ?: SpeechRecognizer.createSpeechRecognizer(this).also { s ->
-            sr = s
-            s.setRecognitionListener(object : RecognitionListener {
-                override fun onResults(b: Bundle?) { feed(b, false); again(300) }
-                override fun onPartialResults(b: Bundle?) { feed(b, true) }
-                override fun onError(e: Int) { if (e == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS) stopSelf() else again(600) }
-                override fun onReadyForSpeech(p: Bundle?) {}
-                override fun onBeginningOfSpeech() {}
-                override fun onRmsChanged(v: Float) {}
-                override fun onBufferReceived(x: ByteArray?) {}
-                override fun onEndOfSpeech() {}
-                override fun onEvent(t: Int, p: Bundle?) {}
-            })
+    private val handler = Handler(Looper.getMainLooper())
+    private var recognizer: SpeechRecognizer? = null
+    private var usingOnDeviceRecognizer = false
+    private var autoCallMode = false
+    private var manualMode = false
+    private var callWasActive = false
+    private var receiverRegistered = false
+    private var transcriptBuffer = ""
+    private var bestRiskLevel = 0
+    private var restartTask: Runnable? = null
+
+    private val phoneStateReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action != ACTION_PHONE_STATE) return
+            val state = intent.getStringExtra(TelephonyManager.EXTRA_STATE) ?: return
+            handlePhoneState(state)
         }
-        r.startListening(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+    }
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onCreate() {
+        super.onCreate()
+        serviceAlive = true
+        registerPhoneStateReceiver()
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        when (intent?.action) {
+            ACTION_AUTO_ARM -> {
+                autoCallMode = true
+                manualMode = false
+                getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                    .edit().putBoolean(KEY_AUTO_ENABLED, true).apply()
+                startAsForeground("Đang chờ cuộc gọi. Micro chỉ hoạt động khi cuộc gọi kết nối.")
+                if (currentCallState() == TelephonyManager.CALL_STATE_OFFHOOK) {
+                    handlePhoneState(TelephonyManager.EXTRA_STATE_OFFHOOK)
+                } else {
+                    stopRecognition()
+                    updateForegroundNotification("Đã bật tự động nghe. Khi bắt máy, hãy bật loa ngoài.")
+                }
+                return START_STICKY
+            }
+
+            ACTION_MANUAL_START -> {
+                autoCallMode = false
+                manualMode = true
+                getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                    .edit().putBoolean(KEY_AUTO_ENABLED, false).apply()
+                callWasActive = currentCallState() == TelephonyManager.CALL_STATE_OFFHOOK
+                startAsForeground("Đang nghe thủ công. Hãy bật loa ngoài để nhận lời thoại phía bên kia.")
+                startRecognition()
+                return START_NOT_STICKY
+            }
+
+            ACTION_STOP_ALL -> {
+                autoCallMode = false
+                manualMode = false
+                getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                    .edit().putBoolean(KEY_AUTO_ENABLED, false).apply()
+                stopRecognition()
+                stopSelf()
+                return START_NOT_STICKY
+            }
+
+            ACTION_PHONE_STATE -> {
+                val state = intent.getStringExtra(TelephonyManager.EXTRA_STATE)
+                if (!state.isNullOrBlank()) handlePhoneState(state)
+                return if (autoCallMode) START_STICKY else START_NOT_STICKY
+            }
+
+            null -> {
+                // START_STICKY có thể khôi phục dịch vụ sau khi tiến trình bị hệ thống thu hồi.
+                if (isAutoCallModeEnabled(this)) {
+                    autoCallMode = true
+                    manualMode = false
+                    startAsForeground("Đang chờ cuộc gọi. Micro chưa được mở.")
+                    if (currentCallState() == TelephonyManager.CALL_STATE_OFFHOOK) {
+                        handlePhoneState(TelephonyManager.EXTRA_STATE_OFFHOOK)
+                    }
+                    return START_STICKY
+                }
+                stopSelf()
+                return START_NOT_STICKY
+            }
+
+            else -> {
+                Log.w(TAG, "Ignoring unknown service action")
+                stopSelf()
+                return START_NOT_STICKY
+            }
+        }
+    }
+
+    private fun registerPhoneStateReceiver() {
+        val filter = IntentFilter(ACTION_PHONE_STATE)
+        try {
+            if (Build.VERSION.SDK_INT >= 33) {
+                // PHONE_STATE is emitted by the privileged telephony app, not always the system UID.
+                // Require the sender to hold READ_PHONE_STATE while allowing that system broadcast.
+                registerReceiver(
+                    phoneStateReceiver,
+                    filter,
+                    Manifest.permission.READ_PHONE_STATE,
+                    null,
+                    Context.RECEIVER_EXPORTED
+                )
+            } else {
+                @Suppress("DEPRECATION")
+                registerReceiver(phoneStateReceiver, filter, Manifest.permission.READ_PHONE_STATE, null)
+            }
+            receiverRegistered = true
+        } catch (error: Exception) {
+            Log.e(TAG, "Could not register phone-state receiver", error)
+        }
+    }
+
+    @Suppress("MissingPermission")
+    private fun currentCallState(): Int {
+        if (checkSelfPermission(Manifest.permission.READ_PHONE_STATE) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            return TelephonyManager.CALL_STATE_IDLE
+        }
+        return try {
+            getSystemService(TelephonyManager::class.java).callState
+        } catch (_: Exception) {
+            TelephonyManager.CALL_STATE_IDLE
+        }
+    }
+
+    private fun handlePhoneState(state: String) {
+        val actualState = currentCallState()
+        when (state) {
+            TelephonyManager.EXTRA_STATE_RINGING -> {
+                if (actualState != TelephonyManager.CALL_STATE_RINGING) return
+                if (autoCallMode) {
+                    updateForegroundNotification("Có cuộc gọi đến. ScamShield sẽ bắt đầu khi bạn bắt máy.")
+                }
+            }
+
+            TelephonyManager.EXTRA_STATE_OFFHOOK -> {
+                if (actualState != TelephonyManager.CALL_STATE_OFFHOOK) return
+                callWasActive = true
+                if (autoCallMode || manualMode) {
+                    transcriptBuffer = ""
+                    bestRiskLevel = 0
+                    startRecognition()
+                }
+            }
+
+            TelephonyManager.EXTRA_STATE_IDLE -> {
+                if (actualState != TelephonyManager.CALL_STATE_IDLE) return
+                if (callWasActive) {
+                    callWasActive = false
+                    stopRecognition()
+                    transcriptBuffer = ""
+                    bestRiskLevel = 0
+                    if (autoCallMode) {
+                        updateForegroundNotification("Cuộc gọi đã kết thúc. ScamShield đang chờ cuộc gọi tiếp theo.")
+                    } else {
+                        manualMode = false
+                        stopSelf()
+                    }
+                }
+            }
+        }
+    }
+
+    private fun startAsForeground(status: String) {
+        val manager = getSystemService(NotificationManager::class.java)
+        if (Build.VERSION.SDK_INT >= 26) {
+            manager.createNotificationChannel(
+                NotificationChannel(CHANNEL_ID, "Theo dõi cuộc gọi", NotificationManager.IMPORTANCE_LOW)
+            )
+        }
+        val notification = buildNotification(status)
+        if (Build.VERSION.SDK_INT >= 29) {
+            startForeground(
+                NOTIFICATION_ID,
+                notification,
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+            )
+        } else {
+            startForeground(NOTIFICATION_ID, notification)
+        }
+    }
+
+    private fun updateForegroundNotification(status: String) {
+        if (Build.VERSION.SDK_INT >= 26) {
+            getSystemService(NotificationManager::class.java)
+                .notify(NOTIFICATION_ID, buildNotification(status))
+        }
+    }
+
+    private fun buildNotification(status: String): Notification {
+        val openApp = Intent(this, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        val pending = PendingIntent.getActivity(
+            this,
+            NOTIFICATION_ID,
+            openApp,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val builder = if (Build.VERSION.SDK_INT >= 26) {
+            Notification.Builder(this, CHANNEL_ID)
+        } else {
+            @Suppress("DEPRECATION")
+            Notification.Builder(this).setPriority(Notification.PRIORITY_LOW)
+        }
+        return builder
+            .setSmallIcon(android.R.drawable.ic_btn_speak_now)
+            .setContentTitle("🎙️ ScamShield theo dõi cuộc gọi")
+            .setContentText(status)
+            .setStyle(Notification.BigTextStyle().bigText(status))
+            .setContentIntent(pending)
+            .setOngoing(true)
+            .build()
+    }
+
+    private fun startRecognition() {
+        if (running) return
+        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
+            updateForegroundNotification("Thiết bị chưa có dịch vụ nhận dạng giọng nói. Hãy cài hoặc bật dịch vụ nhận dạng.")
+            Store.log(this, 1, "Không có dịch vụ nhận dạng giọng nói", "SpeechRecognizer không khả dụng trên thiết bị.")
+            return
+        }
+
+        try {
+            if (recognizer == null) {
+                usingOnDeviceRecognizer =
+                    Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                        SpeechRecognizer.isOnDeviceRecognitionAvailable(this)
+                recognizer = if (usingOnDeviceRecognizer) {
+                    SpeechRecognizer.createOnDeviceSpeechRecognizer(this)
+                } else {
+                    SpeechRecognizer.createSpeechRecognizer(this)
+                }
+                recognizer?.setRecognitionListener(recognitionListener)
+            }
+
+            running = true
+            val modeText = if (usingOnDeviceRecognizer) {
+                "Đang nhận dạng tiếng Việt trên thiết bị. Hãy bật loa ngoài."
+            } else {
+                "Đang nghe qua micro; yêu cầu nhận dạng ưu tiên ngoại tuyến nếu dịch vụ hỗ trợ. Hãy bật loa ngoài."
+            }
+            updateForegroundNotification(modeText)
+            startRecognitionSession()
+        } catch (error: SecurityException) {
+            running = false
+            updateForegroundNotification("Không có quyền micro. Mở ScamShield và cấp quyền micro để tiếp tục.")
+            Log.e(TAG, "Microphone permission or foreground-service access denied", error)
+        } catch (error: Exception) {
+            running = false
+            updateForegroundNotification("Không khởi động được nhận dạng giọng nói: " + (error.message ?: "lỗi không xác định"))
+            Log.e(TAG, "Could not start speech recognition", error)
+        }
+    }
+
+    private val recognitionListener = object : RecognitionListener {
+        override fun onReadyForSpeech(params: Bundle?) {
+            Log.d(TAG, "Speech recognizer ready")
+        }
+
+        override fun onBeginningOfSpeech() = Unit
+        override fun onRmsChanged(rmsdB: Float) = Unit
+        override fun onBufferReceived(buffer: ByteArray?) = Unit
+        override fun onEndOfSpeech() = Unit
+
+        override fun onResults(results: Bundle?) {
+            feed(results, false)
+            scheduleRecognitionRestart(350L)
+        }
+
+        override fun onPartialResults(partialResults: Bundle?) {
+            feed(partialResults, true)
+        }
+
+        override fun onError(error: Int) {
+            if (!running) return
+            Log.w(TAG, "Speech recognition error code=" + error)
+            if (error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS) {
+                running = false
+                updateForegroundNotification("Android không cấp quyền micro cho dịch vụ. Hãy mở ScamShield để kiểm tra quyền.")
+                return
+            }
+            if (usingOnDeviceRecognizer &&
+                (error == SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED ||
+                    error == SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE)
+            ) {
+                running = false
+                updateForegroundNotification("Thiết bị chưa có gói nhận dạng tiếng Việt ngoại tuyến. Hãy cài gói tiếng Việt nếu thiết bị hỗ trợ.")
+                Store.log(this@ListenService, 1, "Thiếu gói giọng nói ngoại tuyến", "Trình nhận dạng trên thiết bị không hỗ trợ tiếng Việt hoặc chưa có dữ liệu ngôn ngữ.")
+                disposeRecognizer()
+                return
+            }
+            scheduleRecognitionRestart(if (error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY) 1000L else 700L)
+        }
+
+        override fun onEvent(eventType: Int, params: Bundle?) = Unit
+    }
+
+    private fun startRecognitionSession() {
+        if (!running) return
+        val request = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
             .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
             .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "vi-VN")
-            .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true))
-    }
+            .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+            .putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
 
-    private fun again(ms: Long) = h.postDelayed({ if (running) { sr?.cancel(); listen() } }, ms)
-
-    private fun feed(b: Bundle?, partial: Boolean) {
-        val t = b?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull() ?: return
-        val all = (buf + " " + t).takeLast(700)
-        if (!partial) buf = all
-        val r = ScamDetector.analyze(all)
-        if (r.live >= 1 && r.live > best) {
-            best = r.live; Alerter.fire(this, r.live)
-            val title = if (r.live == 2) "🚨 CẢNH BÁO: cuộc gọi có dấu hiệu LỪA ĐẢO" else "⚠️ Cuộc gọi đáng ngờ"
-            Notifier.show(this, title, r.reasons.joinToString(", ") + ". Hãy cúp máy, không đọc OTP, không chuyển tiền!")
-            Store.log(this, if (r.live == 2) 2 else 1, "Cuộc gọi đang diễn ra", r.reasons.joinToString(", "))
+        try {
+            recognizer?.startListening(request)
+        } catch (error: Exception) {
+            Log.w(TAG, "startListening failed; scheduling retry", error)
+            scheduleRecognitionRestart(900L)
         }
     }
 
-    @Suppress("DEPRECATION")
-    private fun buzz() {
-        val v = getSystemService(Context.VIBRATOR_SERVICE) as Vibrator
-        val pat = longArrayOf(0, 500, 200, 500, 200, 500)
-        if (Build.VERSION.SDK_INT >= 26) v.vibrate(VibrationEffect.createWaveform(pat, -1)) else v.vibrate(pat, -1)
+    private fun scheduleRecognitionRestart(delayMs: Long) {
+        if (!running) return
+        restartTask?.let(handler::removeCallbacks)
+        val task = Runnable {
+            restartTask = null
+            if (running) startRecognitionSession()
+        }
+        restartTask = task
+        handler.postDelayed(task, delayMs)
     }
 
-    override fun onDestroy() { running = false; Overlay.hide(this); h.removeCallbacksAndMessages(null); sr?.destroy(); sr = null; super.onDestroy() }
+    private fun feed(bundle: Bundle?, partial: Boolean) {
+        val recognized = bundle
+            ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+            ?.firstOrNull()
+            ?.trim()
+            ?.takeIf { it.isNotBlank() }
+            ?: return
+
+        val fullText = (transcriptBuffer + " " + recognized).trim().takeLast(700)
+        if (!partial) transcriptBuffer = fullText
+
+        val result = ScamDetector.analyze(fullText)
+        if (result.live >= 1 && result.live > bestRiskLevel) {
+            bestRiskLevel = result.live
+            Alerter.fire(this, result.live)
+            val title = if (result.live == 2) {
+                "🚨 CẢNH BÁO: cuộc gọi có dấu hiệu LỪA ĐẢO"
+            } else {
+                "⚠️ Cuộc gọi đáng ngờ"
+            }
+            Notifier.show(
+                this,
+                title,
+                result.reasons.joinToString(", ") +
+                    ". Hãy dừng trao đổi, xác minh qua kênh chính thức và không cung cấp mã xác thực hoặc chuyển tiền."
+            )
+            Store.log(
+                this,
+                if (result.live == 2) 2 else 1,
+                "Cuộc gọi đang diễn ra",
+                result.reasons.joinToString(", ")
+            )
+        }
+    }
+
+    private fun stopRecognition() {
+        running = false
+        restartTask?.let(handler::removeCallbacks)
+        restartTask = null
+        disposeRecognizer()
+    }
+
+    private fun disposeRecognizer() {
+        try {
+            recognizer?.cancel()
+        } catch (_: Exception) {
+        }
+        try {
+            recognizer?.destroy()
+        } catch (_: Exception) {
+        }
+        recognizer = null
+        usingOnDeviceRecognizer = false
+    }
+
+    override fun onDestroy() {
+        stopRecognition()
+        if (receiverRegistered) {
+            try {
+                unregisterReceiver(phoneStateReceiver)
+            } catch (_: Exception) {
+            }
+            receiverRegistered = false
+        }
+        serviceAlive = false
+        super.onDestroy()
+    }
 }

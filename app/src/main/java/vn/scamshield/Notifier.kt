@@ -15,11 +15,19 @@ object Notifier {
         title: String,
         text: String,
         blockNum: String? = null,
-        speechText: String? = null
+        speechText: String? = null,
+        feedbackEventId: String? = null,
+        feedbackCategory: String = "CHAT_RISK",
+        feedbackConfidence: String = "UNKNOWN",
+        chatAlert: Boolean = false,
+        chatSenderName: String? = null,
+        chatRiskLevel: Int = 1,
+        chatAnnouncement: String? = null
     ) {
         // Speech is independent of POST_NOTIFICATIONS: an alert can still be spoken
         // when Android notification permission has not been granted.
-        VoiceAlerter.speakAlert(c, title, speechText)
+        if (chatAlert) VoiceAlerter.speakChatAlert(c, chatSenderName, chatRiskLevel, chatAnnouncement)
+        else VoiceAlerter.speakAlert(c, title, speechText)
         if (Build.VERSION.SDK_INT >= 33 && c.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
         val nm = c.getSystemService(NotificationManager::class.java)
         if (Build.VERSION.SDK_INT >= 26) nm.createNotificationChannel(NotificationChannel("scam", "Cảnh báo lừa đảo", NotificationManager.IMPORTANCE_HIGH))
@@ -32,12 +40,47 @@ object Notifier {
             val ai = Intent(c, ActionReceiver::class.java).putExtra("num", blockNum).putExtra("nid", nid)
             b.addAction(android.R.drawable.ic_menu_close_clear_cancel, "Chặn số này", PendingIntent.getBroadcast(c, nid, ai, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
         }
+        if (!feedbackEventId.isNullOrBlank()) {
+            val correct = Intent(c, ActionReceiver::class.java)
+                .putExtra("feedback_event_id", feedbackEventId)
+                .putExtra("feedback_correct", true)
+                .putExtra("feedback_category", feedbackCategory)
+                .putExtra("feedback_confidence", feedbackConfidence)
+                .putExtra("nid", nid)
+            val incorrect = Intent(c, ActionReceiver::class.java)
+                .putExtra("feedback_event_id", feedbackEventId)
+                .putExtra("feedback_correct", false)
+                .putExtra("feedback_category", feedbackCategory)
+                .putExtra("feedback_confidence", feedbackConfidence)
+                .putExtra("nid", nid)
+            b.addAction(android.R.drawable.checkbox_on_background, "Đúng", PendingIntent.getBroadcast(c, nid + 1, correct, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
+            b.addAction(android.R.drawable.ic_menu_help, "Không đúng", PendingIntent.getBroadcast(c, nid + 2, incorrect, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
+        }
         nm.notify(nid, b.build())
     }
 }
 
 class ActionReceiver : BroadcastReceiver() {
     override fun onReceive(c: Context, i: Intent) {
+        val feedbackId = i.getStringExtra("feedback_event_id")
+        if (!feedbackId.isNullOrBlank()) {
+            AppChatMonitor.recordFeedback(
+                c,
+                feedbackId,
+                i.getStringExtra("feedback_category") ?: "CHAT_RISK",
+                i.getStringExtra("feedback_confidence") ?: "UNKNOWN",
+                i.getBooleanExtra("feedback_correct", false)
+            )
+            c.getSystemService(NotificationManager::class.java).cancel(i.getIntExtra("nid", 0))
+            Toast.makeText(
+                c,
+                if (i.getBooleanExtra("feedback_correct", false))
+                    "Đã ghi nhận góp ý. Chưa dùng làm nhãn huấn luyện."
+                else "Đã đưa vào hàng chờ kiểm tra lại. Chưa thay đổi mô hình.",
+                Toast.LENGTH_LONG
+            ).show()
+            return
+        }
         val n = i.getStringExtra("num") ?: return
         Store.addBlock(c, n)
         c.getSystemService(NotificationManager::class.java).cancel(i.getIntExtra("nid", 0))
