@@ -77,8 +77,8 @@
     },
     {
       "reference": "SUPV3-0085/6",
-      "flag": "secrecy",
-      "review_question": "Có hạn chót và hậu quả; kiểm tra pressure độc lập với secrecy.",
+      "flag": "blocks_verification",
+      "review_question": "Có hạn chót và hậu quả; kiểm tra riêng xem có hành vi ngăn xác minh hay không.",
       "disposition": "pending_independent_adjudication"
     }
   ],
