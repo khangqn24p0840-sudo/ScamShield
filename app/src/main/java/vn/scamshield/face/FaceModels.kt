@@ -14,7 +14,11 @@ data class FaceObservation(
     val eyeOpen: Float? = null,    // 0..1, trung bình hai mắt; null nếu không đo được
     val faceSharp: Float = 0f,     // phương sai Laplacian vùng mặt
     val bgSharp: Float = 0f,       // phương sai Laplacian vùng viền quanh mặt
-    val modelFakeProb: Float? = null // xác suất giả từ mô hình học sâu (nếu có)
+    val modelFakeProb: Float? = null, // xác suất giả từ mô hình học sâu (nếu có)
+    val faceLeft: Int = 0,
+    val faceTop: Int = 0,
+    val faceRight: Int = 0,
+    val faceBottom: Int = 0
 ) {
     companion object {
         fun none(ts: Long) = FaceObservation(ts, false)
