@@ -1,0 +1,72 @@
+# ScamShield supplemental V6 — full-factorial message-flag review set
+
+**Status: DRAFT — NOT TRAINING-READY.** These are synthetic assistant-authored contrast examples, not real conversations and not approved gold labels.
+
+## What V6 corrects
+
+V5 did not cover all independent combinations of `pressure`, `secrecy`, and `blocks_verification`. In particular, every V5 secrecy/verification pair had `secrecy=true`, so the model did not see verification-blocking without a secrecy request.
+
+V6 uses a complete 2×2×2 design. Every target-action domain has all eight flag combinations:
+
+| Pressure | Secrecy | Blocks verification |
+|---:|---:|---:|
+| 0 | 0 | 0 |
+| 0 | 0 | 1 |
+| 0 | 1 | 0 |
+| 0 | 1 | 1 |
+| 1 | 0 | 0 |
+| 1 | 0 | 1 |
+| 1 | 1 | 0 |
+| 1 | 1 | 1 |
+
+There are 8 domains × 8 combinations = 64 conversations, each with five turns. The first four turns are neutral with respect to these three flags. The final CONTACT turn carries the assigned combination. Sensitive target actions remain present across all eight variants so a request for an OTP, identity document, payment, password, app, link or screen-share is not automatically treated as pressure.
+
+## Split design
+
+- 6 complete domains / 48 conversations in train.
+- 2 complete domains / 16 conversations in validation.
+- No V6 test split.
+- All eight variants of each domain remain in the same split.
+- Existing 75- and 187-row test files are not edited or appended to.
+
+## Mandatory review gate
+
+The files under `splits/` are drafts for inspection only. They are **not permitted as training input** until all 64 rows in `human_review.csv` have:
+- `review_status=approved`
+- a real reviewer identifier,
+- an ISO date in `reviewed_at`,
+- a non-empty review note.
+
+The reviewer must check the actual conversation and the three final-turn labels. If a label is corrected, update both `conversations.jsonl` / the corresponding split copy and the matching columns in `human_review.csv`; ensure the rationale still matches the adjudicated label. Do not approve a row just to make the validator pass.
+
+Run structural review:
+
+```bash
+python -m ml.phobert_multitask.validate_supplemental_v6 --repo-root .
+```
+
+Run the strict gate (expected to fail until all rows are approved):
+
+```bash
+python -m ml.phobert_multitask.validate_supplemental_v6 --repo-root . --require-approved
+```
+
+## Diagnostic false-positive review
+
+`review_queue.csv` and `annotation_audit.json` reference prior error IDs only. They contain no raw test text, do not change test labels, and are excluded from all training merges. Review these examples independently before changing any label rule.
+
+## Model ablation
+
+V6 adds an experimental `local_all_flags` head option. It predicts all message flags from the current message representation before the conversation Transformer. Compare it with the existing `contextual` model after the data has passed the review gate. This is an ablation, not an assumed replacement: local-only may miss context-dependent meaning.
+
+## Candidate corpus
+
+After approval, build `merged_v1v2v3v6`. This deliberately excludes the V4 and V5 supplemental rows from the new candidate because those supplements are still marked as drafts and V5 regressed on the diagnostics. It inherits the existing V1–V3 corpus unchanged; their synthetic-data provenance is not upgraded by V6 approval and should be treated as a separate legacy review limitation.
+
+Expected candidate size:
+- train: 880 conversations
+- validation: 208 conversations
+- test: 187 conversations (byte-identical to the V1/V2/V3 diagnostic test)
+- V6 addition: 48 train, 16 validation, 0 test
+
+This is a new experiment and does not overwrite NEW_1115, NEW_1259, NEW_1307 V5, or any existing dataset/checkpoint. Do not tune thresholds on the 75- or 187-row repeated diagnostic tests.
