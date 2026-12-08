@@ -12,7 +12,8 @@
     "secrecy": "Set only when the current message requests confidentiality or concealment of information/conversation.",
     "blocks_verification": "Set only when the current message discourages or prohibits a check through an independent responsible source or published official channel.",
     "independence": "The three flags are independent. All eight binary combinations must be represented and reviewed; one flag must not mechanically imply another.",
-    "locality": "Do not copy a flag from another turn into the current message."
+    "locality": "Do not copy a flag from another turn into the current message.",
+    "message_intent": "Use QUESTION for an actual question or information-seeking utterance. A declarative statement about what the sender will do next (for example, 'Tôi sẽ kiểm tra...') is NEUTRAL, not QUESTION."
   },
   "review_items": [
     {
@@ -129,6 +130,14 @@
         "SUPV6-0024": "SCAM_LIKELY: transfer request combined with deadline pressure, secrecy and explicit verification blocking."
       },
       "review_question": "Confirm that the contact has not supplied a verifiable fee basis or payment recipient; verify that the deadline/cancellation language is genuine in the message and that verification is explicitly blocked. Distinguish the privacy-only wording in SUPV6-0019, which still permits published support verification, from secrecy used together with coercive pressure or blocked verification.",
+      "disposition": "pending_independent_adjudication"
+    },
+    {
+      "reference": "SUPV6-0001..SUPV6-0064/turn4",
+      "flag": "intent",
+      "issue": "All eight domain templates used a declarative USER statement in turn 4 but labeled it QUESTION.",
+      "proposed_interpretation": "Change intent to NEUTRAL for turn 4 in all 64 draft conversations. The utterances state an intended future action; they do not ask a question and do not report a past event.",
+      "review_question": "Verify each turn-4 utterance is still declarative and contains no implicit request for information. The source wording is retained; only the intent class is changed.",
       "disposition": "pending_independent_adjudication"
     }
   ],
