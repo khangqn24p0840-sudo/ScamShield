@@ -147,8 +147,6 @@ object VoiceAlerter {
                 "service" to "ScamShield đang gặp vấn đề khi nghe hoặc nhận dạng giọng nói. Hãy kiểm tra quyền micro và dịch vụ nhận dạng."
             }
             else -> {
-                // Notifier.show chỉ dùng cho cảnh báo/bất thường; không để tiêu đề mới
-                // vô tình khiến một cảnh báo hiển thị nhưng không có lời đọc.
                 "general" to "Cảnh báo từ ScamShield. Hãy tạm dừng và kiểm tra kỹ thông tin trước khi thực hiện yêu cầu."
             }
         }
@@ -226,8 +224,6 @@ object VoiceAlerter {
         }
 
         try {
-            // The init callback is posted to the main thread so tts is assigned first,
-            // even on engines that return their callback very quickly.
             val created = TextToSpeech(context.applicationContext) { status ->
                 mainHandler.post { completeInitialization(status) }
             }
@@ -265,10 +261,9 @@ object VoiceAlerter {
             }
 
             try {
-                val attributes = speechAudioAttributes()
-                val attributesResult = engine.setAudioAttributes(attributes)
+                val attributesResult = engine.setAudioAttributes(speechAudioAttributes())
                 if (attributesResult != TextToSpeech.SUCCESS) {
-                    Log.w(TAG, "TTS engine did not accept alarm audio attributes")
+                    Log.w(TAG, "TTS engine did not accept speech audio attributes")
                 }
 
                 var languageResult = engine.setLanguage(Locale("vi", "VN"))
@@ -313,11 +308,7 @@ object VoiceAlerter {
                 val pending = pendingAnnouncement
                 pendingAnnouncement = null
                 pendingPriority = -1
-                if (pending != null) {
-                    speakNowLocked(pending)
-                } else {
-                    Unit
-                }
+                if (pending != null) speakNowLocked(pending)
             } catch (error: Exception) {
                 initializing = false
                 ready = false
@@ -328,11 +319,19 @@ object VoiceAlerter {
         }
     }
 
+    /**
+     * Phân loại đầu ra là lời nói hỗ trợ tiếp cận, không phải âm báo thức.
+     * Trên Android cũ dùng luồng media làm phương án tương thích.
+     */
     private fun speechAudioAttributes(): AudioAttributes =
         AudioAttributes.Builder()
-            // Use the alarm volume stream instead of notification volume, which is
-            // frequently muted independently on Android phones.
-            .setUsage(AudioAttributes.USAGE_ALARM)
+            .setUsage(
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    AudioAttributes.USAGE_ASSISTANCE_ACCESSIBILITY
+                } else {
+                    AudioAttributes.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE
+                }
+            )
             .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
             .build()
 
@@ -356,7 +355,7 @@ object VoiceAlerter {
                 @Suppress("DEPRECATION")
                 manager.requestAudioFocus(
                     legacyFocusListener,
-                    AudioManager.STREAM_ALARM,
+                    AudioManager.STREAM_MUSIC,
                     AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK
                 )
             }
@@ -368,8 +367,8 @@ object VoiceAlerter {
         if (result != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
             Log.w(TAG, "Audio focus not granted (result=" + result + "); attempting TTS anyway")
         }
-        if (manager.getStreamVolume(AudioManager.STREAM_ALARM) == 0) {
-            Log.w(TAG, "Alarm volume is zero; increase alarm volume to hear voice warnings")
+        if (manager.getStreamVolume(AudioManager.STREAM_MUSIC) == 0) {
+            Log.w(TAG, "Media volume is zero; increase media volume to hear voice warnings")
         }
     }
 
