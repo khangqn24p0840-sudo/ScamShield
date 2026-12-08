@@ -29,7 +29,7 @@ EXPECTED_COMBOS = {
 }
 FLAGS = ("pressure", "secrecy", "blocks_verification")
 REVIEW_FIELDS = {
-    "conversation_id", "scenario_domain_id", "split", "scenario_variant",
+    "conversation_id", "scenario_domain_id", "split", "conversation_risk", "scenario_variant",
     "pressure", "secrecy", "blocks_verification", "review_status",
     "reviewer", "reviewed_at", "review_notes",
 }
@@ -89,8 +89,8 @@ def validate_conversation(row: dict[str, Any]) -> None:
         raise ValueError(f"{cid}: unknown scenario domain")
     if row.get("conversation_label") != "SINGLE_DIRECT_REQUEST":
         raise ValueError(f"{cid}: unexpected conversation_label")
-    if row.get("conversation_risk") != "UNCERTAIN":
-        raise ValueError(f"{cid}: unexpected conversation_risk")
+    if row.get("conversation_risk") not in {"SCAM_LIKELY", "BENIGN", "UNCERTAIN"}:
+        raise ValueError(f"{cid}: invalid conversation_risk")
 
     factors = row.get("factorial_flags")
     if not isinstance(factors, dict) or any(not isinstance(factors.get(flag), bool) for flag in FLAGS):
@@ -217,6 +217,10 @@ def main() -> int:
                 raise ValueError(f"{cid}: review ledger split mismatch")
             if manifest[cid]["scenario_domain_id"] != row["scenario_domain_id"]:
                 raise ValueError(f"{cid}: manifest domain mismatch")
+            if manifest[cid]["conversation_label"] != row["conversation_label"]:
+                raise ValueError(f"{cid}: manifest conversation_label mismatch")
+            if manifest[cid]["conversation_risk"] != row["conversation_risk"]:
+                raise ValueError(f"{cid}: manifest conversation_risk mismatch")
     if set(split_by_id) != set(ids):
         raise ValueError("train and validation do not cover the master file exactly once")
 
@@ -280,6 +284,8 @@ def main() -> int:
             raise ValueError(f"{cid}: review domain differs from JSONL")
         if item["scenario_variant"] != row["scenario_variant"]:
             raise ValueError(f"{cid}: review variant differs from JSONL")
+        if item["conversation_risk"] != row["conversation_risk"]:
+            raise ValueError(f"{cid}: review conversation_risk differs from JSONL")
         if item["review_status"] != "approved":
             pending.append(cid)
             continue
