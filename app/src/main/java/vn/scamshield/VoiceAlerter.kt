@@ -29,6 +29,7 @@ object VoiceAlerter {
     private val mainHandler = Handler(Looper.getMainLooper())
     private val recentCategories = LinkedHashMap<String, Long>()
     private val pendingChatSenders = LinkedHashSet<String>()
+    private val pendingChatAnnouncements = LinkedHashSet<String>()
     private var pendingChatCount = 0
     private var pendingChatDanger = false
     private var chatFlushTask: Runnable? = null
@@ -64,11 +65,14 @@ object VoiceAlerter {
      * Gom cảnh báo chat trong một cửa sổ ngắn. Chỉ đọc tên người gửi khi Accessibility
      * lấy được nhãn tên hiển thị rõ ràng; không đọc nội dung tin nhắn.
      */
-    fun speakChatAlert(context: Context, senderName: String?, riskLevel: Int) {
+    fun speakChatAlert(context: Context, senderName: String?, riskLevel: Int, announcement: String?) {
         synchronized(lock) {
             appContext = context.applicationContext
             pendingChatCount = (pendingChatCount + 1).coerceAtMost(99)
             if (riskLevel >= 2) pendingChatDanger = true
+            announcement?.trim()?.takeIf { it.isNotBlank() }?.let {
+                if (pendingChatAnnouncements.size < 3) pendingChatAnnouncements.add(it.take(260))
+            }
             val safeName = senderName?.trim()
                 ?.replace(Regex("\\s+"), " ")
                 ?.takeIf { it.length in 2..40 && it.none(Char::isISOControl) }
@@ -97,9 +101,11 @@ object VoiceAlerter {
             val count = pendingChatCount
             val danger = pendingChatDanger
             val senders = pendingChatSenders.toList()
+            val warnings = pendingChatAnnouncements.toList()
             pendingChatCount = 0
             pendingChatDanger = false
             pendingChatSenders.clear()
+            pendingChatAnnouncements.clear()
             chatFlushTask = null
 
             val senderPart = when {
@@ -108,16 +114,14 @@ object VoiceAlerter {
                     senders.joinToString(", ") + "."
                 else -> " Chưa xác định được tên người gửi."
             }
-            val countPart = if (count > 1) " Có nhiều tin nhắn cần chú ý." else ""
-            val announcement = if (danger) {
-                "Cảnh báo nguy hiểm! ScamShield phát hiện dấu hiệu lừa đảo trong cuộc trò chuyện." +
-                    senderPart + countPart +
-                    " Hãy dừng lại, không chuyển tiền và không cung cấp mã OTP."
-            } else {
-                "Cảnh báo! ScamShield phát hiện tin nhắn đáng ngờ trong cuộc trò chuyện." +
-                    senderPart + countPart +
-                    " Hãy kiểm chứng độc lập trước khi làm theo."
+            val warningPart = when {
+                warnings.size == 1 -> warnings.first()
+                warnings.size > 1 -> warnings.take(2).joinToString(" Tiếp theo: ")
+                else -> "ScamShield phát hiện dấu hiệu đáng ngờ. Hãy tạm dừng và xác minh yêu cầu qua kênh chính thức."
             }
+            val countPart = if (count > 1) " Có nhiều tin nhắn cần chú ý." else ""
+            val announcement = (if (danger) "Cảnh báo nguy hiểm! " else "Cảnh báo! ") +
+                warningPart + senderPart + countPart
             val title = if (danger) "ScamShield phát hiện dấu hiệu lừa đảo"
                 else "ScamShield phát hiện dấu hiệu đáng ngờ"
             speakAlert(appContext ?: return, title, announcement)
@@ -132,14 +136,14 @@ object VoiceAlerter {
             }
             normalizedTitle.contains("lừa đảo") ||
                 normalizedTitle.contains("nguy hiểm") -> {
-                "danger" to "Cảnh báo nguy hiểm! ScamShield phát hiện dấu hiệu lừa đảo. Hãy dừng lại, không chuyển tiền và không cung cấp mã OTP."
+                "danger" to "Cảnh báo nguy hiểm! ScamShield phát hiện dấu hiệu lừa đảo. Hãy tạm dừng và xác minh yêu cầu qua kênh chính thức."
             }
             normalizedTitle.contains("đáng ngờ") ||
                 normalizedTitle.contains("thao túng") -> {
                 "suspicious" to "Cảnh báo! ScamShield phát hiện dấu hiệu đáng ngờ. Hãy dừng lại và kiểm chứng độc lập trước khi làm theo."
             }
             normalizedTitle.contains("số lạ") -> {
-                "unknown" to "Cảnh báo! Có số lạ đang liên hệ với bạn. Không cung cấp mã OTP và không chuyển tiền theo yêu cầu qua điện thoại."
+                "unknown" to "Cảnh báo! Có số lạ đang liên hệ với bạn. Hãy xác minh danh tính qua kênh chính thức trước khi làm theo yêu cầu."
             }
             normalizedTitle.contains("lỗi nhận dạng") ||
                 normalizedTitle.contains("microphone") ||
