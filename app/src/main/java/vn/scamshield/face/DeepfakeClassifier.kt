@@ -2,16 +2,14 @@ package vn.scamshield.face
 
 import android.graphics.Bitmap
 
-/**
- * Điểm cắm cho mô hình học sâu phát hiện deepfake (TFLite, ONNX...).
- * Chưa có mô hình thì dùng NoopClassifier, analyzer vẫn chạy bằng các chỉ báo heuristic.
- * Xem optional/TfliteDeepfakeClassifier.kt.txt để bật bản TFLite.
- */
+/** Abstraction for an on-device deepfake model. */
 interface DeepfakeClassifier {
     val isAvailable: Boolean
 
-    /** @return xác suất khuôn mặt là giả (0..1), hoặc null nếu không đánh giá được. */
+    /** Returns estimated fake probability (0..1), or null when inference is unavailable. */
     fun fakeProbability(face: Bitmap): Float?
+
+    fun close() {}
 }
 
 object NoopClassifier : DeepfakeClassifier {
