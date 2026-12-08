@@ -14,6 +14,8 @@ import com.google.mlkit.vision.face.FaceDetectorOptions
 object FaceBus {
     var running by mutableStateOf(false)
     var verdict by mutableStateOf<FaceVerdict?>(null)
+    var deepfakeModelReady by mutableStateOf(false)
+    var cloudStatus by mutableStateOf("")
 }
 
 /** Biến một khung hình thành FaceObservation (chỉ giữ số đo, không lưu ảnh). Gọi từ luồng nền. */
