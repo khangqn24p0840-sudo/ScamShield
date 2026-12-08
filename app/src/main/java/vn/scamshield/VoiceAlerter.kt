@@ -308,7 +308,11 @@ object VoiceAlerter {
                 val pending = pendingAnnouncement
                 pendingAnnouncement = null
                 pendingPriority = -1
-                if (pending != null) speakNowLocked(pending)
+                if (pending != null) {
+                    speakNowLocked(pending)
+                } else {
+                    Unit
+                }
             } catch (error: Exception) {
                 initializing = false
                 ready = false
