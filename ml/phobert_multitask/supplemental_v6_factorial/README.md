@@ -37,7 +37,7 @@ The files under `splits/` are drafts for inspection only. They are **not permitt
 - an ISO date in `reviewed_at`,
 - a non-empty review note.
 
-The reviewer must check the actual conversation and the three final-turn labels. If a label is corrected, update both `conversations.jsonl` / the corresponding split copy and the matching columns in `human_review.csv`; ensure the rationale still matches the adjudicated label. Do not approve a row just to make the validator pass.
+The reviewer must check the actual conversation, the three final-turn message flags, and the separate conversation-level risk label. In this draft, the OTP-disclosure domain (SUPV6-0001..0008) and password-disclosure domain (SUPV6-0025..0032) are marked SCAM_LIKELY because the contact explicitly asks the recipient to disclose the secret to them. Keep this risk decision separate from the three message flags. If a label is corrected, update both `conversations.jsonl` / the corresponding split copy and the matching columns in `human_review.csv`; ensure the rationale still matches the adjudicated label. Do not approve a row just to make the validator pass.
 
 Run structural review:
 
