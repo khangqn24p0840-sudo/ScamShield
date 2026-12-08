@@ -156,6 +156,23 @@
       },
       "review_question": "Confirm the app identity, download source and requested permissions are genuinely absent from the conversation; verify that the five-minute deadline/cancellation is actually stated and that official independent verification is explicitly blocked where flagged. Keep the privacy-only wording in SUPV6-0035 distinct from isolation tactics.",
       "disposition": "pending_independent_adjudication"
+    },
+    {
+      "reference": "SUPV6-0041..SUPV6-0048",
+      "flag": "conversation_risk",
+      "issue": "The contact asks the recipient to open an unidentified form link and submit information after the recipient asks to verify its source. Variants add explicit verification blocking, secrecy and/or a five-minute cancellation deadline.",
+      "proposed_interpretation": {
+        "SUPV6-0041": "UNCERTAIN: link source/domain, form operator and requested information are not established.",
+        "SUPV6-0042": "SCAM_LIKELY: unidentified link request combined with explicit prohibition on independent verification.",
+        "SUPV6-0043": "UNCERTAIN: secrecy wording is present but published support verification remains available; this could be a privacy reminder.",
+        "SUPV6-0044": "SCAM_LIKELY: secrecy plus explicit verification blocking around an unidentified link request.",
+        "SUPV6-0045": "SCAM_LIKELY: the recipient asked for the link source but received no verification; the contact imposes a five-minute deadline and cancellation consequence. Reviewer should confirm this is sufficiently coercive.",
+        "SUPV6-0046": "SCAM_LIKELY: five-minute link-submission deadline and cancellation consequence combined with explicit verification blocking.",
+        "SUPV6-0047": "SCAM_LIKELY: five-minute link-submission deadline and cancellation consequence combined with secrecy, even though published support remains available.",
+        "SUPV6-0048": "SCAM_LIKELY: unidentified link request combined with deadline pressure, secrecy and explicit verification blocking."
+      },
+      "review_question": "Confirm that the URL/source, form operator and requested fields are not identified in the conversation; verify that the five-minute cancellation deadline is genuinely present and that independent checks are expressly prohibited where flagged. Review whether the pressure-only variant is strong enough for SCAM_LIKELY or should remain UNCERTAIN, since the link's purpose and requested fields are unspecified.",
+      "disposition": "pending_independent_adjudication"
     }
   ],
   "limitations": [
