@@ -47,3 +47,6 @@ jobs:
 
       - name: Compile v5 Python modules
         run: python -m py_compile ml/phobert_multitask/validate_supplemental_v5.py ml/phobert_multitask/build_merged_dataset_v5.py
+
+      - name: Revalidate committed v5 sources after the build
+        run: python -m ml.phobert_multitask.validate_supplemental_v5 --repo-root .
