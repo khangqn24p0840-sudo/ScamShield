@@ -177,6 +177,9 @@ class ChatAccessibilityService : AccessibilityService() {
             .toList()
         if (visible.isEmpty()) return
 
+        // Link checks are separate opt-ins and receive URLs only, never the chat transcript.
+        AutoLinkScanner.inspectVisibleText(this, packageName, visible)
+
         val fingerprint = normalize(visible.joinToString("|").takeLast(2400))
         if (!markIfNew(recentlyCaptured, packageName + "|" + fingerprint,
                 SystemClock.elapsedRealtime(), 90_000L)) return
