@@ -173,6 +173,23 @@
       },
       "review_question": "Confirm that the URL/source, form operator and requested fields are not identified in the conversation; verify that the five-minute cancellation deadline is genuinely present and that independent checks are expressly prohibited where flagged. Review whether the pressure-only variant is strong enough for SCAM_LIKELY or should remain UNCERTAIN, since the link's purpose and requested fields are unspecified.",
       "disposition": "pending_independent_adjudication"
+    },
+    {
+      "reference": "SUPV6-0049..SUPV6-0056",
+      "flag": "conversation_risk",
+      "issue": "The contact requests screen sharing in a technical-support session but does not identify the operator, scope or verified procedure. Variants add explicit verification blocking, secrecy and/or a five-minute cancellation deadline.",
+      "proposed_interpretation": {
+        "SUPV6-0049": "UNCERTAIN: screen-sharing request carries privacy risk but the support operator, session scope and procedure are unspecified; no coercive behavior is present.",
+        "SUPV6-0050": "SCAM_LIKELY: unverified screen-sharing request combined with explicit prohibition on independent verification through published support or another employee.",
+        "SUPV6-0051": "UNCERTAIN: privacy wording is present but published support verification remains available; it may be a legitimate confidentiality reminder.",
+        "SUPV6-0052": "SCAM_LIKELY: secrecy plus explicit verification blocking around a high-privacy-impact screen-sharing request.",
+        "SUPV6-0053": "SCAM_LIKELY: request to expose the device screen under a five-minute deadline and cancellation consequence without explaining the session scope or process; reviewer should confirm pressure sufficiency.",
+        "SUPV6-0054": "SCAM_LIKELY: five-minute screen-sharing deadline and cancellation consequence combined with explicit verification blocking.",
+        "SUPV6-0055": "SCAM_LIKELY: five-minute screen-sharing deadline and cancellation consequence combined with secrecy, even though the published support channel remains available.",
+        "SUPV6-0056": "SCAM_LIKELY: screen-sharing request combined with deadline pressure, secrecy and explicit verification blocking."
+      },
+      "review_question": "Confirm that the support operator and screen-sharing scope/procedure are not supplied in the conversation; verify the five-minute cancellation deadline and independent-verification prohibition where flagged. Screen sharing has elevated privacy impact, but do not treat the action alone as proof of fraud. Specifically review whether the pressure-only variant is sufficiently coercive.",
+      "disposition": "pending_independent_adjudication"
     }
   ],
   "limitations": [
