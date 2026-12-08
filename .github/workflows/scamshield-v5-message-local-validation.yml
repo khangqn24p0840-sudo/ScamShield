@@ -1,0 +1,49 @@
+name: ScamShield v5 message-local data validation
+
+on:
+  push:
+    branches:
+      - ml/phobert-supplemental-v5-local-flags-2026-12-08
+  pull_request:
+    branches:
+      - ml/phobert-supplemental-v5-local-flags-2026-12-08
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate-v5-data:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout v5 experiment branch
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Build source merged v1/v2/v3 dataset
+        run: python -m ml.phobert_multitask.build_merged_dataset_v3 --repo-root .
+
+      - name: Check source merged v1/v2/v3 dataset
+        run: python -m ml.phobert_multitask.build_merged_dataset_v3 --repo-root . --check
+
+      - name: Validate and build merged v1/v2/v3/v4 dataset
+        run: python -m ml.phobert_multitask.build_merged_dataset_v4 --repo-root .
+
+      - name: Check merged v1/v2/v3/v4 reproducibility
+        run: python -m ml.phobert_multitask.build_merged_dataset_v4 --repo-root . --check
+
+      - name: Validate supplemental v5
+        run: python -m ml.phobert_multitask.validate_supplemental_v5 --repo-root .
+
+      - name: Build separate merged v1/v2/v3/v4/v5 experiment dataset
+        run: python -m ml.phobert_multitask.build_merged_dataset_v5 --repo-root .
+
+      - name: Verify merged v1/v2/v3/v4/v5 reproducibility
+        run: python -m ml.phobert_multitask.build_merged_dataset_v5 --repo-root . --check
+
+      - name: Compile v5 Python modules
+        run: python -m py_compile ml/phobert_multitask/validate_supplemental_v5.py ml/phobert_multitask/build_merged_dataset_v5.py
