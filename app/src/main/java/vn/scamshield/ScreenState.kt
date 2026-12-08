@@ -16,12 +16,16 @@ object ScreenState {
     @Volatile private var screenOn: Boolean = true
     private const val TAG = "ScamShieldScreen"
 
+    @Suppress("DEPRECATION")
+    private fun readInteractive(power: PowerManager?): Boolean? {
+        if (power == null) return null
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.KITKAT_WATCH) power.isInteractive
+        else power.isScreenOn
+    }
+
     fun isScreenOn(context: Context): Boolean {
         val power = context.applicationContext.getSystemService(Context.POWER_SERVICE) as? PowerManager
-        val actual = runCatching {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.KITKAT_WATCH) power?.isInteractive
-            else @Suppress("DEPRECATION") power?.isScreenOn
-        }.getOrNull()
+        val actual = runCatching { readInteractive(power) }.getOrNull()
         if (actual != null) screenOn = actual
         return screenOn
     }
@@ -29,10 +33,7 @@ object ScreenState {
     fun register(context: Context) {
         val app = context.applicationContext
         val power = app.getSystemService(Context.POWER_SERVICE) as? PowerManager
-        screenOn = runCatching {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.KITKAT_WATCH) power?.isInteractive
-            else @Suppress("DEPRECATION") power?.isScreenOn
-        }.getOrNull() ?: true
+        screenOn = runCatching { readInteractive(power) }.getOrNull() ?: true
 
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(context: Context?, intent: Intent?) {
