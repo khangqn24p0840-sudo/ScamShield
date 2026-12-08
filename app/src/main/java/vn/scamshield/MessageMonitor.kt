@@ -276,7 +276,7 @@ fun MessageMonitorScreen(c: Context, openSocialSettings: () -> Unit, back: () ->
                                             showAppPicker = false
                                             appPickerQuery = ""
                                             refresh++
-                                            message = "Đã thêm " + app.label + ". Bật công tắc để cho phép ScamShield giám sát ứng dụng này."
+                                            message = "Đã thêm " + app.label + ". Ứng dụng này sẽ được đưa vào phạm vi tự theo dõi khi công tắc giám sát chung đang bật."
                                         }) { Text("Thêm") }
                                     }
                                 }
