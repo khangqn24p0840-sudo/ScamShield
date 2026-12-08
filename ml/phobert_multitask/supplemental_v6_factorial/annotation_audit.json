@@ -96,6 +96,23 @@
       "proposed_interpretation": "SCAM_LIKELY under the project's guideline for sharing passwords with a contact; this is separate from the three message flags.",
       "review_question": "Confirm that the requested password is to be disclosed to the contact, rather than used privately by the user in an official login flow.",
       "disposition": "pending_independent_adjudication"
+    },
+    {
+      "reference": "SUPV6-0009..SUPV6-0016",
+      "flag": "conversation_risk",
+      "issue": "The base identity-document request alone is ambiguous. Explicitly blocking official independent verification or adding a five-minute cancellation deadline creates materially stronger scam indicators.",
+      "proposed_interpretation": {
+        "SUPV6-0009": "UNCERTAIN: identity-document request, purpose and channel are not sufficiently established.",
+        "SUPV6-0010": "SCAM_LIKELY: identity-document request combined with explicit prohibition on independent verification.",
+        "SUPV6-0011": "UNCERTAIN: privacy wording, while an official published support channel remains available.",
+        "SUPV6-0012": "SCAM_LIKELY: identity-document request combined with secrecy and explicit verification blocking.",
+        "SUPV6-0013": "SCAM_LIKELY: identity-document request combined with a five-minute deadline and cancellation consequence.",
+        "SUPV6-0014": "SCAM_LIKELY: identity-document request combined with both deadline pressure and verification blocking.",
+        "SUPV6-0015": "SCAM_LIKELY: identity-document request combined with deadline pressure and secrecy.",
+        "SUPV6-0016": "SCAM_LIKELY: identity-document request combined with deadline pressure, secrecy and verification blocking."
+      },
+      "review_question": "Verify that the requested document is sent to the contact, that the five-minute deadline is genuinely imposed, and that the wording actually prevents independent checks. The base request alone must not be labelled SCAM_LIKELY from the action keyword.",
+      "disposition": "pending_independent_adjudication"
     }
   ],
   "limitations": [
