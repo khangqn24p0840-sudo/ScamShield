@@ -18,6 +18,7 @@ object FaceBus {
 
 /** Biến một khung hình thành FaceObservation (chỉ giữ số đo, không lưu ảnh). Gọi từ luồng nền. */
 class FaceObserver(ctx: Context, private val classifier: DeepfakeClassifier = NoopClassifier) {
+    private var lastModelEvalMs = 0L
     private val detector = FaceDetection.getClient(
         FaceDetectorOptions.Builder()
             .setPerformanceMode(FaceDetectorOptions.PERFORMANCE_MODE_FAST)
@@ -30,13 +31,19 @@ class FaceObserver(ctx: Context, private val classifier: DeepfakeClassifier = No
         val l = f.leftEyeOpenProbability; val r = f.rightEyeOpenProbability
         val eye = if (l != null && r != null) (l + r) / 2f else null
         val outer = Rect(bb).apply { inset(-(bb.width() * 0.3f).toInt(), -(bb.height() * 0.3f).toInt()) }
-        val fake = if (classifier.isAvailable) {
-            val c = Rect(bb); if (c.intersect(0, 0, b.width, b.height) && c.width() > 16 && c.height() > 16)
-                classifier.fakeProbability(Bitmap.createBitmap(b, c.left, c.top, c.width(), c.height())) else null
+        val fake = if (classifier.isAvailable && ts - lastModelEvalMs >= 700L) {
+            lastModelEvalMs = ts
+            val c = Rect(bb)
+            if (c.intersect(0, 0, b.width, b.height) && c.width() > 16 && c.height() > 16) {
+                classifier.fakeProbability(Bitmap.createBitmap(b, c.left, c.top, c.width(), c.height()))
+            } else null
         } else null
-        return FaceObservation(ts, true, bb.width().toFloat() / b.width, bb.height().toFloat() / b.height,
+        return FaceObservation(
+            ts, true, bb.width().toFloat() / b.width, bb.height().toFloat() / b.height,
             f.headEulerAngleY, f.headEulerAngleX, f.headEulerAngleZ, eye,
-            lapVar(b, bb, null), lapVar(b, outer, bb), fake)
+            lapVar(b, bb, null), lapVar(b, outer, bb), fake,
+            bb.left, bb.top, bb.right, bb.bottom
+        )
     }
 
     /** Phương sai Laplacian (độ nét) trên lưới 64x64 lấy mẫu từ vùng outer, bỏ qua vùng hole. */
@@ -61,5 +68,5 @@ class FaceObserver(ctx: Context, private val classifier: DeepfakeClassifier = No
         val m = s / c; return (s2 / c - m * m).toFloat()
     }
 
-    fun close() { detector.close() }
+    fun close() { detector.close(); (classifier as? AutoCloseable)?.close() }
 }
