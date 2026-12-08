@@ -437,6 +437,10 @@ fun linkCheck(u: String): Result {
                 "ScamShield dùng micro để nhận dạng lời nói. Để nghe rõ người gọi, bạn cần bật loa ngoài trong ứng dụng Điện thoại.",
                 fontSize = 13.sp, color = C.Sub, lineHeight = 18.sp
             )
+            Text(
+                "Android 12 trở lên sẽ dùng bộ nhận dạng trên thiết bị nếu máy hỗ trợ. Android 9–11 hoặc máy thiếu bộ nhận dạng ngoại tuyến chỉ có thể yêu cầu ưu tiên offline; dịch vụ nhận dạng có thể bỏ qua yêu cầu này.",
+                fontSize = 10.5.sp, color = C.Dim, lineHeight = 15.sp
+            )
             Divider(color = C.Stroke)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
