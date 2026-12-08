@@ -157,6 +157,7 @@ class ListenService : Service() {
                 manualMode = false
                 getSharedPreferences(PREFS, Context.MODE_PRIVATE)
                     .edit().putBoolean(KEY_AUTO_ENABLED, false).apply()
+                flushCallAiContext()
                 stopRecognition()
                 stopSelf()
                 return START_NOT_STICKY
@@ -473,7 +474,6 @@ class ListenService : Service() {
         aiUploadTask?.let(handler::removeCallbacks)
         aiUploadTask = null
         aiCallMessages.clear()
-        aiRequestInFlight = false
         aiUploadDirty = false
         aiBestRiskLevel = 0
         aiLastAlertAt = 0L
@@ -550,8 +550,8 @@ class ListenService : Service() {
                         }
                         val detail = buildString {
                             append(summary.ifBlank { "Nội dung cuộc gọi có dấu hiệu cần xác minh." })
-                            if (evidence.isNotEmpty()) append("\\nBằng chứng: ").append(evidence.joinToString("; "))
-                            if (action.isNotBlank()) append("\\nKhuyến nghị: ").append(action)
+                            if (evidence.isNotEmpty()) append("\nBằng chứng: ").append(evidence.joinToString("; "))
+                            if (action.isNotBlank()) append("\nKhuyến nghị: ").append(action)
                             append("\\nKhông cung cấp mã xác thực hoặc chuyển tiền khi chưa xác minh.")
                         }.take(900)
                         Alerter.fire(this, level)
@@ -611,6 +611,7 @@ class ListenService : Service() {
     }
 
     override fun onDestroy() {
+        flushCallAiContext()
         stopRecognition()
         if (receiverRegistered) {
             try {
