@@ -188,15 +188,10 @@ class ChatAccessibilityService : AccessibilityService() {
                 if (risk.level < 1) return@execute
                 val eventId = AppChatMonitor.newEventId()
                 val appName = SocialListener.apps[packageName] ?: "ứng dụng nhắn tin"
-                val titleText = if (risk.level >= 2)
-                    "🚨 ScamShield phát hiện dấu hiệu lừa đảo"
-                else "⚠️ ScamShield phát hiện dấu hiệu đáng ngờ"
+                val warning = ScamWarningCopy.fromReasons(risk.reasons)
+                val titleText = warning.title
                 val senderName = findLikelySenderName(snapshot)
-                val detail = buildString {
-                    append("Trên ").append(appName).append(": ")
-                    append(risk.reasons.take(4).joinToString(", "))
-                    append(". Hãy kiểm chứng độc lập trước khi chuyển tiền hoặc cung cấp mã xác thực.")
-                }.take(700)
+                val detail = ("Trên " + appName + ": " + warning.message).take(700)
                 Store.log(this, if (risk.level >= 2) 2 else 1, titleText, detail)
                 Store.putStr(this, "last_chat_review_event", eventId)
                 Notifier.show(
@@ -208,7 +203,8 @@ class ChatAccessibilityService : AccessibilityService() {
                     feedbackConfidence = if (risk.level >= 2) "HIGH" else "MEDIUM",
                     chatAlert = true,
                     chatSenderName = senderName,
-                    chatRiskLevel = risk.level
+                    chatRiskLevel = risk.level,
+                    chatAnnouncement = warning.message
                 )
                 Alerter.fire(this, risk.level)
             }
