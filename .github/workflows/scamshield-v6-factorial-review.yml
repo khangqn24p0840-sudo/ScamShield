@@ -1,0 +1,50 @@
+name: ScamShield V6 factorial draft validation
+
+on:
+  push:
+    branches:
+      - ml/phobert-supplemental-v6-factorial-review-2026-12-08
+  pull_request:
+    branches:
+      - ml/phobert-supplemental-v6-factorial-review-2026-12-08
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate-v6-drafts:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout V6 review branch
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install validation dependencies
+        run: python -m pip install -r ml/phobert_multitask/requirements.txt
+
+      - name: Build prior V1/V2/V3 bundle
+        run: |
+          python -m ml.phobert_multitask.build_merged_dataset_v3 --repo-root .
+          python -m ml.phobert_multitask.build_merged_dataset_v3 --repo-root . --check
+
+      - name: Audit V6 structure and full factorial coverage
+        run: python -m ml.phobert_multitask.validate_supplemental_v6 --repo-root .
+
+      - name: Assert the draft training gate remains closed
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          report = json.loads(Path("ml/phobert_multitask/supplemental_v6_factorial/validation_report.json").read_text())
+          assert report["training_ready"] is False
+          assert report["pending_conversations"] == 64
+          print("PASS: all 64 V6 drafts remain blocked from training pending independent review")
+          PY
+
+      - name: Compile V6 modules
+        run: python -m py_compile ml/phobert_multitask/validate_supplemental_v6.py ml/phobert_multitask/build_merged_dataset_v6.py ml/phobert_multitask/model.py ml/phobert_multitask/train.py
