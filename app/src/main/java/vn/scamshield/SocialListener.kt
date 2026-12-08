@@ -182,7 +182,7 @@ class SocialListener : NotificationListenerService() {
         val uniqueMessages = captured.distinctBy {
             it.timestamp.toString() + "|" + it.sender + "|" + it.body
         }
-        // Lưu lịch sử đúng đối tượng đã chọn; cảnh báo cục bộ vẫn hoạt động với mọi ứng dụng được hỗ trợ.
+        // Tự tạo hồ sơ theo từng thread; không yêu cầu người dùng chọn trước từng người hoặc nhóm.
         var newestIncomingIsNew = false
         var newestMonitoredTargetId: String? = null
         uniqueMessages.forEach { item ->
