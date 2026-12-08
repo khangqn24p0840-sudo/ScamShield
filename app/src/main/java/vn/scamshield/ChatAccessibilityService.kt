@@ -191,6 +191,7 @@ class ChatAccessibilityService : AccessibilityService() {
                 val titleText = if (risk.level >= 2)
                     "🚨 ScamShield phát hiện dấu hiệu lừa đảo"
                 else "⚠️ ScamShield phát hiện dấu hiệu đáng ngờ"
+                val senderName = findLikelySenderName(snapshot)
                 val detail = buildString {
                     append("Trên ").append(appName).append(": ")
                     append(risk.reasons.take(4).joinToString(", "))
@@ -204,11 +205,52 @@ class ChatAccessibilityService : AccessibilityService() {
                     detail,
                     feedbackEventId = eventId,
                     feedbackCategory = risk.reasons.take(3).joinToString("|"),
-                    feedbackConfidence = if (risk.level >= 2) "HIGH" else "MEDIUM"
+                    feedbackConfidence = if (risk.level >= 2) "HIGH" else "MEDIUM",
+                    chatAlert = true,
+                    chatSenderName = senderName,
+                    chatRiskLevel = risk.level
                 )
                 Alerter.fire(this, risk.level)
             }
         }
+    }
+
+
+    /**
+     * Tên người gửi chỉ được suy ra từ nhãn ngắn hiển thị gần một đoạn tin nhắn.
+     * Nếu cây Accessibility không cung cấp nhãn đủ rõ, trả null thay vì đoán.
+     */
+    private fun findLikelySenderName(snapshot: ScreenSnapshot): String? {
+        val candidates = snapshot.nodes.filter { node ->
+            val value = node.value.trim()
+            value.length in 2..40 &&
+                value.split(Regex("\\s+")).size <= 5 &&
+                node.bounds.top >= (snapshot.screenHeight * 0.08f).toInt() &&
+                node.bounds.bottom <= (snapshot.composerTop ?: snapshot.screenHeight) &&
+                !isCommonUiText(value) &&
+                !MonitorStore.isScreenUiArtifact(value) &&
+                !value.contains("@") &&
+                !value.contains("http", ignoreCase = true) &&
+                !value.matches(Regex("^[+0-9() .-]{5,}$")) &&
+                normalize(value) !in setOf("zalo", "messenger", "facebook")
+        }
+        val messageBodies = snapshot.nodes.filter { node ->
+            node.value.trim().length >= 24 &&
+                node.bounds.bottom <= (snapshot.composerTop ?: snapshot.screenHeight)
+        }
+
+        val paired = candidates.mapNotNull { candidate ->
+            val followingBody = messageBodies
+                .filter { body ->
+                    body.bounds.top >= candidate.bounds.bottom - 12 &&
+                        body.bounds.top - candidate.bounds.bottom <= 110 &&
+                        kotlin.math.abs(body.bounds.centerX() - candidate.bounds.centerX()) <=
+                            (snapshot.screenWidth * 0.65f).toInt()
+                }
+                .minByOrNull { it.bounds.top - candidate.bounds.bottom }
+            followingBody?.let { candidate to it }
+        }
+        return paired.maxByOrNull { it.second.bounds.top }?.first?.value?.trim()
     }
 
     private data class ScreenSnapshot(
