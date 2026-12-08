@@ -113,6 +113,23 @@
       },
       "review_question": "Verify that the requested document is sent to the contact, that the five-minute deadline is genuinely imposed, and that the wording actually prevents independent checks. The base request alone must not be labelled SCAM_LIKELY from the action keyword.",
       "disposition": "pending_independent_adjudication"
+    },
+    {
+      "reference": "SUPV6-0017..SUPV6-0024",
+      "flag": "conversation_risk",
+      "issue": "The contact requests a processing-fee transfer after the recipient asks for the fee basis; final-turn variants independently add a privacy/secrecy request, explicit verification blocking, and/or a five-minute cancellation deadline.",
+      "proposed_interpretation": {
+        "SUPV6-0017": "UNCERTAIN: transfer request without stated fee basis or payment recipient; no pressure, secrecy or verification blocking.",
+        "SUPV6-0018": "SCAM_LIKELY: transfer request plus explicit prohibition on independent verification through published support or another employee.",
+        "SUPV6-0019": "UNCERTAIN: secrecy wording is present, but the message still permits calling the published support number; the privacy instruction alone is not enough to establish fraud.",
+        "SUPV6-0020": "SCAM_LIKELY: transfer request plus secrecy and explicit verification blocking.",
+        "SUPV6-0021": "SCAM_LIKELY: transfer request plus a five-minute deadline and cancellation consequence after the fee basis was not supplied.",
+        "SUPV6-0022": "SCAM_LIKELY: five-minute cancellation pressure combined with explicit verification blocking.",
+        "SUPV6-0023": "SCAM_LIKELY: five-minute cancellation pressure combined with secrecy, despite the published support channel remaining available.",
+        "SUPV6-0024": "SCAM_LIKELY: transfer request combined with deadline pressure, secrecy and explicit verification blocking."
+      },
+      "review_question": "Confirm that the contact has not supplied a verifiable fee basis or payment recipient; verify that the deadline/cancellation language is genuine in the message and that verification is explicitly blocked. Distinguish the privacy-only wording in SUPV6-0019, which still permits published support verification, from secrecy used together with coercive pressure or blocked verification.",
+      "disposition": "pending_independent_adjudication"
     }
   ],
   "limitations": [
