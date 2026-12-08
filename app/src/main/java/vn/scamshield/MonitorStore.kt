@@ -482,13 +482,21 @@ object MonitorStore {
         targetId: String,
         conversationKey: String,
         body: String,
-        withinMs: Long = 120_000L
+        withinMs: Long = 120_000L,
+        sender: String? = null
     ): Boolean {
         val since = System.currentTimeMillis() - withinMs
-        return db(c).rawQuery(
-            "SELECT 1 FROM messages WHERE target_id=? AND conversation_key=? AND body=? AND timestamp>=? LIMIT 1",
-            arrayOf(targetId, conversationKey, body, since.toString())
-        ).use { it.moveToFirst() }
+        return if (sender == null) {
+            db(c).rawQuery(
+                "SELECT 1 FROM messages WHERE target_id=? AND conversation_key=? AND body=? AND timestamp>=? LIMIT 1",
+                arrayOf(targetId, conversationKey, body, since.toString())
+            ).use { it.moveToFirst() }
+        } else {
+            db(c).rawQuery(
+                "SELECT 1 FROM messages WHERE target_id=? AND conversation_key=? AND sender=? AND body=? AND timestamp>=? LIMIT 1",
+                arrayOf(targetId, conversationKey, sender, body, since.toString())
+            ).use { it.moveToFirst() }
+        }
     }
 
     fun captureSms(c: Context, sender: String, body: String, timestamp: Long): Boolean {
@@ -507,7 +515,7 @@ object MonitorStore {
     }
 
     private fun automaticSocialTargetId(packageName: String, conversationKey: String): String =
-        "social_" + sha256("auto|" + packageName + "|" + conversationKey.trim().lowercase()).take(24)
+        "conversation_" + sha256("auto|" + packageName + "|" + conversationKey.trim().lowercase()).take(24)
 
     fun findSocialTarget(
         c: Context,
@@ -524,7 +532,8 @@ object MonitorStore {
             candidate.channel == "social" &&
                 candidate.appPackage == packageName &&
                 (candidate.id == automaticId ||
-                    normalizeSocialIdentity(candidate.identifier) in setOf(senderName, threadName))
+                    (candidate.id.startsWith("social_") &&
+                        normalizeSocialIdentity(candidate.identifier) in setOf(senderName, threadName)))
         }?.id
     }
 
@@ -582,7 +591,7 @@ object MonitorStore {
             )
 
         val threadTitle = conversationTitle.trim().ifBlank { target.identifier }
-        if (hasRecentDuplicate(c, target.id, stableKey, body)) return null
+        if (hasRecentDuplicate(c, target.id, stableKey, body, sender = sender)) return null
         val inserted = saveMessage(c, MonitoredMessage(
             "", target.id, "social", sender.ifBlank { threadTitle }, body, timestamp,
             packageName, stableKey, threadTitle
