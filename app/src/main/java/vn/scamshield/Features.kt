@@ -26,6 +26,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -412,6 +413,8 @@ fun linkCheck(u: String): Result {
 // ───────────────────────── Nghe cuộc gọi ─────────────────────────
 
 @Composable fun LiveScreen(h: Hooks, back: () -> Unit) {
+    val c = LocalContext.current
+    var showCloudConsent by remember { mutableStateOf(false) }
     h.tick()
     Page("Nghe cuộc gọi", back) {
         CardX {
@@ -422,17 +425,52 @@ fun linkCheck(u: String): Result {
                     Text("Phân tích lời thoại khi bạn bắt máy bằng loa ngoài", color = C.Dim, fontSize = 11.5.sp)
                 }
             }
-            Text("Khi số lạ gọi tới: bắt máy, bật loa ngoài rồi bấm bắt đầu. App phân tích lời nói và cảnh báo nếu có dấu hiệu lừa đảo.",
+            Text("Khi số lạ gọi tới: bắt máy, bật loa ngoài rồi bấm bắt đầu. Bạn có thể chọn phân tích bằng quy tắc trên máy hoặc gửi bản chép lời lên máy chủ để AI kiểm tra.",
                 fontSize = 13.sp, color = C.Sub, lineHeight = 18.sp)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Box(Modifier.size(9.dp).background(if (ListenService.running) C.Bad else C.Faint, CircleShape))
-                Text(if (ListenService.running) "Đang nghe — phân tích lời thoại trực tiếp" else "Chưa bật",
-                    fontSize = 13.sp, color = if (ListenService.running) C.Bad else C.Sub, fontWeight = FontWeight.SemiBold)
+                Text(
+                    when {
+                        !ListenService.running -> "Chưa bật"
+                        Store.flag(c, "voice_ai_cloud") -> "Đang nghe — có phân tích AI qua máy chủ"
+                        else -> "Đang nghe — chỉ phân tích trên thiết bị"
+                    },
+                    fontSize = 13.sp, color = if (ListenService.running) C.Bad else C.Sub, fontWeight = FontWeight.SemiBold
+                )
             }
             if (ListenService.running) DangerButton("Dừng nghe", leading = Icons.Rounded.Stop) { h.toggleListen() }
-            else GoldButton("Bắt đầu nghe", leading = Icons.Rounded.Mic) { h.toggleListen() }
+            else GoldButton("Bắt đầu nghe", leading = Icons.Rounded.Mic) { showCloudConsent = true }
         }
-        TipBanner("Nếu người gọi yêu cầu cài ứng dụng, nhập OTP hoặc chuyển tiền — hãy dừng lại và cúp máy ngay.")
+        TipBanner("Chỉ bật nghe khi người trong cuộc gọi biết và đồng ý. Không đọc OTP, mật khẩu hoặc thông tin tài chính cho người gọi.")
+    }
+
+    if (showCloudConsent) {
+        AlertDialog(
+            onDismissRequest = { showCloudConsent = false },
+            title = { Text("Chọn cách phân tích cuộc gọi") },
+            text = {
+                Text(
+                    "Nếu chọn AI qua máy chủ, ScamShield sẽ gửi bản chép lời (chỉ văn bản, không gửi tệp ghi âm) qua HTTPS đến máy chủ ScamShield. Máy chủ chuyển văn bản đến nhà cung cấp AI đang cấu hình, chẳng hạn Groq. Chỉ bật khi những người trong cuộc gọi biết và đồng ý. Nếu chưa đăng nhập hoặc máy chủ không phản hồi, ScamShield vẫn dùng quy tắc trên thiết bị."
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    Store.putFlag(c, "voice_ai_cloud", true)
+                    showCloudConsent = false
+                    h.toggleListen()
+                }) { Text("Đồng ý, bật AI") }
+            },
+            dismissButton = {
+                Row {
+                    TextButton(onClick = {
+                        Store.putFlag(c, "voice_ai_cloud", false)
+                        showCloudConsent = false
+                        h.toggleListen()
+                    }) { Text("Chỉ trên máy") }
+                    TextButton(onClick = { showCloudConsent = false }) { Text("Hủy") }
+                }
+            }
+        )
     }
 }
 
