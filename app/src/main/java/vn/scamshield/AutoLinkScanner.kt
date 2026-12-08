@@ -93,9 +93,13 @@ object AutoLinkScanner {
             val start = matcher.start()
             if (start > 0 && text[start - 1] == '@') continue
 
-            val candidate = matcher.group()
-                .trim()
-                .trimEnd('.', ',', '!', '?', ';', ':', ')', ']', '}', '>', '"', '\'', '»')
+            val rawCandidate = matcher.group().trim()
+            val end = matcher.end()
+            // Patterns.WEB_URL may stop before a query/fragment on some Android releases.
+            // Detect the delimiter in the raw match and immediately after it before trimming.
+            if (rawCandidate.contains('?') || rawCandidate.contains('#')) continue
+            if (end < text.length && (text[end] == '?' || text[end] == '#')) continue
+            val candidate = rawCandidate.trimEnd('.', ',', '!', '?', ';', ':', ')', ']', '}', '>', '"', '\'', '»')
             if (candidate.isBlank() || candidate.length > 2048) continue
 
             val normalized = when {
