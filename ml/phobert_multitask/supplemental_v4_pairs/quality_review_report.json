@@ -22,7 +22,7 @@
     "conversations": 0,
     "messages": 0
   },
-  "secrecy_pairs": 7,
+  "secrecy_pairs": 8,
   "flag_design": {
     "shared_pressure_turns": 48,
     "allow_final_turns": 24,
