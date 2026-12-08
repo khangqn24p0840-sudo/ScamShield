@@ -140,11 +140,15 @@ class MainActivity : ComponentActivity() {
                 if (ListenService.running) {
                     ListenService.stopAll(this)
                     tick++
-                } else if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
-                    startListen()
                 } else {
-                    pendingAutoListenStart = false
-                    recL.launch(arrayOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.POST_NOTIFICATIONS))
+                    val missing = listOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.READ_PHONE_STATE)
+                        .filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
+                    if (missing.isEmpty()) {
+                        startListen()
+                    } else {
+                        pendingAutoListenStart = false
+                        recL.launch(missing.toTypedArray())
+                    }
                 }
             },
             autoListenOn = { ListenService.isAutoCallModeEnabled(this) },
@@ -221,8 +225,12 @@ class MainActivity : ComponentActivity() {
             } else {
                 android.widget.Toast.makeText(this, "Cần cấp quyền micro và trạng thái cuộc gọi để bật tự động nghe.", android.widget.Toast.LENGTH_LONG).show()
             }
-        } else if (audioGranted) {
+        } else if (audioGranted &&
+            checkSelfPermission(Manifest.permission.READ_PHONE_STATE) == PackageManager.PERMISSION_GRANTED
+        ) {
             startListen()
+        } else if (!pendingAutoListenStart) {
+            android.widget.Toast.makeText(this, "Cần cấp quyền micro và trạng thái cuộc gọi để tự dừng khi cuộc gọi kết thúc.", android.widget.Toast.LENGTH_LONG).show()
         }
     }
 
