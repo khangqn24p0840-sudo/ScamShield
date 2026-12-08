@@ -50,14 +50,17 @@ fun MessageMonitorScreen(c: Context, openSocialSettings: () -> Unit, back: () ->
 
     var showAppPicker by remember { mutableStateOf(false) }
     var appPickerQuery by remember { mutableStateOf("") }
+    var appCatalogRefresh by remember { mutableIntStateOf(0) }
 
-    val allLaunchableApps = remember(c, refresh) {
+    val allLaunchableApps = remember(c, appCatalogRefresh) {
         ChatAppCatalog.installedLaunchableApps(c)
     }
-    val installedSocialApps = remember(c, refresh) {
-        val discovered = ChatAppCatalog.discoverMessagingApps(c).map { it.packageName to it.label }
+    val installedSocialApps = remember(c, appCatalogRefresh) {
+        val byPackage = allLaunchableApps.associateBy { it.packageName }
+        val discovered = ChatAppCatalog.discoverMessagingApps(c, allLaunchableApps)
+            .map { it.packageName to it.label }
         val configured = AppChatMonitor.configuredPackages(c).mapNotNull { pkg ->
-            ChatAppCatalog.findLaunchableApp(c, pkg)?.let { it.packageName to it.label }
+            byPackage[pkg]?.let { it.packageName to it.label }
         }
         (discovered + configured).distinctBy { it.first }
             .sortedBy { it.second.lowercase() }
@@ -184,9 +187,13 @@ fun MessageMonitorScreen(c: Context, openSocialSettings: () -> Unit, back: () ->
                     }
                 }
                 OutlinedButton(
-                    onClick = { appPickerQuery = ""; showAppPicker = true },
+                    onClick = { appPickerQuery = ""; appCatalogRefresh++; showAppPicker = true },
                     modifier = Modifier.fillMaxWidth()
                 ) { Text("Không thấy ứng dụng? Chọn thêm từ điện thoại") }
+                Text(
+                    "Danh sách gợi ý có thể gồm cả mạng xã hội. Một số ứng dụng không cung cấp nội dung chat cho Trợ năng, nên ScamShield chỉ đọc được văn bản mà Android cho phép hiển thị.",
+                    color = C.Sub, fontSize = 10.sp, lineHeight = 14.sp
+                )
                 Divider(color = C.Stroke)
                 Text("Tự động kiểm tra link bằng VirusTotal", color = C.Text, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
                 Text(
@@ -261,6 +268,7 @@ fun MessageMonitorScreen(c: Context, openSocialSettings: () -> Unit, back: () ->
                                         }
                                         TextButton(onClick = {
                                             AppChatMonitor.addToCatalog(c, app.packageName)
+                                            appCatalogRefresh++
                                             showAppPicker = false
                                             appPickerQuery = ""
                                             refresh++
