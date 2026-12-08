@@ -73,7 +73,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument(
         "--flag-head-mode",
-        choices=("contextual", "local_blocks_verification"),
+        choices=("contextual", "local_blocks_verification", "local_all_flags"),
         default="contextual",
         help=(
             "Use conversation context for all flags (default), or predict only "
