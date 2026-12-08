@@ -155,7 +155,7 @@ object VoiceAlerter {
             }
         }
         val (defaultCategory, defaultAnnouncement) = defaultMessage
-        val category = if (!customAnnouncement.isNullOrBlank()) "previously_flagged" else defaultCategory
+        val category = if (!customAnnouncement.isNullOrBlank()) "chat_" + customAnnouncement.hashCode() else defaultCategory
         val announcement = customAnnouncement?.trim()?.takeIf { it.isNotBlank() }
             ?: defaultAnnouncement
 
@@ -204,12 +204,13 @@ object VoiceAlerter {
         }
     }
 
-    private fun priorityOf(category: String): Int = when (category) {
-        "danger" -> 5
-        "blocked", "previously_flagged" -> 4
-        "suspicious" -> 3
-        "unknown" -> 2
-        "service" -> 1
+    private fun priorityOf(category: String): Int = when {
+        category.startsWith("chat_") -> 4
+        category == "danger" -> 5
+        category == "blocked" || category == "previously_flagged" -> 4
+        category == "suspicious" -> 3
+        category == "unknown" -> 2
+        category == "service" -> 1
         else -> 0
     }
 
