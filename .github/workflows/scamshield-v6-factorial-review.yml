@@ -24,9 +24,6 @@ jobs:
         with:
           python-version: "3.11"
 
-      - name: Install validation dependencies
-        run: python -m pip install -r ml/phobert_multitask/requirements.txt
-
       - name: Build prior V1/V2/V3 bundle
         run: |
           python -m ml.phobert_multitask.build_merged_dataset_v3 --repo-root .
