@@ -101,6 +101,7 @@ class ListenService : Service() {
     private val aiCallMessages = mutableListOf<JSONObject>()
     private var aiUploadTask: Runnable? = null
     private var aiRequestInFlight = false
+    private var aiSubmittedLatestTimestamp = 0L
     private var aiUploadDirty = false
     private var aiBestRiskLevel = 0
     private var aiLastAlertAt = 0L
@@ -474,6 +475,7 @@ class ListenService : Service() {
         aiUploadTask?.let(handler::removeCallbacks)
         aiUploadTask = null
         aiCallMessages.clear()
+        aiSubmittedLatestTimestamp = 0L
         aiUploadDirty = false
         aiBestRiskLevel = 0
         aiLastAlertAt = 0L
@@ -512,7 +514,8 @@ class ListenService : Service() {
     private fun sendCallAiContext() {
         if (!isCloudAiEnabled(this) || Store.str(this, "token").isBlank() || aiCallMessages.isEmpty()) return
         if (aiRequestInFlight) {
-            aiUploadDirty = true
+            val latestTimestamp = aiCallMessages.lastOrNull()?.optLong("timestamp") ?: 0L
+            if (latestTimestamp > aiSubmittedLatestTimestamp) aiUploadDirty = true
             return
         }
         val messages = JSONArray()
@@ -520,6 +523,7 @@ class ListenService : Service() {
         val payload = JSONObject()
             .put("messages", messages)
             .put("memory", JSONObject(aiMemory.toString()))
+        aiSubmittedLatestTimestamp = aiCallMessages.lastOrNull()?.optLong("timestamp") ?: 0L
         aiRequestInFlight = true
         Api.call(this, "POST", "/api/monitor/conversation", payload) { code, response ->
             aiRequestInFlight = false
