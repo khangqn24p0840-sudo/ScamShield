@@ -11,15 +11,38 @@ import java.util.UUID
  */
 object AppChatMonitor {
     private const val PREFS = "app_chat_monitor_v1"
-    private val supported = setOf("com.zing.zalo", "com.facebook.orca")
+    private const val CONFIGURED_APPS = "configured_apps"
 
-    fun supportedPackages(): Set<String> = supported
+    /** Suggested apps plus apps the user explicitly added from the installed-app picker. */
+    fun supportedPackages(context: Context): Set<String> =
+        (ChatAppCatalog.discoverMessagingApps(context).map { it.packageName } +
+            configuredPackages(context))
+            .filterTo(linkedSetOf()) { ChatAppCatalog.isLaunchable(context, it) }
+
+    fun configuredPackages(context: Context): Set<String> =
+        prefs(context).getStringSet(CONFIGURED_APPS, emptySet()).orEmpty().toSet()
+
+    fun addToCatalog(context: Context, packageName: String) {
+        require(ChatAppCatalog.isLaunchable(context, packageName)) {
+            "Application is not installed or does not have a launcher activity"
+        }
+        val current = configuredPackages(context).toMutableSet()
+        current += packageName
+        prefs(context).edit().putStringSet(CONFIGURED_APPS, current).apply()
+    }
+
+    fun appLabel(context: Context, packageName: String): String? =
+        ChatAppCatalog.appLabel(context, packageName)
 
     fun isEnabled(context: Context, packageName: String): Boolean =
-        packageName in supported && prefs(context).getBoolean("enabled_$packageName", false)
+        packageName.isNotBlank() &&
+            prefs(context).getBoolean("enabled_$packageName", false)
 
     fun setEnabled(context: Context, packageName: String, enabled: Boolean) {
-        require(packageName in supported) { "Unsupported chat application" }
+        require(ChatAppCatalog.isLaunchable(context, packageName)) {
+            "Unsupported or unavailable application"
+        }
+        addToCatalog(context, packageName)
         prefs(context).edit().apply {
             putBoolean("enabled_$packageName", enabled)
             if (!enabled) putBoolean("virustotal_url_scan_$packageName", false)
@@ -28,7 +51,11 @@ object AppChatMonitor {
     }
 
     fun enabledPackages(context: Context): Set<String> =
-        supported.filterTo(linkedSetOf()) { isEnabled(context, it) }
+        prefs(context).all.entries.asSequence()
+            .filter { (key, value) -> key.startsWith("enabled_") && value == true }
+            .map { (key, _) -> key.removePrefix("enabled_") }
+            .filter { ChatAppCatalog.isLaunchable(context, it) }
+            .toCollection(linkedSetOf())
 
     /** VirusTotal URL checks are a separate per-app opt-in from local chat reading. */
     fun isVirusTotalLinkScanEnabled(context: Context, packageName: String): Boolean =
@@ -36,7 +63,9 @@ object AppChatMonitor {
             prefs(context).getBoolean("virustotal_url_scan_$packageName", false)
 
     fun setVirusTotalLinkScanEnabled(context: Context, packageName: String, enabled: Boolean) {
-        require(packageName in supported) { "Unsupported chat application" }
+        require(ChatAppCatalog.isLaunchable(context, packageName)) {
+            "Unsupported or unavailable application"
+        }
         require(!enabled || isEnabled(context, packageName)) {
             "Enable visible chat monitoring before enabling URL checks"
         }
@@ -44,14 +73,15 @@ object AppChatMonitor {
     }
 
     fun hasExplainedConsent(context: Context, packageName: String): Boolean =
-        packageName in supported && prefs(context).getBoolean("explained_$packageName", false)
+        packageName.isNotBlank() && prefs(context).getBoolean("explained_$packageName", false)
 
     fun setExplainedConsent(context: Context, packageName: String, accepted: Boolean) {
-        require(packageName in supported)
+        require(packageName.isNotBlank())
         prefs(context).edit().putBoolean("explained_$packageName", accepted).apply()
     }
 
-    private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    private fun prefs(context: Context) =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
     /**
      * Stores only opaque event metadata and the user's response. No message text, contact,
