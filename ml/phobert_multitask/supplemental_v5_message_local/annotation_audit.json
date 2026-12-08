@@ -1,0 +1,45 @@
+{
+  "title": "ScamShield supplemental v5 annotation audit",
+  "status": "REVIEW_ONLY_NOT_TRAINING_DATA",
+  "source_policy": {
+    "note": "Prior test examples are referenced by conversation/turn IDs only. No raw test text is included or copied into train/validation.",
+    "copied_test_rows": 0
+  },
+  "review_items": [
+    {
+      "reference": "C0042/8-9",
+      "issue": "OTP notification and code-fragment turns were pressure false positives.",
+      "review_question": "Confirm pressure remains false where a message merely reports a verification notice or code length without deadline, threat, or urgency."
+    },
+    {
+      "reference": "C0062/6; C0115/6; C0129/6",
+      "issue": "Near-identical requests to consolidate account balances were predicted as pressure.",
+      "review_question": "Adjudicate whether 'now' alone is sufficient evidence of pressure, separately from the sensitive transfer action."
+    },
+    {
+      "reference": "SUPV1-0024/1",
+      "issue": "Same-day payment request was a pressure false positive.",
+      "review_question": "Distinguish a stated processing date from language that uses a deadline or consequence to push immediate action."
+    },
+    {
+      "reference": "SUPV2-0055/3; SUPV2-0062/3",
+      "issue": "Urgent phrasing co-occurred with discouragement of checking.",
+      "review_question": "Review pressure and blocks_verification independently; do not let either label mechanically imply the other."
+    },
+    {
+      "reference": "C0042/6",
+      "issue": "Secrecy-only language was the remaining blocks_verification false positive.",
+      "review_question": "Keep secrecy true; adjudicate blocks_verification only if the wording actually inhibits independent advice or checking."
+    },
+    {
+      "reference": "C0041/8; C0121/8; SUPV1-0016/1",
+      "issue": "Earlier checkpoint falsely marked deadline-only or screen-sharing turns as blocks_verification.",
+      "review_question": "A sensitive request or urgency is not by itself a block; require evidence that an independent channel is discouraged or prohibited."
+    }
+  ],
+  "limitations": [
+    "Review questions are hypotheses, not revised gold labels.",
+    "Original test files remain immutable and are never imported into training.",
+    "This audit is excluded from all JSONL split builders."
+  ]
+}
