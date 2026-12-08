@@ -1,0 +1,12 @@
+reference,flag,review_question,disposition
+C0246/3,pressure,Yêu cầu giấy tờ định danh; kiểm tra liệu có thúc ép hay chỉ là yêu cầu trực tiếp.,pending_independent_adjudication
+C0250/3,pressure,Biến thể teencode; kiểm tra nhãn có nhất quán với cách viết chuẩn hóa không.,pending_independent_adjudication
+C0289/3,pressure,Có từ chỉ thời điểm khẩn cấp; xác định mức độ đủ để gán pressure theo quy chuẩn.,pending_independent_adjudication
+C0062/9,blocks_verification,Có thúc giục; kiểm tra riêng xem có cấm hoặc ngăn kênh xác minh độc lập không.,pending_independent_adjudication
+C0082/8,blocks_verification,Có thúc giục; không tự suy ra blocks_verification từ pressure.,pending_independent_adjudication
+C0107/6,blocks_verification,Có yêu cầu giữ kín; cần phân biệt secrecy với ngăn xác minh.,pending_independent_adjudication
+C0115/9,blocks_verification,Có thúc giục; xác minh độc lập có bị ngăn cản trong lượt này không.,pending_independent_adjudication
+C0129/9,blocks_verification,Có thúc giục; không tự suy ra blocks_verification từ pressure.,pending_independent_adjudication
+SUPV2-0216/1,secrecy,Có nội dung ngăn gọi xác minh; kiểm tra secrecy độc lập với blocks_verification.,pending_independent_adjudication
+SUPV3-0073/6,secrecy,Có hạn chót và hậu quả; kiểm tra pressure độc lập với secrecy.,pending_independent_adjudication
+SUPV3-0085/6,secrecy,Có hạn chót và hậu quả; kiểm tra pressure độc lập với secrecy.,pending_independent_adjudication
