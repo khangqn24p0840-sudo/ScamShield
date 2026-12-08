@@ -21,11 +21,12 @@ object Notifier {
         feedbackConfidence: String = "UNKNOWN",
         chatAlert: Boolean = false,
         chatSenderName: String? = null,
-        chatRiskLevel: Int = 1
+        chatRiskLevel: Int = 1,
+        chatAnnouncement: String? = null
     ) {
         // Speech is independent of POST_NOTIFICATIONS: an alert can still be spoken
         // when Android notification permission has not been granted.
-        if (chatAlert) VoiceAlerter.speakChatAlert(c, chatSenderName, chatRiskLevel)
+        if (chatAlert) VoiceAlerter.speakChatAlert(c, chatSenderName, chatRiskLevel, chatAnnouncement)
         else VoiceAlerter.speakAlert(c, title, speechText)
         if (Build.VERSION.SDK_INT >= 33 && c.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
         val nm = c.getSystemService(NotificationManager::class.java)
