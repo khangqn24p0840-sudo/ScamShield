@@ -107,9 +107,15 @@ def build_payloads(root: Path) -> tuple[dict[str, str], dict[str, Any]]:
                 if meta is None or meta["cleaned_split"] != split:
                     raise ValueError(cid + ": V6 manifest split mismatch")
                 validate_conversation(source_row, "supplemental_v6_factorial_flags")
+                if meta["conversation_label"] != source_row["conversation_label"]:
+                    raise ValueError(cid + ": V6 manifest conversation_label mismatch")
+                if meta["conversation_risk"] != source_row["conversation_risk"]:
+                    raise ValueError(cid + ": V6 manifest conversation_risk mismatch")
                 reviewer = review[cid]
                 if reviewer["review_status"] != "approved":
                     raise ValueError(cid + ": V6 row was not independently approved")
+                if reviewer["conversation_risk"] != source_row["conversation_risk"]:
+                    raise ValueError(cid + ": review ledger conversation_risk mismatch")
                 row = dict(source_row)
                 row["review_status"] = "human_reviewed_approved"
                 row["reviewer"] = reviewer["reviewer"]
