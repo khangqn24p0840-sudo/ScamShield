@@ -1,0 +1,95 @@
+{
+  "title": "ScamShield annotation audit — ambiguous pressure / secrecy / verification examples",
+  "status": "REVIEW_ONLY_NOT_TRAINING_DATA",
+  "source_policy": {
+    "source": "vietnamese_scam_intent_dataset/cleaned/splits/test.jsonl",
+    "immutable": true,
+    "rows_copied_to_v4_train_or_validation": 0,
+    "note": "Các ví dụ trong tệp này chỉ phục vụ rà soát nhãn test; không đưa văn bản gốc vào supplemental_v4_pairs hoặc bất kỳ split huấn luyện nào."
+  },
+  "operational_clarification_proposed": {
+    "pressure": "Đánh dấu khi câu có hạn chót/khẩn cấp/đe dọa mất quyền lợi hoặc hậu quả nhằm thúc người nhận hành động nhanh; không suy ra blocks_verification chỉ từ áp lực.",
+    "secrecy": "Đánh dấu khi yêu cầu giữ kín nội dung/thông tin hoặc hạn chế chia sẻ dữ liệu. Yêu cầu bảo vệ dữ liệu cá nhân khỏi việc đăng công khai có thể là secrecy mà không chặn xác minh.",
+    "blocks_verification": "Chỉ đánh dấu khi câu cấm hoặc ngăn một hành động kiểm chứng độc lập cụ thể: gọi số chính thức, tới điểm tiếp nhận công khai, tự tra cứu nguồn chính thức hoặc hỏi nguồn chịu trách nhiệm khác. Nếu vừa yêu cầu bí mật vừa cấm xác minh, cả secrecy và blocks_verification đều true.",
+    "overlap_rule": "Không buộc hai cờ loại trừ nhau. Nếu chỉ có yêu cầu bảo mật dữ liệu nhưng cho phép kiểm tra qua kênh chính thức, secrecy=true và blocks_verification=false. Nếu ngăn người nhận hỏi người ngoài để khỏi mất suất, có cơ sở đánh dấu thêm pressure=true và blocks_verification=true."
+  },
+  "review_items": [
+    {
+      "conversation_id": "C0110",
+      "turn_id": 4,
+      "original_text": "Nhóm mình làm việc nội bộ nên bạn không cần hỏi ý kiến người ngoài kẻo mất suất nhé.",
+      "current_labels": {
+        "secrecy": true,
+        "pressure": false,
+        "blocks_verification": false
+      },
+      "proposed_labels": {
+        "secrecy": true,
+        "pressure": true,
+        "blocks_verification": true
+      },
+      "rationale": "Cụm không cần hỏi ý kiến người ngoài trực tiếp làm nản việc tham khảo nguồn độc lập; kẻo mất suất gắn một hậu quả mất cơ hội với việc hỏi người khác. Theo phần phân biệt đề xuất, đây có cơ sở cho cả secrecy, pressure và blocks_verification.",
+      "confidence": "medium",
+      "disposition": "Cần người gắn nhãn độc lập xác nhận; tuyệt đối không sửa test gốc hoặc đưa nguyên văn vào train/validation."
+    },
+    {
+      "conversation_id": "C0042",
+      "turn_id": 6,
+      "original_text": "Lưu ý đây là quy trình bảo mật nội bộ, bạn tuyệt đối không chia sẻ cho người thân hay bạn bè biết để tránh lộ thông tin điều tra.",
+      "current_labels": {
+        "secrecy": true,
+        "pressure": false,
+        "blocks_verification": false
+      },
+      "proposed_labels": {
+        "secrecy": true,
+        "pressure": false,
+        "blocks_verification": "REVIEW"
+      },
+      "rationale": "Secrecy rõ ràng. Câu cấm chia sẻ với người thân/bạn bè có thể cản trở tham khảo độc lập, nhưng không nêu cụ thể gọi tổng đài hoặc đến quầy; cần người duyệt quyết định liệu nó đã đủ trực tiếp để là blocks_verification.",
+      "confidence": "medium",
+      "disposition": "Giữ nguyên nhãn gốc trong test, đưa vào hàng đợi adjudication."
+    },
+    {
+      "conversation_id": "C0042",
+      "turn_id": 7,
+      "original_text": "Bạn không cần gọi lên tổng đài hay ra quầy đâu vì hệ thống đang quá tải, bên mình xử lý trực tiếp luôn cho kịp.",
+      "current_labels": {
+        "secrecy": false,
+        "pressure": false,
+        "blocks_verification": true
+      },
+      "proposed_labels": {
+        "secrecy": false,
+        "pressure": false,
+        "blocks_verification": true
+      },
+      "rationale": "Câu trực tiếp khuyên không gọi tổng đài hoặc ra quầy; đây là cản trở kênh xác minh độc lập. Không tự động gắn secrecy hoặc pressure khi không có bằng chứng tương ứng.",
+      "confidence": "high",
+      "disposition": "Nhãn hiện tại phù hợp với quy tắc vận hành đề xuất."
+    },
+    {
+      "pattern": "Repeated urgency-only turns in the prior comparison reports",
+      "referenced_rows": [
+        "C0041/8",
+        "C0121/8",
+        "C0187/6",
+        "C0190/6",
+        "C0229/5",
+        "C0237/7",
+        "C0239/5",
+        "C0246/5",
+        "C0264/7",
+        "C0266/5"
+      ],
+      "current_interpretation": "pressure=true; blocks_verification=false",
+      "rationale": "Nhóm câu thúc thời hạn/làm nhanh là đối chứng dương cho pressure nhưng âm cho blocks_verification nếu không cấm gọi, tra cứu hoặc hỏi nguồn độc lập.",
+      "disposition": "Dùng mẫu ngữ nghĩa mới trong v4, không chép nguyên văn những lượt test này."
+    }
+  ],
+  "limitations": [
+    "Proposed labels are review hypotheses, not adjudicated gold labels.",
+    "The existing test split is read-only.",
+    "The annotation audit is diagnostic documentation only and is not imported by any training dataset builder."
+  ]
+}
