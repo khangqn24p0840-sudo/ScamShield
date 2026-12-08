@@ -27,6 +27,12 @@ jobs:
       - name: Validate supplemental v4 pairs and test isolation
         run: python -m ml.phobert_multitask.validate_supplemental_v4_pairs --repo-root .
 
+      - name: Build source merged v1/v2/v3 dataset
+        run: python -m ml.phobert_multitask.build_merged_dataset_v3 --repo-root .
+
+      - name: Verify source merged v1/v2/v3 dataset
+        run: python -m ml.phobert_multitask.build_merged_dataset_v3 --repo-root . --check
+
       - name: Build separate merged v1/v2/v3/v4 dataset
         run: python -m ml.phobert_multitask.build_merged_dataset_v4 --repo-root .
 
