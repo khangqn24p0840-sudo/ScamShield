@@ -47,9 +47,10 @@ fun MessageMonitorScreen(c: Context, openSocialSettings: () -> Unit, back: () ->
     var journalTarget by remember { mutableStateOf<MonitoredTarget?>(null) }
     var aiAnalysisLoading by remember { mutableStateOf(false) }
     var aiAnalysisMessage by remember { mutableStateOf("") }
+    var pendingAppConsent by remember { mutableStateOf("") }
 
     val installedSocialApps = remember(c) {
-        SocialListener.apps.entries.mapNotNull { (pkg, _) ->
+        SocialListener.apps.entries.filter { it.key in AppChatMonitor.supportedPackages() }.mapNotNull { (pkg, _) ->
             runCatching {
                 val info = c.packageManager.getApplicationInfo(pkg, 0)
                 pkg to c.packageManager.getApplicationLabel(info).toString()
@@ -147,6 +148,51 @@ fun MessageMonitorScreen(c: Context, openSocialSettings: () -> Unit, back: () ->
     }
 
     Page("Theo dõi tin nhắn", back) {
+        Card(
+            colors = CardDefaults.cardColors(containerColor = Color(0xFFEFF6FF)),
+            shape = RoundedCornerShape(18.dp),
+            modifier = Modifier.fillMaxWidth().border(1.dp, Color(0xFFD6E6FA), RoundedCornerShape(18.dp))
+        ) {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Bảo vệ chat tự động theo ứng dụng", color = C.Text, fontWeight = FontWeight.Bold)
+                Text("Không cần chọn từng người. Khi bật, ScamShield chỉ phân tích văn bản đang hiển thị trong Zalo hoặc Messenger; không chụp màn hình và không lưu nội dung chat thô.", color = C.Sub, fontSize = 11.sp)
+                installedSocialApps.forEach { (pkg, label) ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(label, modifier = Modifier.weight(1f), color = C.Text)
+                        Switch(
+                            checked = AppChatMonitor.isEnabled(c, pkg),
+                            onCheckedChange = { enabled ->
+                                if (!enabled) AppChatMonitor.setEnabled(c, pkg, false)
+                                else pendingAppConsent = pkg
+                            }
+                        )
+                    }
+                }
+                if (!accessibilityServiceEnabled) {
+                    OutlinedButton(onClick = { c.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }) {
+                        Text("Mở cài đặt Trợ năng Android")
+                    }
+                }
+            }
+        }
+        if (pendingAppConsent.isNotBlank()) {
+            val pkg = pendingAppConsent
+            val label = SocialListener.apps[pkg] ?: "ứng dụng chat"
+            AlertDialog(
+                onDismissRequest = { pendingAppConsent = "" },
+                title = { Text("Bật phân tích chat trong " + label + "?") },
+                text = { Text("ScamShield sẽ đọc văn bản không phải ô nhập đang hiển thị khi ứng dụng ở trước màn hình. Không quét ứng dụng khác. Bạn có thể tắt bất cứ lúc nào.", color = C.Sub) },
+                confirmButton = {
+                    TextButton(onClick = {
+                        AppChatMonitor.setExplainedConsent(c, pkg, true)
+                        AppChatMonitor.setEnabled(c, pkg, true)
+                        pendingAppConsent = ""
+                        if (!ChatAccessibilityService.isServiceEnabled(c)) c.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                    }) { Text("Đồng ý và bật") }
+                },
+                dismissButton = { TextButton(onClick = { pendingAppConsent = "" }) { Text("Để sau") } }
+            )
+        }
         if (Build.VERSION.SDK_INT >= 33 && !notificationPermissionGranted) {
             Card(
                 colors = CardDefaults.cardColors(containerColor = Color(0xFFFFF4DD)),
