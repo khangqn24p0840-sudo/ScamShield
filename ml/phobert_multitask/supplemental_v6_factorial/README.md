@@ -55,6 +55,10 @@ python -m ml.phobert_multitask.validate_supplemental_v6 --repo-root . --require-
 
 `review_queue.csv` and `annotation_audit.json` reference prior error IDs only. They contain no raw test text, do not change test labels, and are excluded from all training merges. Review these examples independently before changing any label rule.
 
+## Turn-level intent audit
+
+The initial V6 draft labeled all turn-4 USER declarations (for example, “Tôi sẽ kiểm tra...”) as `QUESTION`. These utterances state what the USER intends to do next and do not ask for information, so their proposed intent is corrected to `NEUTRAL` in the master JSONL and both split copies. The wording, risk labels, and three message flags are unchanged. This annotation correction remains pending independent human review; it does not open the training gate.
+
 ## Model ablation
 
 V6 adds an experimental `local_all_flags` head option. It predicts all message flags from the current message representation before the conversation Transformer. Compare it with the existing `contextual` model after the data has passed the review gate. This is an ablation, not an assumed replacement: local-only may miss context-dependent meaning.
