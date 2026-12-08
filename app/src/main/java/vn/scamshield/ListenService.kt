@@ -556,7 +556,7 @@ class ListenService : Service() {
                             append(summary.ifBlank { "Nội dung cuộc gọi có dấu hiệu cần xác minh." })
                             if (evidence.isNotEmpty()) append("\nBằng chứng: ").append(evidence.joinToString("; "))
                             if (action.isNotBlank()) append("\nKhuyến nghị: ").append(action)
-                            append("\\nKhông cung cấp mã xác thực hoặc chuyển tiền khi chưa xác minh.")
+                            append("\nKhông cung cấp mã xác thực hoặc chuyển tiền khi chưa xác minh.")
                         }.take(900)
                         Alerter.fire(this, level)
                         Notifier.show(this, title, detail)
@@ -590,6 +590,7 @@ class ListenService : Service() {
         text = Regex("(?i)(mật\\s*khẩu|password|passcode)\\s*[:=]\\s*[^\\s,;]+")
             .replace(text) { match -> match.groupValues[1] + ": [đã ẩn]" }
         text = text.replace(Regex("(?<!\\d)(?:\\+?84|0)\\d{8,10}(?!\\d)"), "[số điện thoại đã ẩn]")
+        text = text.replace(Regex("(?<!\\d)\\d{4,8}(?!\\d)"), "[mã số đã ẩn]")
         text = text.replace(Regex("(?<!\\d)\\d{9,19}(?!\\d)"), "[dãy số đã ẩn]")
         return text.take(480)
     }
