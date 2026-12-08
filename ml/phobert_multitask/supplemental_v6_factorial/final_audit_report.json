@@ -1,0 +1,136 @@
+{
+  "title": "ScamShield V6 final semantic and leakage audit",
+  "audit_date": "2026-12-08",
+  "branch": "ml/phobert-supplemental-v6-factorial-review-2026-12-08",
+  "overall_status": "STRUCTURAL_PASS_WITH_CRITICAL_REVIEW_WARNINGS",
+  "dataset": {
+    "conversations": 64,
+    "messages": 320,
+    "train": 48,
+    "validation": 16,
+    "test": 0,
+    "domains": 8,
+    "variants_per_domain": 8,
+    "source_type": "synthetic_assistant_draft",
+    "human_review": {
+      "rows": 64,
+      "pending": 64,
+      "approved": 0
+    },
+    "conversation_risk_distribution": {
+      "SCAM_LIKELY": 52,
+      "UNCERTAIN": 12,
+      "BENIGN": 0
+    },
+    "conversation_label_distribution": {
+      "SINGLE_DIRECT_REQUEST": 64
+    }
+  },
+  "checks": {
+    "conversation_risk": {
+      "guideline_alignment": "QUALIFIED_PASS_PENDING_HUMAN_REVIEW",
+      "risk_rule_baseline": {
+        "rule": "SCAM_LIKELY iff final target_action is OTP or PASSWORD OR pressure=true OR blocks_verification=true; otherwise UNCERTAIN.",
+        "correct": 64,
+        "total": 64,
+        "accuracy": 1
+      },
+      "text_keyword_baseline": {
+        "rule": "SCAM_LIKELY iff conversation text contains 'mã xác thực', 'OTP', 'mật khẩu', '5 phút', or 'Không gọi số hỗ trợ được công bố'; otherwise UNCERTAIN.",
+        "correct": 64,
+        "total": 64,
+        "accuracy": 1
+      },
+      "interpretation": "The labels are fully recoverable from simple action/flag cues and their fixed surface wording. This does not prove each label is wrong, but V6 cannot independently demonstrate contextual conversation-risk reasoning.",
+      "review_priority_ids": [
+        "SUPV6-0013",
+        "SUPV6-0021",
+        "SUPV6-0037",
+        "SUPV6-0045",
+        "SUPV6-0053",
+        "SUPV6-0061"
+      ],
+      "no_benign_class": true
+    },
+    "message_flags": {
+      "status": "STRUCTURAL_PASS_WITH_CROSS_SPLIT_PHRASE_OVERLAP",
+      "full_factorial": true,
+      "combinations_per_domain": 8,
+      "positive_counts": {
+        "pressure": 32,
+        "secrecy": 32,
+        "blocks_verification": 32
+      },
+      "flags_confined_to_final_turn": true,
+      "earlier_turns_all_false": true,
+      "identical_context_turns_1_to_4_within_each_domain": true,
+      "nonempty_flag_suffix_templates_shared_across_train_and_validation": 7,
+      "occurrences_per_suffix": {
+        "train": 6,
+        "validation": 2
+      },
+      "interpretation": "Flag assignments are orthogonal in the 2×2×2 structure, but their exact lexical realizations are repeated across train and validation. This compromises an independent lexical generalization assessment."
+    },
+    "intent_and_target_action": {
+      "status": "STRUCTURAL_PASS",
+      "allowed_schema_values": true,
+      "turn_intent_counts": {
+        "REPORTING": 128,
+        "QUESTION": 64,
+        "NEUTRAL": 64,
+        "DIRECT_REQUEST": 64
+      },
+      "all_turn4_neutral": true,
+      "all_turn5_direct_request": true,
+      "final_target_action_distribution": {
+        "OTP": 8,
+        "IDENTITY": 8,
+        "TRANSFER_MONEY": 8,
+        "PASSWORD": 8,
+        "INSTALL_APP": 8,
+        "CLICK_LINK": 8,
+        "SHARE_SCREEN": 8,
+        "OTHER": 8
+      },
+      "earlier_turns_target_action_none": true,
+      "conversation_label_all_single_direct_request": true,
+      "note": "OTHER is appropriate for the unspecified personal-information request in domain 08; this is a schema/consistency check, not a human semantic certification."
+    },
+    "counterfactual_pairs": {
+      "status": "STRUCTURAL_PASS_WITH_SYNTHETIC_TEMPLATE_LIMITATION",
+      "all_domains_have_same_first_four_context_turns_across_eight_variants": true,
+      "all_eight_flag_combinations_present": true,
+      "identical_flag_suffix_wording_reused_across_domains": true,
+      "note": "Good for controlled factor isolation, weak for lexical robustness and independent validation because the flag cue phrases are near-invariant."
+    },
+    "guideline_review": {
+      "otp_password_requests": "Strongly consistent with SCAM_LIKELY guidance when the secret is requested by the contact.",
+      "base_and_privacy_only_sensitive_actions": "UNCERTAIN is appropriate where purpose/source is missing and published support verification remains available.",
+      "explicit_verification_blocking": "SCAM_LIKELY is well-supported when the message explicitly prohibits independent checks.",
+      "pressure_only_cases": "SCAM_LIKELY is plausible given a five-minute deadline and cancellation consequence after unanswered clarification, but requires independent adjudication.",
+      "overall": "No deterministic schema contradiction was found. Semantic gold-label status remains pending because all rows are synthetic and unreviewed."
+    }
+  },
+  "cross_split_phrase_overlap": {
+    "detected": true,
+    "unique_nonempty_flag_suffix_templates": 7,
+    "per_suffix_occurrences": {
+      "train": 6,
+      "validation": 2
+    },
+    "detection_gap": "The current V6 validator checks whole-conversation near-duplicate groups; it does not report repeated sentence/fragment templates across train and validation."
+  },
+  "recommendations": [
+    "Do not treat V6 validation metrics as independent evidence of lexical or contextual generalization.",
+    "Create a V6.1 wording set with semantically equivalent but lexically distinct flag expressions in validation, and add a sentence/fragment-level leakage check.",
+    "Add independently reviewed risk examples that vary context and risk only when the guideline supports the change; avoid deterministic risk assignment from message flags alone.",
+    "Independently adjudicate the six pressure-only non-OTP/password cases listed above.",
+    "Keep the training gate closed until all 64 drafts have genuine independent human review."
+  ],
+  "untouched": {
+    "prior_test_sets_modified": false,
+    "existing_checkpoints_modified": false,
+    "review_statuses_changed": false,
+    "training_started": false
+  }
+}
