@@ -1,0 +1,44 @@
+{
+  "title": "ScamShield supplemental v4 quality report",
+  "status": "DRAFT_REQUIRES_INDEPENDENT_HUMAN_REVIEW",
+  "source_type": "synthetic_assistant_draft",
+  "dataset_version": "4.0",
+  "conversation_count": 48,
+  "message_count": 240,
+  "scenario_pair_count": 24,
+  "pair_design": "two matched conversations per domain; first four messages are identical; final verification policy differs",
+  "train": {
+    "pairs": 16,
+    "conversations": 32,
+    "messages": 160
+  },
+  "validation": {
+    "pairs": 8,
+    "conversations": 16,
+    "messages": 80
+  },
+  "test": {
+    "pairs": 0,
+    "conversations": 0,
+    "messages": 0
+  },
+  "secrecy_pairs": 7,
+  "flag_design": {
+    "shared_pressure_turns": 48,
+    "allow_final_turns": 24,
+    "block_final_turns": 24,
+    "test_examples_added": 0
+  },
+  "model_policy": {
+    "reference_checkpoint": "NEW_1115",
+    "primary_mode": "contextual",
+    "local_blocks": "ablation_only_not_primary"
+  },
+  "limitations": [
+    "All examples were authored as synthetic counterfactual drafts and are not independently adjudicated.",
+    "No v4 data is assigned to test.",
+    "The existing 187-row diagnostic test was used in earlier model comparisons and is not a fresh untouched benchmark.",
+    "The pair design intentionally controls wording and context within each pair; it does not represent natural conversation prevalence.",
+    "A perfect score on this designed contrast set would not establish generalisation to real-world conversations."
+  ]
+}
