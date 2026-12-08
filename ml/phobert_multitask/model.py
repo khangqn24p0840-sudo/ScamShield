@@ -30,7 +30,7 @@ class PhoBERTConversationMultiTask(nn.Module):
         flag_head_mode: str = "contextual",
     ):
         super().__init__()
-        allowed_flag_head_modes = {"contextual", "local_blocks_verification"}
+        allowed_flag_head_modes = {"contextual", "local_blocks_verification", "local_all_flags"}
         if flag_head_mode not in allowed_flag_head_modes:
             raise ValueError(
                 f"flag_head_mode must be one of {sorted(allowed_flag_head_modes)}, "
@@ -158,9 +158,8 @@ class PhoBERTConversationMultiTask(nn.Module):
 
         flags_logits = self.flags_head(contextual)
         if self.flag_head_mode == "local_blocks_verification":
-            # This flag is defined at message level. Predict it from the current
-            # message only, without the bidirectional conversation Transformer.
-            # Reuse the same head weights: checkpoint tensor shapes stay identical.
+            # Ablation: predict only blocks_verification from the current message.
+            # Reuse the same head weights so checkpoint tensor shapes remain stable.
             flag_index = MESSAGE_FLAGS.index("blocks_verification")
             local_logits = self.flags_head(self.dropout(local_message_vectors))
             local_block_logit = local_logits[..., flag_index : flag_index + 1]
@@ -172,6 +171,10 @@ class PhoBERTConversationMultiTask(nn.Module):
                 ],
                 dim=-1,
             )
+        elif self.flag_head_mode == "local_all_flags":
+            # Ablation: all message flags depend only on the current message vector.
+            # The conversation Transformer still serves intent/action/conversation heads.
+            flags_logits = self.flags_head(self.dropout(local_message_vectors))
 
         return {
             "intent_logits": self.intent_head(contextual),
