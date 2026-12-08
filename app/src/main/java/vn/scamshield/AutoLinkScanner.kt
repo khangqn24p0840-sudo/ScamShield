@@ -191,7 +191,7 @@ object AutoLinkScanner {
             .take(120)
         val malicious = response.optInt("malicious", 0).coerceAtLeast(0)
         val suspicious = response.optInt("suspicious", 0).coerceAtLeast(0)
-        val appName = SocialListener.apps[item.packageName] ?: "ứng dụng chat"
+        val appName = AppChatMonitor.appLabel(item.context, item.packageName) ?: "ứng dụng chat"
 
         when {
             status == "malicious" || malicious > 0 -> {
