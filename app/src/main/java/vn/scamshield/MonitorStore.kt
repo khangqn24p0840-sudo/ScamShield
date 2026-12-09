@@ -586,6 +586,80 @@ object MonitorStore {
         return inserted
     }
 
+    /**
+     * Lưu văn bản đang hiển thị từ Accessibility vào một thread nội bộ theo package + tiêu đề chat.
+     * Không cần người dùng tạo target/nhập tên người gửi. Target nội bộ được ẩn khỏi danh sách theo dõi.
+     * Chỉ gọi hàm này khi người dùng đã bật gửi AI tự động và đăng nhập.
+     */
+    @Synchronized
+    fun captureAccessibilitySnapshot(
+        c: Context,
+        packageName: String,
+        conversationTitle: String,
+        visibleMessages: List<String>
+    ): Boolean {
+        val appName = SocialListener.apps[packageName] ?: return false
+        val title = conversationTitle.trim().take(100)
+        val normalizedTitle = normalizeSocialIdentity(title)
+        if (normalizedTitle.isBlank()) return false
+
+        val conversationKey = "accessibility|$packageName|$normalizedTitle"
+        val targetId = "accessibility_" + sha256("$packageName|$normalizedTitle").take(24)
+        val database = db(c)
+        val exists = database.rawQuery(
+            "SELECT 1 FROM targets WHERE id=? LIMIT 1", arrayOf(targetId)
+        ).use { it.moveToFirst() }
+        if (!exists) {
+            val values = ContentValues().apply {
+                put("id", targetId)
+                put("channel", "accessibility")
+                put("identifier", "$appName · $title".take(180))
+                put("created_at", System.currentTimeMillis())
+                put("app_package", packageName)
+            }
+            database.insertWithOnConflict(
+                "targets", null, values, SQLiteDatabase.CONFLICT_IGNORE
+            )
+        }
+
+        val candidates = visibleMessages
+            .map { it.trim() }
+            .filter { it.length in 3..1200 && !isScreenUiArtifact(it) }
+            .distinctBy(::normalizeSocialIdentity)
+            .takeLast(8)
+        var insertedAny = false
+        val baseTimestamp = System.currentTimeMillis()
+        candidates.forEachIndexed { index, body ->
+            if (hasExistingConversationMessage(c, targetId, packageName, body)) {
+                return@forEachIndexed
+            }
+            val inserted = saveMessage(
+                c,
+                MonitoredMessage(
+                    id = "",
+                    targetId = targetId,
+                    channel = "screen",
+                    sender = "Nội dung đang hiển thị",
+                    body = body,
+                    timestamp = baseTimestamp + index,
+                    appPackage = packageName,
+                    conversationKey = conversationKey,
+                    conversationTitle = title
+                )
+            )
+            insertedAny = insertedAny || inserted
+        }
+
+        if (insertedAny) {
+            ConversationAiMonitor.schedule(c, targetId, conversationKey)
+            android.util.Log.i(
+                "ScamShieldChatScan",
+                "Accessibility transcript queued for AI: app=$appName visibleMessages=${candidates.size}"
+            )
+        }
+        return insertedAny
+    }
+
     /** Nhập SMS đến của đúng số đã chọn. Quyền READ_SMS chỉ được hỏi khi người dùng bấm nhập. */
     fun importSmsHistory(c: Context, targetId: String, limit: Int = 10000): Int {
         if (c.checkSelfPermission(Manifest.permission.READ_SMS) != PackageManager.PERMISSION_GRANTED) {
