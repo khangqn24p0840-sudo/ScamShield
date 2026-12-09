@@ -413,10 +413,19 @@ fun linkCheck(u: String): Result {
                 leading = Icons.Rounded.Link
             ) {
                 val rawUrl = link.trim()
-                val normalizedUrl = if (rawUrl.startsWith("www.", ignoreCase = true)) "https://$rawUrl" else rawUrl
-                lr = linkCheck(rawUrl)
+                val normalizedUrl = when {
+                    rawUrl.startsWith("http://", ignoreCase = true) ||
+                        rawUrl.startsWith("https://", ignoreCase = true) -> rawUrl
+                    else -> "https://$rawUrl"
+                }
+                val parsedUrl = Uri.parse(normalizedUrl)
+                lr = linkCheck(normalizedUrl)
                 virusTotalMessage = ""
-                if (!UrlThreatMonitor.isEnabled(c)) {
+                if (parsedUrl.scheme?.lowercase(Locale.ROOT) !in setOf("http", "https") ||
+                    parsedUrl.host.isNullOrBlank()
+                ) {
+                    virusTotalMessage = "Địa chỉ link chưa hợp lệ. Hãy nhập một tên miền hoặc URL HTTP/HTTPS."
+                } else if (!UrlThreatMonitor.isEnabled(c)) {
                     virusTotalMessage = "Chưa gửi VirusTotal: hãy bật quyền chia sẻ URL trong mục Theo dõi tin nhắn."
                 } else if (Store.str(c, "token").isBlank()) {
                     virusTotalMessage = "Bạn cần đăng nhập ScamShield để kiểm tra VirusTotal."
