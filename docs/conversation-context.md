@@ -31,8 +31,9 @@ Endpoint yêu cầu đăng nhập, tối đa 12 tin/6.000 ký tự, có giới h
 ## Giới hạn và quyền riêng tư
 
 - Nội dung mạng xã hội chỉ có thể được thu thập khi xuất hiện trong thông báo; không đảm bảo có tin nhắn đã gửi, tin bị ẩn, media, hoặc toàn bộ lịch sử.
-- Quét URL trong chat hiện chỉ nhận dạng chuỗi liên kết hiện rõ trong node văn bản; URL bị rút gọn/ẩn trong nút, hình ảnh hoặc nội dung webview không có text node có thể bị bỏ sót. Bộ `linkCheck` chỉ đánh giá dấu hiệu bề ngoài, chưa truy vấn VirusTotal.
-- AI server chỉ nhận transcript hội thoại theo cơ chế đồng ý riêng; chưa có endpoint VirusTotal được xác minh trong source backend hiện có. Không gửi khóa VirusTotal trong APK.
+- Quét URL trong chat nhận dạng chuỗi liên kết hiện rõ trong node văn bản; URL bị rút gọn/ẩn trong nút, hình ảnh hoặc nội dung webview không có text node có thể bị bỏ sót. Bộ `linkCheck` luôn chạy cục bộ. Nếu người dùng bật công tắc đồng ý VirusTotal riêng và đã đăng nhập, app gửi URL qua `POST /api/scan/url`; server cần cấu hình `VIRUSTOTAL_API_KEY`. URL có thể chứa tham số riêng tư, nên mặc định không chia sẻ và người dùng có thể tắt bất cứ lúc nào.
+- Tích hợp `/api/scan/url` và `/api/analyze/video` nằm trong PR server `server-8-12#2`, cần merge/cập nhật server trước khi hai luồng cloud hoạt động. API key VirusTotal không được nhúng trong APK.
+- Luồng video call hiện gửi một số ảnh crop khuôn mặt lấy mẫu từ phiên MediaProjection do người dùng chủ động cấp quyền; không gửi toàn bộ màn hình liên tục. Kết quả là chỉ báo AI, không phải mô hình deepfake theo thời gian đã được xác thực.
 - Khóa nhận diện thread ưu tiên shortcut ID, sau đó dùng tiêu đề hội thoại/tiêu đề thông báo. Nếu ứng dụng nguồn không cung cấp định danh ổn định, một số thread có thể vẫn bị gộp hoặc thiếu dữ liệu.
 - Cảnh báo cục bộ vẫn chạy trên thiết bị. Nội dung chỉ được gửi tới server/nhà cung cấp AI sau khi người dùng bật riêng tính năng tự động hiểu ngữ cảnh và đã đăng nhập.
 - Không gửi OTP, mật khẩu, mã khôi phục, số thẻ, thông tin đăng nhập hoặc dữ liệu riêng tư không cần thiết. Mô hình có thể sai; luôn xem kết quả là chỉ báo chứ không phải kết luận.
