@@ -18,20 +18,21 @@ object ScamDetector {
     // These patterns are intentionally explicit: merely mentioning "OTP" or "lừa đảo"
     // must not switch a conversation into story mode.
     private val retrospectiveStoryPatterns = listOf(
-        Regex("""\b(?:toi|minh|em|anh)\s+(?:da\s+|tung\s+)?bi\s+lua(?:\s+dao)?\b"""),
-        Regex("""\b(?:ke\s+lai|cau\s+chuyen|truong\s+hop|tinh\s+huong)\b.{0,100}\b(?:toi|minh|em|anh|nguoi than)\b.{0,40}\b(?:bi\s+lua|lua\s+dao|mat tien|bi yeu cau)\b"""),
-        Regex("""\b(?:hom qua|truoc day|luc do|khi do|lan truoc|hoi do)\b.{0,120}\b(?:nguoi do|ho|ke lua dao|doi tuong|yeu cau toi|bao toi|nhan tin toi|goi toi|cung cap otp)\b"""),
-        Regex("""\b(?:nguoi do|ho|ke lua dao|doi tuong|nguoi goi)\b.{0,50}\b(?:da\s+)?(?:bao|noi|yeu cau|huong dan|nhan tin|goi)\b.{0,60}\btoi\b"""),
-        Regex("""\btoi\s+(?:da\s+)?(?:chuyen|gui|cung cap|nhap)\s+(?:tien|ma|otp|thong tin)\b""")
+        Regex("""\\b(?:toi|minh|em|anh)\\s+(?:da\\s+|tung\\s+)?bi\\s+lua(?:\\s+dao)?\\b"""),
+        Regex("""\\btoi\\b.{0,40}\\b(?:ke lai|muon ke lai|muon chia se|chia se)\\b.{0,100}\\b(?:truong hop|cau chuyen|lua dao|bi lua)\\b"""),
+        Regex("""\\b(?:ke\\s+lai|cau\\s+chuyen|truong\\s+hop|tinh\\s+huong)\\b.{0,100}\\b(?:toi|minh|em|anh|nguoi than)\\b.{0,40}\\b(?:bi\\s+lua|lua\\s+dao|mat tien|bi yeu cau)\\b"""),
+        Regex("""\\b(?:hom qua|hoi truoc|truoc day|luc do|khi do|lan truoc|hoi do)\\b.{0,120}\\b(?:nguoi do|ho|ke lua dao|doi tuong|yeu cau toi|bao toi|nhan tin toi|goi toi|cung cap otp)\\b"""),
+        Regex("""\\b(?:nguoi do|ho|ke lua dao|doi tuong|nguoi goi)\\b.{0,50}\\b(?:da\\s+)?(?:bao|noi|yeu cau|huong dan|nhan tin|goi)\\b.{0,60}\\btoi\\b"""),
+        Regex("""\\btoi\\s+(?:da\\s+)?(?:chuyen|gui|cung cap|nhap)\\s+(?:tien|ma|otp|thong tin)\\b""")
     )
 
     // A current, reader-directed request takes precedence over the retrospective-story
     // filter, so a story followed by "hãy gửi mã cho tôi" remains alertable.
     private val directActionRequest = Regex(
-        """(?:\b(?:ban|em|anh|chi|quy khach)\b.{0,35}\b(?:gui|doc|cung cap|nhap|chuyen|tai|cai dat|bam|quet)\b|""" +
-            """\b(?:hay|vui long|de nghi|can)\s+(?:ban\s+)?(?:gui|doc|cung cap|nhap|chuyen|tai|cai dat|bam|quet)\b|""" +
-            """\b(?:gui|doc|cung cap|nhap|chuyen)\b.{0,35}\b(?:cho toi|cho anh|cho em|cho minh|ma otp|otp|ma xac thuc|tien)\b|""" +
-            """\b(?:toi|minh|nguoi gui)\s+(?:can|muon|nho|yeu cau)\s+(?:ban|em|anh|chi)\b.{0,50}\b(?:gui|doc|cung cap|nhap|chuyen|tai|cai dat|bam)\b)"""
+        """(?:\\b(?:ban|em|anh|chi|quy khach)\\s+(?:(?:hay|vui long|can|nho|giup)\\s+)?(?:gui|doc|cung cap|nhap|chuyen|tai|cai dat|bam|quet)\\b|""" +
+            """\\b(?:hay|vui long|de nghi|can)\\s+(?:ban\\s+)?(?:gui|doc|cung cap|nhap|chuyen|tai|cai dat|bam|quet)\\b|""" +
+            """\\b(?:gui|doc|cung cap|nhap|chuyen)\\b.{0,35}\\b(?:cho toi|cho anh|cho em|cho minh|ma otp|otp|ma xac thuc|tien)\\b|""" +
+            """\\b(?:toi|minh|nguoi gui)\\s+(?:can|muon|nho|yeu cau)\\s+(?:ban|em|anh|chi)\\b.{0,50}\\b(?:gui|doc|cung cap|nhap|chuyen|tai|cai dat|bam)\\b)"""
     )
 
     private fun isRetrospectiveScamStory(normalized: String): Boolean {
