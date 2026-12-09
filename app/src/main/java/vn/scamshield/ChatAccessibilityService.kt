@@ -10,6 +10,7 @@ import android.os.Looper
 import android.os.SystemClock
 import android.provider.Settings
 import android.util.Log
+import org.json.JSONObject
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import java.text.Normalizer
@@ -67,6 +68,7 @@ class ChatAccessibilityService : AccessibilityService() {
         Thread(runnable, "ScamShield-ScreenChat").apply { isDaemon = true }
     }
     private val recentlyCaptured = LinkedHashMap<String, Long>()
+    private val recentlyScannedLinks = LinkedHashMap<String, Long>()
     private val recentlyAlerted = LinkedHashMap<String, Long>()
     private val recentlyReminded = LinkedHashMap<String, Long>()
     @Volatile private var allowedPackages: Set<String> = emptySet()
@@ -184,6 +186,9 @@ class ChatAccessibilityService : AccessibilityService() {
             scanner.execute {
                 if (!AppChatMonitor.isEnabled(this, packageName)) return@execute
 
+                // Quét URL ngay khi xuất hiện trong vùng chat đang hiển thị; không cần người dùng mở liên kết.
+                scanVisibleLinks(packageName, visible)
+
                 // AI cloud is separately opt-in from Android Accessibility permission.
                 // Only send when the user enabled automatic AI analysis and is signed in.
                 if (ConversationAiMonitor.isEnabled(this) && Store.str(this, "token").isNotBlank()) {
@@ -227,6 +232,90 @@ class ChatAccessibilityService : AccessibilityService() {
                     chatAnnouncement = warning.message
                 )
                 Alerter.fire(this, risk.level)
+            }
+        }
+    }
+
+
+    /**
+     * Quét các URL đang hiển thị trong chat bằng bộ kiểm tra cục bộ.
+     * Không mở URL, không gửi query/token của URL sang bên thứ ba.
+     * Việc phân tích hội thoại lên AI server vẫn tuân theo lựa chọn đồng ý riêng.
+     */
+    private fun scanVisibleLinks(packageName: String, visibleLines: List<String>) {
+        val urlPattern = Regex("""(?i)\b(?:https?://|www\.)[^\s<>{}\[\]"']+""")
+        val urls = visibleLines.flatMap { line -> urlPattern.findAll(line).map { it.value }.toList() }
+            .map { it.trim().trimEnd('.', ',', ';', ':', '!', '?', ')', ']', '}') }
+            .filter { it.length in 8..2048 }
+            .distinctBy { it.lowercase(Locale.ROOT) }
+
+        val appName = SocialListener.apps[packageName] ?: "ứng dụng đang mở"
+        for (rawUrl in urls) {
+            val url = if (rawUrl.startsWith("www.", ignoreCase = true)) "https://$rawUrl" else rawUrl
+            val cacheKey = packageName + "|" + url.lowercase(Locale.ROOT)
+            if (!markIfNew(
+                    recentlyScannedLinks,
+                    cacheKey,
+                    SystemClock.elapsedRealtime(),
+                    15 * 60 * 1000L
+                )
+            ) continue
+
+            val host = url.substringAfter("://", url)
+                .substringBefore('/').substringBefore('?').substringBefore('#').take(100)
+
+            // On-device heuristics always run locally and do not upload the URL.
+            val linkRisk = runCatching { linkCheck(url) }.getOrNull()
+            if (linkRisk != null && linkRisk.score >= 45) {
+                val level = if (linkRisk.score >= 70) 2 else 1
+                val title = if (level == 2) "Cảnh báo: liên kết đáng ngờ" else "Liên kết cần thận trọng"
+                val reasons = linkRisk.reasons.take(4).joinToString(" · ")
+                    .ifBlank { "Có một số dấu hiệu bất thường về đường dẫn." }
+                val detail = (
+                    "$appName đang hiển thị liên kết $host. " +
+                        "Điểm cảnh báo cục bộ: ${linkRisk.score}/100. " +
+                        "Dấu hiệu: $reasons. Không mở liên kết hoặc nhập OTP, mật khẩu hay thông tin ngân hàng."
+                    ).take(700)
+
+                Store.log(this, level, title, detail)
+                Notifier.show(this, title, detail)
+                Alerter.fire(this, level)
+                Log.i(TAG, "Visible URL flagged locally: package=$packageName host=$host score=${linkRisk.score}")
+            }
+
+            // VirusTotal upload is a separate user opt-in, independent from Accessibility
+            // and conversation-AI consent. The API key stays on the server, never in the APK.
+            if (UrlThreatMonitor.isEnabled(this) && Store.str(this, "token").isNotBlank()) {
+                val (code, response) = Api.callBlocking(
+                    this,
+                    "POST",
+                    "/api/scan/url",
+                    JSONObject().put("url", url)
+                )
+                if (code in 200..299 && response != null) {
+                    val verdict = response.optString("verdict")
+                    val malicious = response.optInt("malicious", 0).coerceAtLeast(0)
+                    val suspicious = response.optInt("suspicious", 0).coerceAtLeast(0)
+                    if (verdict == "malicious" || malicious > 0) {
+                        val title = "Cảnh báo: VirusTotal phát hiện liên kết độc hại"
+                        val detail = "$appName đang hiển thị liên kết $host. VirusTotal ghi nhận $malicious nguồn phát hiện độc hại và $suspicious nguồn nghi ngờ. Không mở liên kết.".take(700)
+                        Store.log(this, 2, title, detail)
+                        Notifier.show(this, title, detail)
+                        Alerter.fire(this, 2)
+                    } else if (verdict == "suspicious" || suspicious > 0) {
+                        val title = "VirusTotal đánh dấu liên kết cần kiểm tra"
+                        val detail = "$appName đang hiển thị liên kết $host. VirusTotal ghi nhận $suspicious nguồn nghi ngờ. Hãy xác minh qua kênh chính thức.".take(700)
+                        Store.log(this, 1, title, detail)
+                        Notifier.show(this, title, detail)
+                        Alerter.fire(this, 1)
+                    } else if (verdict == "pending") {
+                        Log.i(TAG, "VirusTotal scan submitted: package=$packageName host=$host")
+                    } else {
+                        Log.i(TAG, "VirusTotal report returned no detections: package=$packageName host=$host")
+                    }
+                } else {
+                    Log.w(TAG, "VirusTotal URL scan unavailable: http=$code host=$host")
+                }
             }
         }
     }
