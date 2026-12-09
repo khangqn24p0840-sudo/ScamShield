@@ -15,7 +15,15 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
-import app.rive.runtime.kotlin.RiveAnimationView
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.ViewTreeLifecycleOwner
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -99,8 +107,23 @@ object FloatingSafetyStatus {
     }
 }
 
+private class FloatingWidgetLifecycleOwner : LifecycleOwner {
+    private val registry = LifecycleRegistry(this)
+    override val lifecycle: Lifecycle get() = registry
+
+    fun start() {
+        registry.currentState = Lifecycle.State.RESUMED
+    }
+
+    fun dispose() {
+        registry.currentState = Lifecycle.State.DESTROYED
+    }
+}
+
 /** Bong bóng mascot có thể kéo thả; mở rộng ra một menu trạng thái an toàn thu gọn được. */
 class SafetyStatusFloatingWidget(private val service: AccessibilityService) {
+    private val lifecycleOwner = FloatingWidgetLifecycleOwner()
+    private val robotMoodState = mutableStateOf(RobotMood.IDLE)
     private val windowManager = service.getSystemService(Context.WINDOW_SERVICE) as WindowManager
     private val handler = Handler(Looper.getMainLooper())
     private var root: FrameLayout? = null
@@ -138,7 +161,9 @@ class SafetyStatusFloatingWidget(private val service: AccessibilityService) {
             refreshStatus()
             return
         }
+        lifecycleOwner.start()
         val container = FrameLayout(service)
+        ViewTreeLifecycleOwner.set(container, lifecycleOwner)
         root = container
         render()
         try {
@@ -156,6 +181,7 @@ class SafetyStatusFloatingWidget(private val service: AccessibilityService) {
             try { windowManager.removeView(view) } catch (_: Exception) { }
         }
         root = null
+        lifecycleOwner.dispose()
         robotView = null
         titleView = null
         detailView = null
@@ -278,20 +304,18 @@ class SafetyStatusFloatingWidget(private val service: AccessibilityService) {
     }
 
     private fun createRobotView(): View {
-        val resource = service.resources.getIdentifier("scamshield_robot", "raw", service.packageName)
-        if (resource != 0) {
-            try {
-                return RiveAnimationView(service).also { rive ->
-                    rive.setRiveResource(resource, animationName = currentMood.ifBlank { "Idle" }, autoplay = true)
-                    rive.tag = currentMood.ifBlank { "Idle" }
-                }
-            } catch (_: Exception) { }
-        }
-        return TextView(service).apply {
-            text = "🤖"
-            textSize = 38f
-            gravity = Gravity.CENTER
-            contentDescription = "Robot ScamShield"
+        return ComposeView(service).apply {
+            id = View.generateViewId()
+            ViewTreeLifecycleOwner.set(this, lifecycleOwner)
+            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
+            setContent {
+                RobotMascot(
+                    modifier = Modifier,
+                    size = 36.dp,
+                    mood = robotMoodState.value
+                )
+            }
+            contentDescription = "Robot ScamShield – mở menu mức độ an toàn"
         }
     }
 
@@ -303,12 +327,10 @@ class SafetyStatusFloatingWidget(private val service: AccessibilityService) {
             1 -> 0xFF21865B.toInt() to "Idle"
             else -> 0xFF317BD5.toInt() to "Idle"
         }
-        val moodView = robotView as? RiveAnimationView
-        if (moodView != null && mood != currentMood) {
-            runCatching { moodView.play(mood) }
-            moodView.tag = mood
+        if (mood != currentMood) {
+            robotMoodState.value = if (mood == "Warning") RobotMood.WARNING else RobotMood.IDLE
+            currentMood = mood
         }
-        currentMood = mood
 
         titleView?.apply {
             text = snapshot.title
