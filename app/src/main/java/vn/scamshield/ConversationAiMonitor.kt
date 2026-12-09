@@ -34,7 +34,7 @@ object ConversationAiMonitor {
 
     enum class QueueResult { DONE, RETRY }
 
-    fun isEnabled(c: Context): Boolean = Store.flag(c, ENABLED_KEY)
+    fun isEnabled(c: Context): Boolean = Store.flag(c, ENABLED_KEY) || AiOnlyExperiment.isEnabled(c)
 
     fun setEnabled(c: Context, enabled: Boolean) {
         Store.putFlag(c, ENABLED_KEY, enabled)
