@@ -2,12 +2,13 @@
 
 ## Luồng xử lý
 
-1. `SocialListener` chỉ đọc phần nội dung ứng dụng nhắn tin đưa vào thông báo Android. Nó không truy cập cơ sở dữ liệu riêng, màn hình chat hay toàn bộ lịch sử của Zalo/Messenger.
+1. `SocialListener` chỉ đọc phần nội dung ứng dụng nhắn tin đưa vào thông báo Android để phục vụ hồ sơ theo dõi thủ công. Nó không truy cập cơ sở dữ liệu riêng hay toàn bộ lịch sử chat.
+1a. `ChatAccessibilityService` là luồng riêng: sau khi người dùng bật chế độ quét chung và cấp quyền Trợ năng Android, nó đọc node văn bản không phải ô nhập đang hiển thị ở các ứng dụng nhắn tin/mạng xã hội trong danh sách hỗ trợ. Nó không chụp màn hình, không đọc ô nhập/mật khẩu và không truy cập dữ liệu ẩn của ứng dụng.
 2. Trên Android 11 trở lên, nếu thông báo dùng `Notification.MessagingStyle`, ứng dụng tách các tin có người gửi và dấu thời gian. Android cũ hoặc ứng dụng không dùng kiểu thông báo này sẽ dùng nội dung văn bản thông báo làm phương án dự phòng.
-3. `MonitorStore` lưu tin đã chọn trong SQLite cục bộ. Mỗi tin có `conversation_key` để truy vấn chuỗi gần nhất của cùng một cuộc trò chuyện. Nâng cấp schema v2 lên v3 được thực hiện tự động.
-4. Bộ quy tắc và TFLite vẫn phân tích cục bộ khi thông báo đến.
-5. Tự động phân tích Gemini mặc định tắt. Chỉ khi người dùng bật công tắc trong màn hình **Theo dõi chat** và xác nhận đồng ý, app mới gom tin theo thread, chờ khoảng 15 giây sau tin mới rồi gửi tối đa 12 tin gần nhất của đúng thread đã theo dõi. Có giới hạn 45 giây cho từng thread và 12 yêu cầu/phút ở server.
-6. Server gọi Gemini trực tiếp qua endpoint riêng `POST /api/monitor/conversation`; không chuyển qua provider tự chọn và không thay đổi endpoint `/api/chat` của chatbot thường. Server không lưu transcript; app lưu điểm rủi ro/tóm tắt/bằng chứng/khuyến nghị cục bộ.
+3. `MonitorStore` lưu tin trong SQLite cục bộ. Hồ sơ theo dõi thủ công vẫn khớp theo người gửi/nhóm người dùng đã thêm. Riêng Accessibility tự tạo hồ sơ nội bộ theo package + tiêu đề chat nhận diện được; người dùng không phải chọn ứng dụng hoặc người gửi. Những hồ sơ này xuất hiện riêng trong giao diện để xem kết quả hoặc xóa dữ liệu.
+4. Bộ quy tắc và TFLite vẫn phân tích cục bộ khi có tin từ thông báo hoặc văn bản mới được đọc qua Accessibility.
+5. AI cloud mặc định tắt. Người dùng phải đăng nhập, bật công tắc **ScamShield tự động hiểu ngữ cảnh** và xác nhận đồng ý riêng. Khi bật, cả tin trong hồ sơ theo dõi thủ công và văn bản mới thu được từ Accessibility đều có thể được gom theo đúng thread, chờ khoảng 15 giây rồi gửi tối đa 12 tin gần nhất. Luồng Accessibility chỉ gửi khi nhận diện được tiêu đề chat ổn định; nếu không, nó bỏ qua để tránh trộn nhiều cuộc trò chuyện. Có giới hạn 45 giây cho từng thread và giới hạn tần suất phía server.
+6. Ứng dụng gọi endpoint `POST /api/monitor/conversation`. APK không đóng gói model cloud; việc chọn model/provider và cấu hình khóa nằm ở server. Khi đổi model, server cần tiếp tục nhận cùng payload và trả về các trường kết quả mà app sử dụng. Server không lưu transcript theo hợp đồng hiện tại; app lưu kết quả phân tích/bộ nhớ trên thiết bị.
 7. Nút phân tích thủ công trong Theo dõi chat vẫn hoạt động, dùng cùng endpoint và cùng thread gần nhất.
 
 ## Giao thức máy chủ
@@ -24,13 +25,13 @@
 
 Endpoint yêu cầu đăng nhập, tối đa 12 tin/6.000 ký tự, có giới hạn tần suất và trả về điểm rủi ro, mức độ, tóm tắt, bằng chứng, khuyến nghị và độ tin cậy. Transcript không được lưu trên server.
 
-Server hiện tại đọc `message` và `history` (mỗi mục lịch sử có `role` và `text`). Không gửi trường `messages` theo định dạng của một phiên bản server khác. Máy chủ phải có route `/api/chat`, tài khoản cần đăng nhập và nhà cung cấp AI/Gemini phải được cấu hình.
+Đối với endpoint hội thoại, ứng dụng gửi `messages` (mỗi phần tử có `sender`, `text`, `timestamp`) cùng `memory`. Không dùng schema của endpoint chatbot `/api/chat` cho luồng này. Khi thay hoặc mua model AI, phần server phải tiếp tục nhận payload này và trả tối thiểu `risk_score` cùng `summary`; các trường `evidence`, `recommended_action`, `confidence` và `conversation_memory` được dùng khi có.
 
 ## Giới hạn và quyền riêng tư
 
 - Nội dung mạng xã hội chỉ có thể được thu thập khi xuất hiện trong thông báo; không đảm bảo có tin nhắn đã gửi, tin bị ẩn, media, hoặc toàn bộ lịch sử.
 - Khóa nhận diện thread ưu tiên shortcut ID, sau đó dùng tiêu đề hội thoại/tiêu đề thông báo. Nếu ứng dụng nguồn không cung cấp định danh ổn định, một số thread có thể vẫn bị gộp hoặc thiếu dữ liệu.
-- Tự động cảnh báo vẫn xử lý trên thiết bị. Chỉ thao tác Gemini do người dùng chủ động xác nhận mới gửi transcript lên máy chủ và nhà cung cấp AI.
+- Cảnh báo cục bộ vẫn chạy trên thiết bị. Nội dung chỉ được gửi tới server/nhà cung cấp AI sau khi người dùng bật riêng tính năng tự động hiểu ngữ cảnh và đã đăng nhập.
 - Không gửi OTP, mật khẩu, mã khôi phục, số thẻ, thông tin đăng nhập hoặc dữ liệu riêng tư không cần thiết. Mô hình có thể sai; luôn xem kết quả là chỉ báo chứ không phải kết luận.
 
 

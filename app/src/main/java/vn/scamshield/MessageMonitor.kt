@@ -61,12 +61,14 @@ fun MessageMonitorScreen(c: Context, openSocialSettings: () -> Unit, back: () ->
         }
     }
 
-    val targets = remember(refresh) { MonitorStore.targets(c) }
+    val allTargets = remember(refresh) { MonitorStore.targets(c) }
+    val targets = allTargets.filter { it.channel != "accessibility" }
+    val accessibilityTargets = allTargets.filter { it.channel == "accessibility" }
     val accessibilityServiceEnabled = remember(refresh) { ChatAccessibilityService.isServiceEnabled(c) }
-    val appChatMonitoringEnabled = remember(refresh) { AppChatMonitor.enabledPackages(c).isNotEmpty() }
-    // Chỉ lấy COUNT và ba tin gần nhất của mỗi mục; không tải toàn bộ bảng 10.000 tin mỗi lần refresh.
-    val targetMessageCounts = remember(refresh, targets) {
-        targets.associate { it.id to MonitorStore.messageCount(c, it.id) }
+    val appChatMonitoringEnabled = remember(refresh) { AppChatMonitor.isAllEnabled(c) }
+    // Chỉ lấy COUNT cho các hồ sơ đang hiển thị; không tải toàn bộ bảng tin nhắn mỗi lần refresh.
+    val targetMessageCounts = remember(refresh, allTargets) {
+        allTargets.associate { it.id to MonitorStore.messageCount(c, it.id) }
     }
     val notificationPermissionGranted = Build.VERSION.SDK_INT < 33 ||
         c.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
@@ -153,19 +155,31 @@ fun MessageMonitorScreen(c: Context, openSocialSettings: () -> Unit, back: () ->
             modifier = Modifier.fillMaxWidth().border(1.dp, Color(0xFFD6E6FA), RoundedCornerShape(18.dp))
         ) {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Bảo vệ chat tự động theo ứng dụng", color = C.Text, fontWeight = FontWeight.Bold)
-                Text("Không cần chọn từng người. Khi bật, ScamShield chỉ phân tích văn bản đang hiển thị trong Zalo hoặc Messenger; không chụp màn hình và không lưu nội dung chat thô.", color = C.Sub, fontSize = 11.sp)
-                installedSocialApps.forEach { (pkg, label) ->
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(label, modifier = Modifier.weight(1f), color = C.Text)
-                        Switch(
-                            checked = AppChatMonitor.isEnabled(c, pkg),
-                            onCheckedChange = { enabled ->
-                                if (!enabled) AppChatMonitor.setEnabled(c, pkg, false)
-                                else pendingAppConsent = pkg
-                            }
+                Text("Bảo vệ chat tự động qua Trợ năng", color = C.Text, fontWeight = FontWeight.Bold)
+                Text(
+                    "Không cần chọn từng ứng dụng hay từng người. Khi bật và cấp quyền Trợ năng Android, ScamShield đọc văn bản không phải ô nhập đang hiển thị trong các ứng dụng chat/mạng xã hội được hỗ trợ. Không chụp màn hình.",
+                    color = C.Sub, fontSize = 11.sp
+                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text("Quét các ứng dụng được hỗ trợ", color = C.Text, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            if (installedSocialApps.isEmpty()) "Chưa tìm thấy ứng dụng được hỗ trợ đã cài."
+                            else "Đã phát hiện ${installedSocialApps.size} ứng dụng được hỗ trợ trên thiết bị.",
+                            color = C.Sub, fontSize = 10.sp
                         )
                     }
+                    Switch(
+                        checked = appChatMonitoringEnabled,
+                        onCheckedChange = { enabled ->
+                            if (enabled) pendingAppConsent = "ALL_SUPPORTED"
+                            else {
+                                AppChatMonitor.setAllEnabled(c, false)
+                                refresh++
+                                message = "Đã tắt đọc chat qua Trợ năng."
+                            }
+                        }
+                    )
                 }
                 if (!accessibilityServiceEnabled) {
                     OutlinedButton(onClick = { c.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }) {
@@ -174,19 +188,26 @@ fun MessageMonitorScreen(c: Context, openSocialSettings: () -> Unit, back: () ->
                 }
             }
         }
-        if (pendingAppConsent.isNotBlank()) {
-            val pkg = pendingAppConsent
-            val label = SocialListener.apps[pkg] ?: "ứng dụng chat"
+        if (pendingAppConsent == "ALL_SUPPORTED") {
             AlertDialog(
                 onDismissRequest = { pendingAppConsent = "" },
-                title = { Text("Bật phân tích chat trong " + label + "?") },
-                text = { Text("ScamShield sẽ đọc văn bản không phải ô nhập đang hiển thị khi ứng dụng ở trước màn hình. Không quét ứng dụng khác. Bạn có thể tắt bất cứ lúc nào.", color = C.Sub) },
+                title = { Text("Bật đọc chat tự động?") },
+                text = {
+                    Text(
+                        "ScamShield sẽ theo dõi văn bản đang hiển thị ở các ứng dụng nhắn tin/mạng xã hội được hỗ trợ, không cần bạn chọn từng ứng dụng hoặc người gửi. Ứng dụng chỉ đọc node văn bản không phải ô nhập; không chụp màn hình, không đọc mật khẩu trong ô nhập và không truy cập cơ sở dữ liệu riêng của ứng dụng chat. " +
+                            "Việc gửi văn bản lên AI là lựa chọn riêng trong mục tự động hiểu ngữ cảnh. Bạn có thể tắt đọc chat bất cứ lúc nào.",
+                        color = C.Sub
+                    )
+                },
                 confirmButton = {
                     TextButton(onClick = {
-                        AppChatMonitor.setExplainedConsent(c, pkg, true)
-                        AppChatMonitor.setEnabled(c, pkg, true)
+                        AppChatMonitor.setExplainedConsent(c, "", true)
+                        AppChatMonitor.setAllEnabled(c, true)
                         pendingAppConsent = ""
-                        if (!ChatAccessibilityService.isServiceEnabled(c)) c.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                        refresh++
+                        if (!ChatAccessibilityService.isServiceEnabled(c)) {
+                            c.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                        }
                     }) { Text("Đồng ý và bật") }
                 },
                 dismissButton = { TextButton(onClick = { pendingAppConsent = "" }) { Text("Để sau") } }
@@ -295,12 +316,12 @@ fun MessageMonitorScreen(c: Context, openSocialSettings: () -> Unit, back: () ->
                     color = C.Sub, fontSize = 12.sp, lineHeight = 17.sp)
                 Text("• Bạn chọn ứng dụng và nhập chính xác tên người gửi hoặc tiêu đề nhóm/cuộc trò chuyện. Chỉ tin khớp ứng dụng và tên đã chọn mới được lưu vào hồ sơ theo dõi.",
                     color = C.Sub, fontSize = 12.sp, lineHeight = 17.sp)
-                Text("• Mỗi tin nhắn mới trong hồ sơ theo dõi được ScamShield tự đánh giá ngay trên thiết bị và lưu kết quả vào nhật ký. Cảnh báo cũng tự động xuất hiện khi phát hiện dấu hiệu. Nếu bật phân tích ngữ cảnh tự động, tối đa 12 tin gần nhất của đúng cuộc trò chuyện có thể được gửi tới máy chủ để AI hiểu thêm ngữ cảnh.",
+                Text("• Tin nhắn đang hiển thị qua Trợ năng được đánh giá cục bộ bằng bộ quy tắc/TFLite. Nếu người dùng bật riêng AI tự động và đăng nhập, các đoạn mới của chat có tiêu đề nhận diện được sẽ được gửi theo từng cuộc trò chuyện; mỗi lượt chỉ gửi tối đa 12 đoạn gần nhất sau khi lọc một số dữ liệu nhạy cảm.",
                     color = C.Sub, fontSize = 12.sp, lineHeight = 17.sp)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text("ScamShield tự động hiểu ngữ cảnh", color = C.Text, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                        Text("Tự động phân tích ngữ cảnh mới cho các cuộc chat đang theo dõi; có thể tắt bất cứ lúc nào.", color = C.Sub, fontSize = 11.sp, lineHeight = 15.sp)
+                        Text("Tự động phân tích chat đang mở qua Trợ năng và các cuộc trò chuyện đã thêm thủ công; chỉ gửi khi bạn bật rõ ràng.", color = C.Sub, fontSize = 11.sp, lineHeight = 15.sp)
                     }
                     Switch(
                         checked = autoContextEnabled,
@@ -381,13 +402,13 @@ fun MessageMonitorScreen(c: Context, openSocialSettings: () -> Unit, back: () ->
                     }
                     if (!appChatMonitoringEnabled || !accessibilityServiceEnabled) {
                         Text(
-                            "Khi bạn đang mở Zalo/Messenger để nhắn trực tiếp, thông báo có thể không xuất hiện. Hãy bật “Đọc chat đang mở” và kích hoạt ScamShield trong Trợ năng Android.",
+                            "Khi bạn đang mở ứng dụng chat, thông báo có thể không xuất hiện. Hãy bật đọc chat tự động và kích hoạt ScamShield trong Trợ năng Android.",
                             color = C.Sub, fontSize = 10.sp, lineHeight = 14.sp
                         )
                     }
                     if (Store.str(c, "token").isBlank() || !autoContextEnabled) {
                         Text(
-                            "Muốn AI phân tích ngữ cảnh tự động: đăng nhập ScamShield rồi bật “ScamShield tự động hiểu ngữ cảnh”.",
+                            "Muốn AI phân tích nội dung chat đang hiển thị qua Trợ năng: đăng nhập ScamShield rồi bật “ScamShield tự động hiểu ngữ cảnh”.",
                             color = C.Sub, fontSize = 10.sp, lineHeight = 14.sp
                         )
                     }
@@ -396,7 +417,7 @@ fun MessageMonitorScreen(c: Context, openSocialSettings: () -> Unit, back: () ->
         }
 
         Text("Đối tượng đang theo dõi", color = C.Text, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
-        if (targets.isEmpty()) Text("Chưa có số điện thoại hoặc tài khoản nào.", color = C.Dim, fontSize = 13.sp)
+        if (targets.isEmpty()) Text("Chưa có số điện thoại hoặc tài khoản nào được thêm thủ công.", color = C.Dim, fontSize = 13.sp)
         targets.forEach { target ->
             val targetMessageCount = targetMessageCounts[target.id] ?: 0
             Card(
@@ -459,6 +480,59 @@ fun MessageMonitorScreen(c: Context, openSocialSettings: () -> Unit, back: () ->
                         "Chạm vào thẻ này để xem nhật ký tin nhắn và kết quả đánh giá từng tin.",
                         color = C.Sub, fontSize = 11.sp, lineHeight = 15.sp
                     )
+                }
+            }
+        }
+
+        if (accessibilityTargets.isNotEmpty()) {
+            Text("Hội thoại nhận diện tự động qua Trợ năng", color = C.Text, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
+            accessibilityTargets.forEach { target ->
+                val count = targetMessageCounts[target.id] ?: 0
+                val key = MonitorStore.latestConversationKey(c, target.id)
+                val pending = !key.isNullOrBlank() && ConversationAiMonitor.isPending(c, target.id, key)
+                Card(
+                    onClick = { journalTarget = target; aiAnalysisMessage = "" },
+                    colors = CardDefaults.cardColors(containerColor = Color.White),
+                    shape = RoundedCornerShape(17.dp),
+                    modifier = Modifier.fillMaxWidth().border(1.dp, C.Stroke, RoundedCornerShape(17.dp))
+                ) {
+                    Column(Modifier.padding(13.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(target.identifier, color = C.Text, fontWeight = FontWeight.Bold)
+                        Text("$count đoạn văn bản đã ghi nhận trên thiết bị", color = C.Sub, fontSize = 11.sp)
+                        Text(
+                            when {
+                                Store.str(c, "token").isBlank() -> "Cần đăng nhập để gửi AI"
+                                !autoContextEnabled -> "AI tự động đang tắt"
+                                pending -> "Đang chờ AI phân tích"
+                                else -> "Chạm để xem kết quả AI gần nhất"
+                            },
+                            color = if (pending) Color(0xFFB77900) else C.Blue,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(
+                                onClick = { journalTarget = target; aiAnalysisMessage = "" },
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(Icons.Rounded.AutoAwesome, null)
+                                Spacer(Modifier.width(6.dp))
+                                Text("Xem phân tích")
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    MonitorStore.removeTarget(c, target.id)
+                                    if (journalTarget?.id == target.id) journalTarget = null
+                                    refresh++
+                                    message = "Đã xóa nội dung Accessibility đã lưu cho cuộc trò chuyện này."
+                                }
+                            ) {
+                                Icon(Icons.Rounded.Delete, null)
+                                Spacer(Modifier.width(6.dp))
+                                Text("Xóa")
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -626,8 +700,8 @@ fun MessageMonitorScreen(c: Context, openSocialSettings: () -> Unit, back: () ->
                 title = { Text("Bật ScamShield tự động hiểu ngữ cảnh?") },
                 text = {
                     Text(
-                        "Sau khi có nội dung mới trong một cuộc trò chuyện bạn đã thêm theo dõi, bao gồm nội dung đọc từ thông báo hoặc bong bóng tin nhắn đến và đi đang hiển thị trên màn hình khi bạn bật Trợ năng, ScamShield sẽ đợi khoảng 15 giây rồi gửi tối đa 12 tin gần nhất của đúng cuộc trò chuyện đó qua máy chủ tới AI của máy chủ ScamShield (Groq). " +
-                            "Nếu server tạm tắt hoặc mất kết nối, yêu cầu sẽ được giữ trên thiết bị và tự gửi lại khi server hoạt động trở lại; bạn có thể xem trạng thái đang chờ trong mục này. " +
+                        "Khi có nội dung mới trong hồ sơ theo dõi thủ công hoặc khi Accessibility nhận diện được tiêu đề của cuộc trò chuyện đang mở, ScamShield sẽ đợi khoảng 15 giây rồi gửi tối đa 12 đoạn văn bản gần nhất của đúng cuộc trò chuyện đó tới endpoint AI trên máy chủ ScamShield. Bạn không cần thêm từng người gửi để AI phân tích chat đang mở. " +
+                            "Nếu máy chủ tạm tắt hoặc mất kết nối, yêu cầu Accessibility được giữ trong hàng đợi trên thiết bị và tự gửi lại khi có mạng; " +
                             "ScamShield không gửi toàn bộ lịch sử; một số mã OTP, mật khẩu, số điện thoại và dãy số dài sẽ được ẩn trước khi gửi. " +
                             "Nội dung có thể vẫn chứa thông tin riêng tư, và việc phân tích sẽ sử dụng hạn mức sử dụng của nhà cung cấp AI đang cấu hình. " +
                             "Bạn có thể tắt tính năng này bất cứ lúc nào; thao tác đó sẽ hủy các yêu cầu đang chờ."
@@ -638,7 +712,7 @@ fun MessageMonitorScreen(c: Context, openSocialSettings: () -> Unit, back: () ->
                         askAutoContextConsent = false
                         ConversationAiMonitor.setEnabled(c, true)
                         autoContextEnabled = true
-                        message = "Đã bật. ScamShield AI sẽ phân tích khi có tin nhắn mới trong các cuộc trò chuyện đang theo dõi."
+                        message = "Đã bật. AI sẽ phân tích cả hội thoại đang mở được Accessibility nhận diện, không cần thêm từng người gửi."
                     }) { Text("Đồng ý bật") }
                 },
                 dismissButton = {

@@ -20,27 +20,25 @@ import java.util.concurrent.Executors
 
 /**
  * Reads visible message text only after explicit in-app consent and Android Accessibility approval.
- * It never takes screenshots, reads editable/password nodes, or scans unselected chat threads.
+ * It never takes screenshots, reads editable/password nodes, or accesses hidden app databases.
+ * Cloud AI upload is a separate opt-in and is queued only for a chat with a recognizable title.
  */
 class ChatAccessibilityService : AccessibilityService() {
     companion object {
-        private const val PREF_CONSENT = "screen_chat_accessibility_consent"
-        private const val PREF_ENABLED = "screen_chat_monitor_enabled"
         private const val EMPTY_PACKAGE_SENTINEL = "vn.scamshield.no_selected_chat_app"
         private const val TAG = "ScamShieldChatScan"
 
         @Volatile private var activeService: ChatAccessibilityService? = null
 
-        fun hasConsent(c: Context): Boolean = AppChatMonitor.enabledPackages(c).isNotEmpty()
-        fun isMonitoringEnabled(c: Context): Boolean = AppChatMonitor.enabledPackages(c).isNotEmpty()
+        fun hasConsent(c: Context): Boolean = AppChatMonitor.isAllEnabled(c)
+        fun isMonitoringEnabled(c: Context): Boolean = AppChatMonitor.isAllEnabled(c)
 
         fun setConsent(c: Context, accepted: Boolean) {
-            Store.putFlag(c, PREF_CONSENT, accepted)
+            AppChatMonitor.setAllEnabled(c, accepted)
         }
 
         fun setMonitoringEnabled(c: Context, enabled: Boolean) {
-            Store.putFlag(c, PREF_ENABLED, enabled)
-            activeService?.updatePackageFilter()
+            AppChatMonitor.setAllEnabled(c, enabled)
         }
 
         fun isServiceEnabled(c: Context): Boolean {
@@ -157,8 +155,8 @@ class ChatAccessibilityService : AccessibilityService() {
     }
 
     /**
-     * App-level mode analyzes only the currently visible, non-editable text nodes.
-     * It does not persist message text, inspect other apps, or crawl conversation history.
+     * App-level mode analyzes only currently visible, non-editable text nodes in supported packages.
+     * When cloud AI is separately enabled, newly visible text is stored in a per-thread local queue.
      */
     private fun analyzeAppVisibleSnapshot(packageName: String, snapshot: ScreenSnapshot) {
         if (!AppChatMonitor.isEnabled(this, packageName)) return
@@ -180,10 +178,32 @@ class ChatAccessibilityService : AccessibilityService() {
         val fingerprint = normalize(visible.joinToString("|").takeLast(2400))
         if (!markIfNew(recentlyCaptured, packageName + "|" + fingerprint,
                 SystemClock.elapsedRealtime(), 90_000L)) return
-        val transcript = visible.takeLast(8).joinToString("\n")
+        val transcriptMessages = visible.takeLast(8)
+        val transcript = transcriptMessages.joinToString("\n")
         runCatching {
             scanner.execute {
                 if (!AppChatMonitor.isEnabled(this, packageName)) return@execute
+
+                // AI cloud is separately opt-in from Android Accessibility permission.
+                // Only send when the user enabled automatic AI analysis and is signed in.
+                if (ConversationAiMonitor.isEnabled(this) && Store.str(this, "token").isNotBlank()) {
+                    val conversationTitle = findConversationTitle(snapshot, packageName)
+                    if (!conversationTitle.isNullOrBlank()) {
+                        val aiMessages = transcriptMessages.filterNot {
+                            normalize(it) == normalize(conversationTitle)
+                        }
+                        MonitorStore.captureAccessibilitySnapshot(
+                            this,
+                            packageName,
+                            conversationTitle,
+                            aiMessages
+                        )
+                    } else {
+                        Log.d(TAG, "Skip Accessibility AI: no stable chat title detected for package=$packageName")
+                    }
+                }
+
+                // Keep the existing on-device rules + TFLite assessment and immediate warning.
                 val risk = ScamDetector.analyzeConversation(transcript)
                 if (risk.level < 1) return@execute
                 val eventId = AppChatMonitor.newEventId()
@@ -211,6 +231,42 @@ class ChatAccessibilityService : AccessibilityService() {
         }
     }
 
+
+    /**
+     * Lấy tiêu đề cuộc trò chuyện từ vùng thanh tiêu đề, không đoán từ toàn bộ nội dung.
+     * Nếu không nhận diện được tiêu đề ổn định, luồng AI sẽ bỏ qua để tránh trộn hai chat.
+     */
+    private fun findConversationTitle(snapshot: ScreenSnapshot, packageName: String): String? {
+        if (!snapshot.hasComposer) return null
+        val appLabel = normalize(SocialListener.apps[packageName].orEmpty())
+        val knownAppLabels = setOf(
+            "zalo", "messenger", "messenger lite", "facebook", "telegram",
+            "viber", "instagram", "whatsapp", "tiktok", "tin nhan google"
+        )
+        return snapshot.nodes.asSequence()
+            .filter { node ->
+                val value = node.value.trim()
+                val normalized = normalize(value)
+                value.length in 2..70 &&
+                    value.split(Regex("\\s+")).size <= 7 &&
+                    node.bounds.top >= (snapshot.screenHeight * 0.035f).toInt() &&
+                    node.bounds.top <= (snapshot.screenHeight * 0.18f).toInt() &&
+                    !isCommonUiText(value) &&
+                    !MonitorStore.isScreenUiArtifact(value) &&
+                    normalized !in knownAppLabels &&
+                    normalized != appLabel &&
+                    !value.contains("http", ignoreCase = true) &&
+                    !value.matches(Regex("^[+0-9() .:-]{5,}$"))
+            }
+            .sortedWith(
+                compareBy<VisibleText> { it.bounds.top }
+                    .thenByDescending { it.bounds.width() }
+            )
+            .firstOrNull()
+            ?.value
+            ?.trim()
+            ?.takeIf { it.isNotBlank() }
+    }
 
     /**
      * Tên người gửi chỉ được suy ra từ nhãn ngắn hiển thị gần một đoạn tin nhắn.
