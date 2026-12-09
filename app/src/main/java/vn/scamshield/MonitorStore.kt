@@ -235,11 +235,6 @@ object MonitorStore {
                     memory_json TEXT NOT NULL,
                     updated_at INTEGER NOT NULL,
                     last_message_timestamp INTEGER NOT NULL,
-                    intent TEXT NOT NULL DEFAULT 'UNCERTAIN',
-                    temporal_context TEXT NOT NULL DEFAULT 'UNKNOWN',
-                    actor TEXT NOT NULL DEFAULT 'UNKNOWN',
-                    target TEXT NOT NULL DEFAULT 'UNKNOWN',
-                    requested_action TEXT NOT NULL DEFAULT '',
                     PRIMARY KEY(target_id, conversation_key)
                 )"""
             )
@@ -259,6 +254,11 @@ object MonitorStore {
                     analyzed_at INTEGER NOT NULL,
                     message_count INTEGER NOT NULL,
                     last_message_timestamp INTEGER NOT NULL,
+                    intent TEXT NOT NULL DEFAULT 'UNCERTAIN',
+                    temporal_context TEXT NOT NULL DEFAULT 'UNKNOWN',
+                    actor TEXT NOT NULL DEFAULT 'UNKNOWN',
+                    target TEXT NOT NULL DEFAULT 'UNKNOWN',
+                    requested_action TEXT NOT NULL DEFAULT '',
                     PRIMARY KEY(target_id, conversation_key)
                 )"""
             )
@@ -755,7 +755,7 @@ object MonitorStore {
         ).use { if (it.moveToFirst()) it.getString(0) else null } ?: return emptyList()
         val result = mutableListOf<MonitoredMessage>()
         database.rawQuery(
-            """SELECT id,target_id,channel,sender,body,timestamp,app_package,conversation_key,conversation_title,risk_score,risk_level,risk_reasons
+            """SELECT id,target_id,channel,sender,body,timestamp,app_package,conversation_key,conversation_title,risk_score,risk_level,risk_reasons,sender_role,sender_confidence
                FROM messages WHERE target_id=? AND conversation_key=? ORDER BY timestamp DESC LIMIT ?""",
             arrayOf(targetId, threadKey, limit.coerceIn(1, 50).toString())
         ).use { cursor ->
@@ -769,7 +769,9 @@ object MonitorStore {
                     riskScore = cursor.getInt(9),
                     riskLevel = cursor.getString(10),
                     riskReasons = runCatching { JSONArray(cursor.getString(11)) }.getOrElse { JSONArray() }
-                        .let { array -> (0 until array.length()).mapNotNull { index -> array.optString(index).takeIf(String::isNotBlank) } }
+                        .let { array -> (0 until array.length()).mapNotNull { index -> array.optString(index).takeIf(String::isNotBlank) } },
+                    senderRole = cursor.getString(12),
+                    senderConfidence = cursor.getDouble(13)
                 )
             }
         }
