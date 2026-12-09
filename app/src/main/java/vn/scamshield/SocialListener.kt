@@ -267,6 +267,14 @@ class SocialListener : NotificationListenerService() {
                 )
                 Alerter.fire(this, risk.level)
             }
+            FloatingSafetyStatus.updateLocal(
+                this,
+                risk.score,
+                risk.reasons.joinToString(" · ").ifBlank {
+                    "Chưa thấy dấu hiệu rủi ro nổi bật trong thông báo chat vừa nhận."
+                },
+                "$app · phân tích tại máy"
+            )
         }
     }
 }
