@@ -446,6 +446,12 @@ object ConversationAiMonitor {
         }
         val previousScore = MonitorStore.saveConversationAnalysis(c, result)
         notifyOnEscalation(c, result, previousScore)
+        FloatingSafetyStatus.updateAi(
+            c,
+            result.riskScore,
+            result.summary,
+            messages.lastOrNull()?.channel ?: "AI hội thoại"
+        )
         return result
     }
 
