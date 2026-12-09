@@ -11,7 +11,10 @@ data class ScamWarningCopy(val title: String, val message: String) {
             return when {
                 "yêu cầu gửi / cung cấp mã otp" in r ->
                     ScamWarningCopy("🚨 Cảnh báo yêu cầu mã OTP",
-                        "Người gửi đang yêu cầu bạn cung cấp mã OTP. Không gửi, không đọc mã OTP cho họ và hãy xác minh qua kênh chính thức.")
+                        "Người gửi đang yêu cầu bạn cung cấp mã OTP. Không gửi, không đọc mã OTP cho họ và hãy xác minh qua kênh chính thức."),
+                "yêu cầu đọc lại / chuyển tiếp dãy số có thể là mã xác thực" in r ->
+                    ScamWarningCopy("⚠️ Cẩn thận với yêu cầu đọc lại dãy số",
+                        "Người gửi đang nhờ bạn đọc lại hoặc chuyển tiếp một dãy số. Dãy số đó có thể là mã OTP hoặc mã xác thực. Hãy kiểm tra rõ đó là mã gì và vì sao họ cần; không đọc hoặc chia sẻ mã OTP/mã xác thực cho người khác.")
                 "link rút gọn / tên miền đáng ngờ" in r || "chứa đường link" in r ->
                     ScamWarningCopy("⚠️ Cảnh báo đường link đáng ngờ",
                         "Tin nhắn có đường link cần kiểm tra. Không bấm vào link hoặc nhập mật khẩu, mã OTP hay thông tin cá nhân. Hãy tự mở ứng dụng hoặc trang web chính thức.")
