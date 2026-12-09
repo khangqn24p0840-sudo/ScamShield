@@ -1,0 +1,421 @@
+package vn.scamshield
+
+import android.accessibilityservice.AccessibilityService
+import android.content.Context
+import android.content.Intent
+import android.graphics.PixelFormat
+import android.graphics.drawable.GradientDrawable
+import android.os.Handler
+import android.os.Looper
+import android.view.Gravity
+import android.view.MotionEvent
+import android.view.View
+import android.view.WindowManager
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.ProgressBar
+import android.widget.TextView
+import app.rive.runtime.kotlin.RiveAnimationView
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import kotlin.math.abs
+
+/** Bật/tắt mascot nổi; cửa sổ được vẽ bởi AccessibilityService để không cần quyền SYSTEM_ALERT_WINDOW riêng. */
+object FloatingSafetyWidget {
+    private const val ENABLED_KEY = "floating_safety_widget_enabled"
+
+    fun isEnabled(c: Context): Boolean = Store.flag(c, ENABLED_KEY)
+
+    fun setEnabled(c: Context, enabled: Boolean) {
+        Store.putFlag(c, ENABLED_KEY, enabled)
+        ChatAccessibilityService.refreshFloatingStatusWidget(c)
+    }
+}
+
+data class FloatingSafetySnapshot(
+    val kind: Int,
+    val score: Int,
+    val title: String,
+    val detail: String,
+    val source: String,
+    val updatedAt: Long
+)
+
+/** Chỉ phản ánh nội dung mới nhất mà ScamShield đã phân tích, không đại diện cho mọi nội dung trên điện thoại. */
+object FloatingSafetyStatus {
+    private const val PREFS = "scamshield_floating_safety_status"
+    private const val KEY_KIND = "kind"
+    private const val KEY_SCORE = "score"
+    private const val KEY_TITLE = "title"
+    private const val KEY_DETAIL = "detail"
+    private const val KEY_SOURCE = "source"
+    private const val KEY_UPDATED = "updated"
+
+    fun updateAi(c: Context, score: Int, detail: String, source: String) {
+        val bounded = score.coerceIn(0, 100)
+        val kind = when {
+            bounded >= 70 -> 3
+            bounded >= 35 -> 2
+            else -> 1
+        }
+        val title = when (kind) {
+            3 -> "NGUY CƠ CAO"
+            2 -> "CÓ DẤU HIỆU ĐÁNG NGỜ"
+            else -> "CHƯA THẤY DẤU HIỆU RỦI RO"
+        }
+        save(c, kind, bounded, title, detail, source)
+    }
+
+    fun updateAlert(c: Context, level: Int, detail: String, source: String) {
+        val kind = if (level >= 2) 3 else 2
+        val title = if (kind == 3) "CẢNH BÁO NGUY CƠ CAO" else "CẦN CHÚ Ý"
+        save(c, kind, -1, title, detail, source)
+    }
+
+    fun read(c: Context): FloatingSafetySnapshot {
+        val prefs = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val kind = prefs.getInt(KEY_KIND, 0).coerceIn(0, 3)
+        return FloatingSafetySnapshot(
+            kind = kind,
+            score = prefs.getInt(KEY_SCORE, -1),
+            title = prefs.getString(KEY_TITLE, null) ?: "CHƯA CÓ KẾT QUẢ",
+            detail = prefs.getString(KEY_DETAIL, null)
+                ?: "Robot sẽ cập nhật sau khi ScamShield phân tích nội dung.",
+            source = prefs.getString(KEY_SOURCE, null) ?: "",
+            updatedAt = prefs.getLong(KEY_UPDATED, 0L)
+        )
+    }
+
+    private fun save(c: Context, kind: Int, score: Int, title: String, detail: String, source: String) {
+        c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putInt(KEY_KIND, kind)
+            .putInt(KEY_SCORE, score)
+            .putString(KEY_TITLE, title.take(64))
+            .putString(KEY_DETAIL, detail.take(260))
+            .putString(KEY_SOURCE, source.take(48))
+            .putLong(KEY_UPDATED, System.currentTimeMillis())
+            .apply()
+    }
+}
+
+/** Bong bóng mascot có thể kéo thả; mở rộng ra một menu trạng thái an toàn thu gọn được. */
+class SafetyStatusFloatingWidget(private val service: AccessibilityService) {
+    private val windowManager = service.getSystemService(Context.WINDOW_SERVICE) as WindowManager
+    private val handler = Handler(Looper.getMainLooper())
+    private var root: FrameLayout? = null
+    private var expanded = false
+    private var robotView: View? = null
+    private var titleView: TextView? = null
+    private var detailView: TextView? = null
+    private var scoreView: TextView? = null
+    private var metaView: TextView? = null
+    private var progressView: ProgressBar? = null
+    private var currentMood = ""
+
+    private val params = WindowManager.LayoutParams(
+        WindowManager.LayoutParams.WRAP_CONTENT,
+        WindowManager.LayoutParams.WRAP_CONTENT,
+        WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+        WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+        PixelFormat.TRANSLUCENT
+    ).apply {
+        gravity = Gravity.TOP or Gravity.END
+        x = dp(10)
+        y = dp(150)
+    }
+
+    private val refreshTask = object : Runnable {
+        override fun run() {
+            if (root == null) return
+            refreshStatus()
+            handler.postDelayed(this, 2200L)
+        }
+    }
+
+    fun show() {
+        if (root != null) {
+            refreshStatus()
+            return
+        }
+        val container = FrameLayout(service)
+        root = container
+        render()
+        try {
+            windowManager.addView(container, params)
+            handler.removeCallbacks(refreshTask)
+            handler.post(refreshTask)
+        } catch (_: Exception) {
+            root = null
+        }
+    }
+
+    fun hide() {
+        handler.removeCallbacks(refreshTask)
+        root?.let { view ->
+            try { windowManager.removeView(view) } catch (_: Exception) { }
+        }
+        root = null
+        robotView = null
+        titleView = null
+        detailView = null
+        scoreView = null
+        metaView = null
+        progressView = null
+    }
+
+    private fun render() {
+        val host = root ?: return
+        host.removeAllViews()
+        robotView = null
+        titleView = null
+        detailView = null
+        scoreView = null
+        metaView = null
+        progressView = null
+
+        if (!expanded) {
+            val bubble = FrameLayout(service).apply {
+                background = roundedGradient(
+                    intArrayOf(0xFF438EF2.toInt(), 0xFF175BC5.toInt()),
+                    100f, 0xFFFFFFFF.toInt(), dp(2)
+                )
+                elevation = dp(9).toFloat()
+            }
+            val mascot = createRobotView()
+            robotView = mascot
+            bubble.addView(mascot, FrameLayout.LayoutParams(dp(76), dp(76), Gravity.CENTER))
+            attachDrag(mascot)
+            host.addView(bubble, FrameLayout.LayoutParams(dp(82), dp(82)))
+        } else {
+            val panel = LinearLayout(service).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(13), dp(11), dp(13), dp(12))
+                background = roundedGradient(
+                    intArrayOf(0xFFF9FCFF.toInt(), 0xFFEAF3FF.toInt()),
+                    22f, 0xFFD0E0F7.toInt(), dp(1)
+                )
+                elevation = dp(12).toFloat()
+            }
+
+            val header = LinearLayout(service).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            val mascot = createRobotView()
+            robotView = mascot
+            header.addView(mascot, LinearLayout.LayoutParams(dp(64), dp(66)))
+            attachDrag(mascot)
+
+            val brand = LinearLayout(service).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(5), 0, dp(4), 0)
+            }
+            brand.addView(label("ScamShield VN", 15f, 0xFF18365F.toInt(), true))
+            brand.addView(label("TRỢ LÝ AN TOÀN", 10f, 0xFF6881A6.toInt(), true))
+            header.addView(brand, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            val collapse = label("×", 25f, 0xFF647A9B.toInt(), true).apply {
+                gravity = Gravity.CENTER
+                setOnClickListener { expanded = false; render(); updateWindowSize() }
+            }
+            header.addView(collapse, LinearLayout.LayoutParams(dp(30), dp(40)))
+            panel.addView(header)
+
+            val divider = View(service).apply { setBackgroundColor(0xFFD8E5F7.toInt()) }
+            panel.addView(divider, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(1)
+            ).apply { topMargin = dp(6); bottomMargin = dp(9) })
+
+            titleView = label("", 12f, 0xFF2367BD.toInt(), true)
+            panel.addView(titleView)
+            scoreView = label("", 11f, 0xFF536B8E.toInt(), true).apply {
+                setPadding(0, dp(5), 0, dp(3))
+            }
+            panel.addView(scoreView)
+            progressView = ProgressBar(service, null, android.R.attr.progressBarStyleHorizontal).apply {
+                max = 100
+                progress = 0
+                progressTintList = android.content.res.ColorStateList.valueOf(0xFF3985E8.toInt())
+                progressBackgroundTintList = android.content.res.ColorStateList.valueOf(0xFFD9E5F5.toInt())
+            }
+            panel.addView(progressView, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(6)
+            ))
+            detailView = label("", 12f, 0xFF344E73.toInt(), false).apply {
+                setPadding(0, dp(9), 0, dp(5))
+                maxLines = 4
+                ellipsize = android.text.TextUtils.TruncateAt.END
+            }
+            panel.addView(detailView)
+            metaView = label("", 10f, 0xFF7186A7.toInt(), false)
+            panel.addView(metaView)
+
+            val actions = LinearLayout(service).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(0, dp(10), 0, 0)
+            }
+            val open = actionLabel("Mở ScamShield", 0xFF236BD1.toInt(), 0xFFFFFFFF.toInt()).apply {
+                setOnClickListener {
+                    val intent = Intent(service, MainActivity::class.java).apply {
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                    }
+                    service.startActivity(intent)
+                }
+            }
+            actions.addView(open, LinearLayout.LayoutParams(0, dp(38), 1f))
+            val minimize = actionLabel("Thu gọn", 0xFFE5EEFC.toInt(), 0xFF315C91.toInt()).apply {
+                setOnClickListener { expanded = false; render(); updateWindowSize() }
+            }
+            actions.addView(minimize, LinearLayout.LayoutParams(dp(88), dp(38)).apply {
+                leftMargin = dp(7)
+            })
+            panel.addView(actions)
+            host.addView(panel, FrameLayout.LayoutParams(dp(286), FrameLayout.LayoutParams.WRAP_CONTENT))
+        }
+        host.requestLayout()
+        refreshStatus()
+    }
+
+    private fun createRobotView(): View {
+        val resource = service.resources.getIdentifier("scamshield_robot", "raw", service.packageName)
+        if (resource != 0) {
+            try {
+                return RiveAnimationView(service).also { rive ->
+                    rive.setRiveResource(resource, animationName = currentMood.ifBlank { "Idle" }, autoplay = true)
+                    rive.tag = currentMood.ifBlank { "Idle" }
+                }
+            } catch (_: Exception) { }
+        }
+        return TextView(service).apply {
+            text = "🤖"
+            textSize = 38f
+            gravity = Gravity.CENTER
+            contentDescription = "Robot ScamShield"
+        }
+    }
+
+    private fun refreshStatus() {
+        val snapshot = FloatingSafetyStatus.read(service)
+        val (color, mood) = when (snapshot.kind) {
+            3 -> 0xFFD93645.toInt() to "Warning"
+            2 -> 0xFFE39A28.toInt() to "Warning"
+            1 -> 0xFF21865B.toInt() to "Idle"
+            else -> 0xFF317BD5.toInt() to "Idle"
+        }
+        val moodView = robotView as? RiveAnimationView
+        if (moodView != null && mood != currentMood) {
+            runCatching { moodView.play(mood) }
+            moodView.tag = mood
+        }
+        currentMood = mood
+
+        titleView?.apply {
+            text = snapshot.title
+            setTextColor(color)
+        }
+        scoreView?.apply {
+            text = if (snapshot.score in 0..100) "Điểm rủi ro: ${snapshot.score}/100"
+                else "Đánh giá theo cảnh báo gần nhất"
+        }
+        progressView?.apply {
+            visibility = if (snapshot.score in 0..100) View.VISIBLE else View.GONE
+            if (snapshot.score in 0..100) {
+                progress = snapshot.score
+                progressTintList = android.content.res.ColorStateList.valueOf(color)
+            }
+        }
+        detailView?.text = snapshot.detail
+        metaView?.text = if (snapshot.updatedAt > 0L) {
+            val time = SimpleDateFormat("HH:mm:ss dd/MM/yyyy", Locale.getDefault())
+                .format(Date(snapshot.updatedAt))
+            "Nguồn: ${snapshot.source.ifBlank { "ScamShield" }}  •  Cập nhật: $time"
+        } else {
+            "Chưa có lượt phân tích nào được ghi nhận."
+        }
+    }
+
+    private fun updateWindowSize() {
+        root?.let { view ->
+            try { windowManager.updateViewLayout(view, params) } catch (_: Exception) { }
+        }
+    }
+
+    private fun attachDrag(view: View) {
+        var downRawX = 0f
+        var downRawY = 0f
+        var startX = 0
+        var startY = 0
+        var moved = false
+        val touchSlop = dp(7)
+        view.isClickable = true
+        view.setOnTouchListener { touched, event ->
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    downRawX = event.rawX
+                    downRawY = event.rawY
+                    startX = params.x
+                    startY = params.y
+                    moved = false
+                    true
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    val dx = event.rawX - downRawX
+                    val dy = event.rawY - downRawY
+                    if (abs(dx) > touchSlop || abs(dy) > touchSlop) moved = true
+                    if (moved) {
+                        params.x = (startX - dx).toInt().coerceAtLeast(0)
+                        params.y = (startY + dy).toInt().coerceAtLeast(dp(28))
+                        root?.let { host ->
+                            try { windowManager.updateViewLayout(host, params) } catch (_: Exception) { }
+                        }
+                    }
+                    true
+                }
+                MotionEvent.ACTION_UP -> {
+                    if (!moved) touched.performClick()
+                    true
+                }
+                MotionEvent.ACTION_CANCEL -> true
+                else -> true
+            }
+        }
+        view.setOnClickListener {
+            expanded = !expanded
+            render()
+            updateWindowSize()
+        }
+    }
+
+    private fun label(text: String, size: Float, color: Int, bold: Boolean): TextView =
+        TextView(service).apply {
+            this.text = text
+            textSize = size
+            setTextColor(color)
+            if (bold) setTypeface(typeface, android.graphics.Typeface.BOLD)
+        }
+
+    private fun actionLabel(text: String, backgroundColor: Int, textColor: Int): TextView =
+        label(text, 11f, textColor, true).apply {
+            gravity = Gravity.CENTER
+            background = roundedGradient(intArrayOf(backgroundColor, backgroundColor), 12f)
+            isClickable = true
+            isFocusable = false
+        }
+
+    private fun roundedGradient(
+        colors: IntArray,
+        radius: Float,
+        stroke: Int? = null,
+        strokeWidth: Int = 0
+    ) = GradientDrawable(
+        if (colors.size > 1) GradientDrawable.Orientation.TL_BR else GradientDrawable.Orientation.LEFT_RIGHT,
+        colors
+    ).apply {
+        cornerRadius = dp(radius.toInt()).toFloat()
+        if (stroke != null && strokeWidth > 0) setStroke(strokeWidth, stroke)
+    }
+
+    private fun dp(value: Int): Int = (value * service.resources.displayMetrics.density).toInt()
+    private fun dp(value: Float): Int = (value * service.resources.displayMetrics.density).toInt()
+}
