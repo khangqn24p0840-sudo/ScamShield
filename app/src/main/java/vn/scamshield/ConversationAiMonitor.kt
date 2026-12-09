@@ -319,8 +319,17 @@ object ConversationAiMonitor {
                 payloadMessages.put(
                     JSONObject()
                         .put("sender", redactSensitiveText(item.sender).take(100))
+                        .put("sender_role", item.senderRole.uppercase().takeIf { it in setOf("SELF", "OTHER", "UNKNOWN") } ?: "UNKNOWN")
+                        .put("sender_confidence", item.senderConfidence.coerceIn(0.0, 1.0))
+                        .put("source", when (item.channel) {
+                            "screen" -> "accessibility"
+                            "sms" -> "sms"
+                            else -> "notification"
+                        })
+                        // Accessibility only exposes when a bubble was observed, not when it was sent.
+                        .put("timestamp", if (item.channel == "screen") JSONObject.NULL else item.timestamp)
+                        .put("observed_at", item.timestamp)
                         .put("text", safeText)
-                        .put("timestamp", item.timestamp)
                 )
             }
         }
@@ -360,7 +369,12 @@ object ConversationAiMonitor {
             confidence = response.optString("confidence", "LOW").uppercase().take(12),
             analyzedAt = System.currentTimeMillis(),
             messageCount = messages.size,
-            lastMessageTimestamp = messages.last().timestamp
+            lastMessageTimestamp = messages.last().timestamp,
+            intent = response.optString("intent", "UNCERTAIN").uppercase().take(24),
+            temporalContext = response.optString("temporal_context", "UNKNOWN").uppercase().take(16),
+            actor = response.optString("actor", "UNKNOWN").uppercase().take(16),
+            target = response.optString("target", "UNKNOWN").uppercase().take(16),
+            requestedAction = response.optString("requested_action").take(240)
         )
         response.optJSONObject("conversation_memory")?.let { memory ->
             MonitorStore.saveConversationMemory(

@@ -59,7 +59,9 @@ class ChatAccessibilityService : AccessibilityService() {
     private data class VisibleText(
         val value: String,
         val bounds: Rect,
-        val fromContentDescription: Boolean = false
+        val fromContentDescription: Boolean = false,
+        val senderRole: String = "UNKNOWN",
+        val senderConfidence: Double = 0.0
     )
     private data class VisibleMessage(val value: String, val sender: String)
 
@@ -163,7 +165,7 @@ class ChatAccessibilityService : AccessibilityService() {
     private fun analyzeAppVisibleSnapshot(packageName: String, snapshot: ScreenSnapshot) {
         if (!AppChatMonitor.isEnabled(this, packageName)) return
         val contentBottom = snapshot.composerTop ?: (snapshot.screenHeight * 0.97f).toInt()
-        val visible = snapshot.nodes.asSequence()
+        val visibleNodes = snapshot.nodes.asSequence()
             .filter { node ->
                 node.value.length in 3..1200 &&
                     node.bounds.top >= (snapshot.screenHeight * 0.08f).toInt() &&
@@ -172,16 +174,16 @@ class ChatAccessibilityService : AccessibilityService() {
                     !MonitorStore.isScreenUiArtifact(node.value)
             }
             .sortedBy { it.bounds.top }
-            .map { it.value.trim() }
-            .distinctBy { normalize(it) }
+            .distinctBy { normalize(it.value) }
             .toList()
-        if (visible.isEmpty()) return
+        if (visibleNodes.isEmpty()) return
+        val visible = visibleNodes.map { it.value.trim() }
 
         val fingerprint = normalize(visible.joinToString("|").takeLast(2400))
         if (!markIfNew(recentlyCaptured, packageName + "|" + fingerprint,
                 SystemClock.elapsedRealtime(), 90_000L)) return
-        val transcriptMessages = visible.takeLast(8)
-        val transcript = transcriptMessages.joinToString("\n")
+        val transcriptMessages = visibleNodes.takeLast(8)
+        val transcript = transcriptMessages.joinToString("\n") { it.value.trim() }
         runCatching {
             scanner.execute {
                 if (!AppChatMonitor.isEnabled(this, packageName)) return@execute
@@ -194,9 +196,15 @@ class ChatAccessibilityService : AccessibilityService() {
                 if (ConversationAiMonitor.isEnabled(this) && Store.str(this, "token").isNotBlank()) {
                     val conversationTitle = findConversationTitle(snapshot, packageName)
                     if (!conversationTitle.isNullOrBlank()) {
-                        val aiMessages = transcriptMessages.filterNot {
-                            normalize(it) == normalize(conversationTitle)
-                        }
+                        val aiMessages = transcriptMessages
+                            .filterNot { normalize(it.value) == normalize(conversationTitle) }
+                            .map { node ->
+                                AccessibilityConversationMessage(
+                                    text = node.value.trim(),
+                                    senderRole = node.senderRole,
+                                    senderConfidence = node.senderConfidence
+                                )
+                            }
                         MonitorStore.captureAccessibilitySnapshot(
                             this,
                             packageName,
@@ -415,6 +423,48 @@ class ChatAccessibilityService : AccessibilityService() {
         return null
     }
 
+    /**
+     * Ước lượng phía gửi từ vị trí bong bóng trong cây Accessibility.
+     * Chỉ gán SELF/OTHER khi bố cục nghiêng rõ về một bên; không xem đây là danh tính đã xác minh.
+     */
+    private fun inferSenderRole(
+        node: AccessibilityNodeInfo,
+        textBounds: Rect,
+        screenWidth: Int
+    ): Pair<String, Double> {
+        val safeWidth = screenWidth.coerceAtLeast(1)
+        var ancestor = runCatching { node.parent }.getOrNull()
+        var depth = 0
+        while (ancestor != null && depth < 3) {
+            val parentNode = ancestor
+            val parentBounds = Rect()
+            try {
+                parentNode.getBoundsInScreen(parentBounds)
+                val parentWidth = parentBounds.width()
+                val leftRatio = parentBounds.left.toFloat() / safeWidth
+                val rightRatio = parentBounds.right.toFloat() / safeWidth
+                val centerRatio = parentBounds.centerX().toFloat() / safeWidth
+                if (!parentBounds.isEmpty && parentWidth in 48..(safeWidth * 0.92f).toInt()) {
+                    if (leftRatio >= 0.32f && centerRatio >= 0.60f) return "SELF" to 0.82
+                    if (rightRatio <= 0.68f && centerRatio <= 0.40f) return "OTHER" to 0.82
+                }
+                ancestor = runCatching { parentNode.parent }.getOrNull()
+            } catch (_: Exception) {
+                ancestor = null
+            } finally {
+                runCatching { parentNode.recycle() }
+            }
+            depth++
+        }
+
+        val centerRatio = textBounds.centerX().toFloat() / safeWidth
+        return when {
+            centerRatio >= 0.70f -> "SELF" to 0.62
+            centerRatio <= 0.30f -> "OTHER" to 0.62
+            else -> "UNKNOWN" to 0.0
+        }
+    }
+
     private fun collectVisibleText(root: AccessibilityNodeInfo): ScreenSnapshot {
         val metrics = resources.displayMetrics
         val width = metrics.widthPixels.coerceAtLeast(1)
@@ -447,7 +497,12 @@ class ChatAccessibilityService : AccessibilityService() {
                     // không tương tác, không focus để tránh biến nút giao diện thành tin nhắn.
                     val textValue = node.text?.toString()?.trim().orEmpty()
                     if (textValue.length in 2..1200) {
-                        result += VisibleText(textValue, Rect(bounds))
+                        val sender = inferSenderRole(node, bounds, width)
+                        result += VisibleText(
+                            textValue, Rect(bounds),
+                            senderRole = sender.first,
+                            senderConfidence = sender.second
+                        )
                     } else {
                         val description = node.contentDescription?.toString()?.trim().orEmpty()
                         if (
@@ -457,7 +512,13 @@ class ChatAccessibilityService : AccessibilityService() {
                             !isCommonUiText(description) &&
                             !MonitorStore.isScreenUiArtifact(description)
                         ) {
-                            result += VisibleText(description, Rect(bounds), fromContentDescription = true)
+                            val sender = inferSenderRole(node, bounds, width)
+                            result += VisibleText(
+                                description, Rect(bounds),
+                                fromContentDescription = true,
+                                senderRole = sender.first,
+                                senderConfidence = sender.second
+                            )
                         }
                     }
                 }

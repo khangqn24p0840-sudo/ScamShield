@@ -20,6 +20,12 @@ data class MonitoredTarget(
     val appPackage: String = ""
 )
 
+data class AccessibilityConversationMessage(
+    val text: String,
+    val senderRole: String = "UNKNOWN",
+    val senderConfidence: Double = 0.0
+)
+
 data class MonitoredMessage(
     val id: String,
     val targetId: String,
@@ -32,7 +38,9 @@ data class MonitoredMessage(
     val conversationTitle: String = "",
     val riskScore: Int = 0,
     val riskLevel: String = "UNKNOWN",
-    val riskReasons: List<String> = emptyList()
+    val riskReasons: List<String> = emptyList(),
+    val senderRole: String = "UNKNOWN",
+    val senderConfidence: Double = 0.0
 )
 
 data class ConversationAnalysisResult(
@@ -46,7 +54,12 @@ data class ConversationAnalysisResult(
     val confidence: String,
     val analyzedAt: Long,
     val messageCount: Int,
-    val lastMessageTimestamp: Long
+    val lastMessageTimestamp: Long,
+    val intent: String = "UNCERTAIN",
+    val temporalContext: String = "UNKNOWN",
+    val actor: String = "UNKNOWN",
+    val target: String = "UNKNOWN",
+    val requestedAction: String = ""
 )
 
 data class MonitoredTargetRisk(
@@ -133,7 +146,7 @@ object MonitorStore {
     }
 
     private class MonitorDb(context: Context) :
-        SQLiteOpenHelper(context, "scamshield_message_monitor.db", null, 8) {
+        SQLiteOpenHelper(context, "scamshield_message_monitor.db", null, 9) {
         override fun onCreate(db: SQLiteDatabase) {
             db.execSQL(
                 """CREATE TABLE targets (
@@ -157,7 +170,9 @@ object MonitorStore {
                     conversation_title TEXT NOT NULL DEFAULT '',
                     risk_score INTEGER NOT NULL DEFAULT 0,
                     risk_level TEXT NOT NULL DEFAULT 'UNKNOWN',
-                    risk_reasons TEXT NOT NULL DEFAULT '[]'
+                    risk_reasons TEXT NOT NULL DEFAULT '[]',
+                    sender_role TEXT NOT NULL DEFAULT 'UNKNOWN',
+                    sender_confidence REAL NOT NULL DEFAULT 0
                 )"""
             )
             db.execSQL("CREATE INDEX idx_monitor_target_time ON messages(target_id, timestamp)")
@@ -189,6 +204,18 @@ object MonitorStore {
                 MonitorStore.removeScreenUiArtifacts(db)
             }
             if (oldVersion < 8) createTargetRiskTable(db)
+            if (oldVersion < 9) {
+                db.execSQL("ALTER TABLE messages ADD COLUMN sender_role TEXT NOT NULL DEFAULT 'UNKNOWN'")
+                db.execSQL("ALTER TABLE messages ADD COLUMN sender_confidence REAL NOT NULL DEFAULT 0")
+                // Databases older than v4 create the current analysis table above.
+                if (oldVersion >= 4) {
+                    db.execSQL("ALTER TABLE conversation_analysis ADD COLUMN intent TEXT NOT NULL DEFAULT 'UNCERTAIN'")
+                    db.execSQL("ALTER TABLE conversation_analysis ADD COLUMN temporal_context TEXT NOT NULL DEFAULT 'UNKNOWN'")
+                    db.execSQL("ALTER TABLE conversation_analysis ADD COLUMN actor TEXT NOT NULL DEFAULT 'UNKNOWN'")
+                    db.execSQL("ALTER TABLE conversation_analysis ADD COLUMN target TEXT NOT NULL DEFAULT 'UNKNOWN'")
+                    db.execSQL("ALTER TABLE conversation_analysis ADD COLUMN requested_action TEXT NOT NULL DEFAULT ''")
+                }
+            }
         }
 
         private fun createTargetRiskTable(db: SQLiteDatabase) {
@@ -230,6 +257,11 @@ object MonitorStore {
                     analyzed_at INTEGER NOT NULL,
                     message_count INTEGER NOT NULL,
                     last_message_timestamp INTEGER NOT NULL,
+                    intent TEXT NOT NULL DEFAULT 'UNCERTAIN',
+                    temporal_context TEXT NOT NULL DEFAULT 'UNKNOWN',
+                    actor TEXT NOT NULL DEFAULT 'UNKNOWN',
+                    target TEXT NOT NULL DEFAULT 'UNKNOWN',
+                    requested_action TEXT NOT NULL DEFAULT '',
                     PRIMARY KEY(target_id, conversation_key)
                 )"""
             )
@@ -400,12 +432,12 @@ object MonitorStore {
         if (targetId != null) assessUnknownMessages(database, targetId)
         val cursor = if (targetId == null) {
             database.rawQuery(
-                "SELECT id,target_id,channel,sender,body,timestamp,app_package,conversation_key,conversation_title,risk_score,risk_level,risk_reasons FROM messages ORDER BY timestamp ASC",
+                "SELECT id,target_id,channel,sender,body,timestamp,app_package,conversation_key,conversation_title,risk_score,risk_level,risk_reasons,sender_role,sender_confidence FROM messages ORDER BY timestamp ASC",
                 null
             )
         } else {
             database.rawQuery(
-                "SELECT id,target_id,channel,sender,body,timestamp,app_package,conversation_key,conversation_title,risk_score,risk_level,risk_reasons FROM messages WHERE target_id=? ORDER BY timestamp ASC",
+                "SELECT id,target_id,channel,sender,body,timestamp,app_package,conversation_key,conversation_title,risk_score,risk_level,risk_reasons,sender_role,sender_confidence FROM messages WHERE target_id=? ORDER BY timestamp ASC",
                 arrayOf(targetId)
             )
         }
@@ -421,7 +453,9 @@ object MonitorStore {
                     riskScore = it.getInt(9),
                     riskLevel = it.getString(10),
                     riskReasons = runCatching { JSONArray(it.getString(11)) }.getOrElse { JSONArray() }
-                        .let { array -> (0 until array.length()).mapNotNull { index -> array.optString(index).takeIf(String::isNotBlank) } }
+                        .let { array -> (0 until array.length()).mapNotNull { index -> array.optString(index).takeIf(String::isNotBlank) } },
+                    senderRole = it.getString(12),
+                    senderConfidence = it.getDouble(13)
                 )
             }
         }
@@ -455,6 +489,8 @@ object MonitorStore {
                 else -> "UNKNOWN"
             })
             put("risk_reasons", JSONArray(assessment?.reasons?.take(8) ?: emptyList<String>()).toString())
+            put("sender_role", item.senderRole.uppercase().takeIf { it in setOf("SELF", "OTHER", "UNKNOWN") } ?: "UNKNOWN")
+            put("sender_confidence", item.senderConfidence.coerceIn(0.0, 1.0))
         }
         val database = db(c)
         val inserted = database.insertWithOnConflict(
@@ -500,7 +536,8 @@ object MonitorStore {
         val conversationKey = "sms|" + normalized
         val inserted = saveMessage(c, MonitoredMessage(
             "", target.id, "sms", sender, body, timestamp,
-            conversationKey = conversationKey, conversationTitle = sender
+            conversationKey = conversationKey, conversationTitle = sender,
+            senderRole = "OTHER", senderConfidence = 1.0
         ))
         if (inserted) ConversationAiMonitor.schedule(c, target.id, conversationKey)
         return true
@@ -551,7 +588,8 @@ object MonitorStore {
         if (hasRecentDuplicate(c, target.id, stableKey, body)) return null
         val inserted = saveMessage(c, MonitoredMessage(
             "", target.id, "social", sender.ifBlank { conversationTitle }, body, timestamp,
-            packageName, stableKey, conversationTitle
+            packageName, stableKey, conversationTitle,
+            senderRole = "OTHER", senderConfidence = 1.0
         ))
         return if (inserted) target.id else null
     }
@@ -596,7 +634,7 @@ object MonitorStore {
         c: Context,
         packageName: String,
         conversationTitle: String,
-        visibleMessages: List<String>
+        visibleMessages: List<AccessibilityConversationMessage>
     ): Boolean {
         val appName = SocialListener.apps[packageName] ?: return false
         val title = conversationTitle.trim().take(100)
@@ -623,15 +661,22 @@ object MonitorStore {
         }
 
         val candidates = visibleMessages
-            .map { it.trim() }
-            .filter { it.length in 3..1200 && !isScreenUiArtifact(it) }
-            .distinctBy(::normalizeSocialIdentity)
+            .map { it.copy(text = it.text.trim()) }
+            .filter { it.text.length in 3..1200 && !isScreenUiArtifact(it.text) }
+            .distinctBy { normalizeSocialIdentity(it.text) }
             .takeLast(8)
         var insertedAny = false
         val baseTimestamp = System.currentTimeMillis()
-        candidates.forEachIndexed { index, body ->
+        candidates.forEachIndexed { index, message ->
+            val body = message.text
             if (hasExistingConversationMessage(c, targetId, packageName, body)) {
                 return@forEachIndexed
+            }
+            val role = message.senderRole.uppercase().takeIf { it in setOf("SELF", "OTHER", "UNKNOWN") } ?: "UNKNOWN"
+            val senderLabel = when (role) {
+                "SELF" -> "Bạn"
+                "OTHER" -> "Đối phương"
+                else -> "Chưa xác định người gửi"
             }
             val inserted = saveMessage(
                 c,
@@ -639,12 +684,14 @@ object MonitorStore {
                     id = "",
                     targetId = targetId,
                     channel = "screen",
-                    sender = "Nội dung đang hiển thị",
+                    sender = senderLabel,
                     body = body,
                     timestamp = baseTimestamp + index,
                     appPackage = packageName,
                     conversationKey = conversationKey,
-                    conversationTitle = title
+                    conversationTitle = title,
+                    senderRole = role,
+                    senderConfidence = if (role == "UNKNOWN") 0.0 else message.senderConfidence.coerceIn(0.0, 1.0)
                 )
             )
             insertedAny = insertedAny || inserted
@@ -711,7 +758,7 @@ object MonitorStore {
         ).use { if (it.moveToFirst()) it.getString(0) else null } ?: return emptyList()
         val result = mutableListOf<MonitoredMessage>()
         database.rawQuery(
-            """SELECT id,target_id,channel,sender,body,timestamp,app_package,conversation_key,conversation_title,risk_score,risk_level,risk_reasons
+            """SELECT id,target_id,channel,sender,body,timestamp,app_package,conversation_key,conversation_title,risk_score,risk_level,risk_reasons,sender_role,sender_confidence
                FROM messages WHERE target_id=? AND conversation_key=? ORDER BY timestamp DESC LIMIT ?""",
             arrayOf(targetId, threadKey, limit.coerceIn(1, 50).toString())
         ).use { cursor ->
@@ -725,7 +772,9 @@ object MonitorStore {
                     riskScore = cursor.getInt(9),
                     riskLevel = cursor.getString(10),
                     riskReasons = runCatching { JSONArray(cursor.getString(11)) }.getOrElse { JSONArray() }
-                        .let { array -> (0 until array.length()).mapNotNull { index -> array.optString(index).takeIf(String::isNotBlank) } }
+                        .let { array -> (0 until array.length()).mapNotNull { index -> array.optString(index).takeIf(String::isNotBlank) } },
+                    senderRole = cursor.getString(12),
+                    senderConfidence = cursor.getDouble(13)
                 )
             }
         }
@@ -783,7 +832,7 @@ object MonitorStore {
         val safeLimit = limit.coerceIn(1, 50)
         val result = mutableListOf<MonitoredMessage>()
         db(c).rawQuery(
-            """SELECT id,target_id,channel,sender,body,timestamp,app_package,conversation_key,conversation_title,risk_score,risk_level,risk_reasons
+            """SELECT id,target_id,channel,sender,body,timestamp,app_package,conversation_key,conversation_title,risk_score,risk_level,risk_reasons,sender_role,sender_confidence
                FROM messages
                WHERE target_id=? AND conversation_key=?
                ORDER BY timestamp DESC LIMIT ?""",
@@ -802,7 +851,9 @@ object MonitorStore {
                     riskScore = cursor.getInt(9),
                     riskLevel = cursor.getString(10),
                     riskReasons = runCatching { JSONArray(cursor.getString(11)) }.getOrElse { JSONArray() }
-                        .let { array -> (0 until array.length()).mapNotNull { index -> array.optString(index).takeIf(String::isNotBlank) } }
+                        .let { array -> (0 until array.length()).mapNotNull { index -> array.optString(index).takeIf(String::isNotBlank) } },
+                    senderRole = cursor.getString(12),
+                    senderConfidence = cursor.getDouble(13)
                 )
             }
         }
@@ -875,6 +926,11 @@ object MonitorStore {
             put("analyzed_at", result.analyzedAt)
             put("message_count", result.messageCount.coerceIn(0, 10000))
             put("last_message_timestamp", result.lastMessageTimestamp)
+            put("intent", result.intent.take(24))
+            put("temporal_context", result.temporalContext.take(16))
+            put("actor", result.actor.take(16))
+            put("target", result.target.take(16))
+            put("requested_action", result.requestedAction.take(240))
         }
         database.insertWithOnConflict(
             "conversation_analysis", null, values, SQLiteDatabase.CONFLICT_REPLACE
@@ -889,7 +945,8 @@ object MonitorStore {
     ): ConversationAnalysisResult? =
         db(c).rawQuery(
             """SELECT risk_score,risk_level,summary,evidence,recommended_action,confidence,
-                      analyzed_at,message_count,last_message_timestamp
+                      analyzed_at,message_count,last_message_timestamp,
+                       intent,temporal_context,actor,target,requested_action
                FROM conversation_analysis WHERE target_id=? AND conversation_key=?""",
             arrayOf(targetId, conversationKey)
         ).use { cursor ->
@@ -908,7 +965,12 @@ object MonitorStore {
                 confidence = cursor.getString(5),
                 analyzedAt = cursor.getLong(6),
                 messageCount = cursor.getInt(7),
-                lastMessageTimestamp = cursor.getLong(8)
+                lastMessageTimestamp = cursor.getLong(8),
+                intent = cursor.getString(9),
+                temporalContext = cursor.getString(10),
+                actor = cursor.getString(11),
+                target = cursor.getString(12),
+                requestedAction = cursor.getString(13)
             )
         }
 
