@@ -476,6 +476,13 @@ class ListenService : Service() {
                 "Cuộc gọi đang diễn ra",
                 result.reasons.joinToString(", ")
             )
+            FloatingSafetyStatus.updateCall(
+                this,
+                result.score,
+                result.live,
+                result.reasons.joinToString(" · "),
+                "Lời thoại cuộc gọi tại máy"
+            )
         }
     }
 
