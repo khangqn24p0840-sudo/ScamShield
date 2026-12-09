@@ -235,6 +235,14 @@ class ChatAccessibilityService : AccessibilityService() {
                 if (!AiOnlyExperiment.isEnabled(this)) {
                     // Normal mode: on-device rules + TFLite give immediate warnings.
                     val risk = ScamDetector.analyzeConversation(transcript)
+                    FloatingSafetyStatus.updateLocal(
+                        this,
+                        risk.score,
+                        risk.reasons.joinToString(" · ").ifBlank {
+                            "Chưa thấy dấu hiệu rủi ro nổi bật trong đoạn chat vừa quét."
+                        },
+                        "Phân tích chat tại máy"
+                    )
                     if (risk.level < 1) return@execute
                     val eventId = AppChatMonitor.newEventId()
                     val appName = SocialListener.apps[packageName] ?: "ứng dụng nhắn tin"
@@ -294,6 +302,16 @@ class ChatAccessibilityService : AccessibilityService() {
 
             // On-device heuristics always run locally and do not upload the URL.
             val linkRisk = runCatching { linkCheck(url) }.getOrNull()
+            if (linkRisk != null) {
+                FloatingSafetyStatus.updateLocal(
+                    this,
+                    linkRisk.score,
+                    linkRisk.reasons.joinToString(" · ").ifBlank {
+                        "Chưa thấy chỉ báo bất thường nổi bật trong URL vừa kiểm tra."
+                    },
+                    "Kiểm tra link tại máy"
+                )
+            }
             if (linkRisk != null && linkRisk.score >= 45) {
                 val level = if (linkRisk.score >= 70) 2 else 1
                 val title = if (level == 2) "Cảnh báo: liên kết đáng ngờ" else "Liên kết cần thận trọng"
