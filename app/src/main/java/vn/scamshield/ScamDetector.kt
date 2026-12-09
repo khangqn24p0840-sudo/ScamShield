@@ -29,16 +29,16 @@ object ScamDetector {
     // Ignore commands contained in a clearly reported past statement such as
     // "người đó nhắn: em hãy gửi mã OTP"; a separate later request is still checked.
     private val reportedSpeech = Regex(
-        """\\b(?:ho|nguoi do|ke lua dao|doi tuong|nguoi goi|so dien thoai do)\\b.{0,100}\\b(?:bao|noi|yeu cau|huong dan|nhan tin|goi)\\b.{0,160}(?=[.!?;\\n]|$)"""
+        """\b(?:ho|nguoi do|ke lua dao|doi tuong|nguoi goi|so dien thoai do)\b.{0,100}\b(?:bao|noi|yeu cau|huong dan|nhan tin|goi)\b.{0,160}(?=[.!?;\n]|$)"""
     )
 
     // A current, reader-directed request takes precedence over the retrospective-story
     // filter, so a story followed by "hãy gửi mã cho tôi" remains alertable.
     private val directActionRequest = Regex(
-        """(?:\\b(?:ban|em|anh|chi|quy khach)\\s+(?:(?:oi|hay|vui long|can|nho|giup)\\s+)?(?:gui|doc|cung cap|nhap|chuyen|tai|cai dat|bam|quet)\\b|""" +
-            """\\b(?:hay|vui long|de nghi|can)\\s+(?:ban\\s+)?(?:gui|doc|cung cap|nhap|chuyen|tai|cai dat|bam|quet)\\b|""" +
-            """\\b(?:gui|doc|cung cap|nhap|chuyen)\\b.{0,35}\\b(?:cho toi|cho anh|cho em|cho minh)\\b|""" +
-            """\\b(?:toi|minh|nguoi gui)\\s+(?:can|muon|nho|yeu cau)\\s+(?:ban|em|anh|chi)\\b.{0,50}\\b(?:gui|doc|cung cap|nhap|chuyen|tai|cai dat|bam)\\b)"""
+        """(?:\b(?:ban|em|anh|chi|quy khach)\s+(?:(?:oi|hay|vui long|can|nho|giup)\s+)?(?:gui|doc|cung cap|nhap|chuyen|tai|cai dat|bam|quet)\b|""" +
+            """\b(?:hay|vui long|de nghi|can)\s+(?:ban\s+)?(?:gui|doc|cung cap|nhap|chuyen|tai|cai dat|bam|quet)\b|""" +
+            """\b(?:gui|doc|cung cap|nhap|chuyen)\b.{0,35}\b(?:cho toi|cho anh|cho em|cho minh)\b|""" +
+            """\b(?:toi|minh|nguoi gui)\s+(?:can|muon|nho|yeu cau)\s+(?:ban|em|anh|chi)\b.{0,50}\b(?:gui|doc|cung cap|nhap|chuyen|tai|cai dat|bam)\b)"""
     )
 
     private fun isRetrospectiveScamStory(normalized: String): Boolean {
