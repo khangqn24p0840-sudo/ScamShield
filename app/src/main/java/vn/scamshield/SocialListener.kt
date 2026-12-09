@@ -229,19 +229,23 @@ class SocialListener : NotificationListenerService() {
                 newestMonitoredTargetId?.let {
                     MonitorStore.markTargetRisk(this, it, risk.level, risk.reasons, "social_notification")
                 }
-                val alertTitle = (if (risk.level == 2) "🚨 Tin nhắn có dấu hiệu lừa đảo trên "
-                    else "⚠️ Tin nhắn đáng ngờ trên ") + app
+                val warning = ScamWarningCopy.fromReasons(risk.reasons)
+                val alertTitle = warning.title + " trên " + app
+                val alertDetails = "Từ " + newest.sender + ": " + warning.message
                 Store.log(
                     this,
                     if (risk.level == 2) 2 else 1,
                     alertTitle + " từ " + newest.sender,
-                    newest.body
+                    alertDetails
                 )
                 Notifier.show(
                     this,
                     alertTitle,
-                    "Từ " + newest.sender + ": " + risk.reasons.joinToString(", ") +
-                        ". Không bấm link, không chuyển tiền, không cung cấp OTP."
+                    alertDetails,
+                    chatAlert = true,
+                    chatSenderName = newest.sender,
+                    chatRiskLevel = risk.level,
+                    chatAnnouncement = warning.message
                 )
                 Alerter.fire(this, risk.level)
             }
