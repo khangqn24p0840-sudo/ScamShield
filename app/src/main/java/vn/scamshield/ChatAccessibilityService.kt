@@ -188,7 +188,6 @@ class ChatAccessibilityService : AccessibilityService() {
                 // Only send when the user enabled automatic AI analysis and is signed in.
                 if (ConversationAiMonitor.isEnabled(this) && Store.str(this, "token").isNotBlank()) {
                     val conversationTitle = findConversationTitle(snapshot, packageName)
-                        ?: findLikelySenderName(snapshot)
                     if (!conversationTitle.isNullOrBlank()) {
                         val aiMessages = transcriptMessages.filterNot {
                             normalize(it) == normalize(conversationTitle)
@@ -238,6 +237,7 @@ class ChatAccessibilityService : AccessibilityService() {
      * Nếu không nhận diện được tiêu đề ổn định, luồng AI sẽ bỏ qua để tránh trộn hai chat.
      */
     private fun findConversationTitle(snapshot: ScreenSnapshot, packageName: String): String? {
+        if (!snapshot.hasComposer) return null
         val appLabel = normalize(SocialListener.apps[packageName].orEmpty())
         val knownAppLabels = setOf(
             "zalo", "messenger", "messenger lite", "facebook", "telegram",
@@ -250,7 +250,7 @@ class ChatAccessibilityService : AccessibilityService() {
                 value.length in 2..70 &&
                     value.split(Regex("\\s+")).size <= 7 &&
                     node.bounds.top >= (snapshot.screenHeight * 0.035f).toInt() &&
-                    node.bounds.top <= (snapshot.screenHeight * 0.24f).toInt() &&
+                    node.bounds.top <= (snapshot.screenHeight * 0.18f).toInt() &&
                     !isCommonUiText(value) &&
                     !MonitorStore.isScreenUiArtifact(value) &&
                     normalized !in knownAppLabels &&
