@@ -6,36 +6,60 @@ import org.json.JSONObject
 import java.util.UUID
 
 /**
- * Per-app opt-in preferences and a privacy-minimal false-positive review queue.
- * Feedback is never used as a training label or applied to the active model.
+ * Một lựa chọn bật/tắt chung cho các ứng dụng chat được hỗ trợ.
+ * Việc cấp quyền Trợ năng của Android và việc đồng ý gửi nội dung lên máy chủ
+ * là hai lựa chọn riêng; phần gửi AI do ConversationAiMonitor kiểm soát.
  */
 object AppChatMonitor {
     private const val PREFS = "app_chat_monitor_v1"
-    private val supported = setOf("com.zing.zalo", "com.facebook.orca")
+    private const val ENABLED_ALL = "enabled_all_supported"
+    private const val EXPLAINED_ALL = "explained_all_supported"
+
+    private val supported = setOf(
+        "com.zing.zalo",
+        "com.facebook.orca",
+        "com.facebook.mlite",
+        "com.facebook.katana",
+        "org.telegram.messenger",
+        "com.viber.voip",
+        "com.instagram.android",
+        "com.whatsapp",
+        "com.zhiliaoapp.musically",
+        "com.ss.android.ugc.trill",
+        "com.google.android.apps.messaging"
+    )
 
     fun supportedPackages(): Set<String> = supported
 
     fun isEnabled(context: Context, packageName: String): Boolean =
-        packageName in supported && prefs(context).getBoolean("enabled_$packageName", false)
+        packageName in supported && prefs(context).getBoolean(ENABLED_ALL, false)
 
+    /** API tương thích với các màn hình/phiên bản cũ; bật một package đồng nghĩa bật chế độ chung. */
     fun setEnabled(context: Context, packageName: String, enabled: Boolean) {
         require(packageName in supported) { "Unsupported chat application" }
-        prefs(context).edit().putBoolean("enabled_$packageName", enabled).apply()
+        setAllEnabled(context, enabled)
+    }
+
+    fun setAllEnabled(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(ENABLED_ALL, enabled).apply()
         ChatAccessibilityService.refreshPackageFilter(context)
     }
 
-    fun enabledPackages(context: Context): Set<String> =
-        supported.filterTo(linkedSetOf()) { isEnabled(context, it) }
+    fun isAllEnabled(context: Context): Boolean =
+        prefs(context).getBoolean(ENABLED_ALL, false)
 
-    fun hasExplainedConsent(context: Context, packageName: String): Boolean =
-        packageName in supported && prefs(context).getBoolean("explained_$packageName", false)
+    fun enabledPackages(context: Context): Set<String> =
+        if (isAllEnabled(context)) supported else emptySet()
+
+    fun hasExplainedConsent(context: Context, packageName: String = ""): Boolean =
+        prefs(context).getBoolean(EXPLAINED_ALL, false)
 
     fun setExplainedConsent(context: Context, packageName: String, accepted: Boolean) {
-        require(packageName in supported)
-        prefs(context).edit().putBoolean("explained_$packageName", accepted).apply()
+        prefs(context).edit().putBoolean(EXPLAINED_ALL, accepted).apply()
     }
 
-    private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    private fun prefs(context: Context) =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
     /**
      * Stores only opaque event metadata and the user's response. No message text, contact,
