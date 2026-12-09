@@ -67,6 +67,7 @@ class ChatAccessibilityService : AccessibilityService() {
         Thread(runnable, "ScamShield-ScreenChat").apply { isDaemon = true }
     }
     private val recentlyCaptured = LinkedHashMap<String, Long>()
+    private val recentlyScannedLinks = LinkedHashMap<String, Long>()
     private val recentlyAlerted = LinkedHashMap<String, Long>()
     private val recentlyReminded = LinkedHashMap<String, Long>()
     @Volatile private var allowedPackages: Set<String> = emptySet()
@@ -184,6 +185,9 @@ class ChatAccessibilityService : AccessibilityService() {
             scanner.execute {
                 if (!AppChatMonitor.isEnabled(this, packageName)) return@execute
 
+                // Quét URL ngay khi xuất hiện trong vùng chat đang hiển thị; không cần người dùng mở liên kết.
+                scanVisibleLinks(packageName, visible)
+
                 // AI cloud is separately opt-in from Android Accessibility permission.
                 // Only send when the user enabled automatic AI analysis and is signed in.
                 if (ConversationAiMonitor.isEnabled(this) && Store.str(this, "token").isNotBlank()) {
@@ -228,6 +232,53 @@ class ChatAccessibilityService : AccessibilityService() {
                 )
                 Alerter.fire(this, risk.level)
             }
+        }
+    }
+
+
+    /**
+     * Quét các URL đang hiển thị trong chat bằng bộ kiểm tra cục bộ.
+     * Không mở URL, không gửi query/token của URL sang bên thứ ba.
+     * Việc phân tích hội thoại lên AI server vẫn tuân theo lựa chọn đồng ý riêng.
+     */
+    private fun scanVisibleLinks(packageName: String, visibleLines: List<String>) {
+        val urlPattern = Regex("""(?i)\\b(?:https?://|www\\.)[^\\s<>{}\\[\\]"']+""")
+        val urls = visibleLines.flatMap { line -> urlPattern.findAll(line).map { it.value }.toList() }
+            .map { it.trim().trimEnd('.', ',', ';', ':', '!', '?', ')', ']', '}') }
+            .filter { it.length in 8..2048 }
+            .distinctBy { it.lowercase(Locale.ROOT) }
+
+        val appName = SocialListener.apps[packageName] ?: "ứng dụng đang mở"
+        for (rawUrl in urls) {
+            val url = if (rawUrl.startsWith("www.", ignoreCase = true)) "https://$rawUrl" else rawUrl
+            val cacheKey = packageName + "|" + url.lowercase(Locale.ROOT)
+            if (!markIfNew(
+                    recentlyScannedLinks,
+                    cacheKey,
+                    SystemClock.elapsedRealtime(),
+                    6 * 60 * 60 * 1000L
+                )
+            ) continue
+
+            val linkRisk = runCatching { linkCheck(url) }.getOrNull() ?: continue
+            if (linkRisk.score < 45) continue
+
+            val host = url.substringAfter("://", url)
+                .substringBefore('/').substringBefore('?').substringBefore('#').take(100)
+            val level = if (linkRisk.score >= 70) 2 else 1
+            val title = if (level == 2) "Cảnh báo: liên kết đáng ngờ" else "Liên kết cần thận trọng"
+            val reasons = linkRisk.reasons.take(4).joinToString(" · ")
+                .ifBlank { "Có một số dấu hiệu bất thường về đường dẫn." }
+            val detail = (
+                "$appName đang hiển thị liên kết $host. " +
+                    "Điểm cảnh báo cục bộ: ${linkRisk.score}/100. " +
+                    "Dấu hiệu: $reasons. Không mở liên kết hoặc nhập OTP, mật khẩu hay thông tin ngân hàng."
+                ).take(700)
+
+            Store.log(this, level, title, detail)
+            Notifier.show(this, title, detail)
+            Alerter.fire(this, level)
+            Log.i(TAG, "Visible URL flagged: package=$packageName host=$host score=${linkRisk.score}")
         }
     }
 
