@@ -15,6 +15,16 @@ class SmsReceiver : BroadcastReceiver() {
                 c, from, body, parts.maxOfOrNull { it.timestampMillis } ?: System.currentTimeMillis()
             )
             if (!protectionEnabled && !monitoredSender) return@forEach
+            if (AiOnlyExperiment.isEnabled(c)) {
+                if (!monitoredSender) {
+                    AiOnlyMessageWorker.enqueue(
+                        c, "sms", "sms|" + Store.digits(from), from, body
+                    )
+                }
+                // Monitored senders already enter ConversationAiMonitor via captureSms().
+                // Do not run the local keyword/TFLite warning path in this experiment.
+                return@forEach
+            }
             if (Habit.senderBurst(c, from)) {
                 Store.log(c, 1, "Nhiều số lạ nhắn tin", "5 số lạ trong 1 giờ")
                 Notifier.show(c, "⚠️ Nhiều số lạ nhắn tin liên tiếp", "5 số lạ nhắn trong 1 giờ – dấu hiệu chiến dịch lừa đảo hàng loạt. Đừng bấm link.")
