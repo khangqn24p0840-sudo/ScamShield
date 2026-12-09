@@ -48,7 +48,7 @@ fun MessageMonitorScreen(c: Context, openSocialSettings: () -> Unit, back: () ->
     var pendingAppConsent by remember { mutableStateOf("") }
     var virusTotalEnabled by remember(c) { mutableStateOf(UrlThreatMonitor.isEnabled(c)) }
     var askVirusTotalConsent by remember { mutableStateOf(false) }
-    var aiOnlyEnabled by remember(c) { mutableStateOf(AiOnlyExperiment.isEnabled(c)) }
+    var aiOnlyEnabled by remember(c, Store.str(c, "token")) { mutableStateOf(AiOnlyExperiment.isEnabled(c)) }
     var askAiOnlyConsent by remember { mutableStateOf(false) }
 
     val installedSocialApps = remember(c) {
