@@ -48,6 +48,8 @@ fun MessageMonitorScreen(c: Context, openSocialSettings: () -> Unit, back: () ->
     var pendingAppConsent by remember { mutableStateOf("") }
     var virusTotalEnabled by remember(c) { mutableStateOf(UrlThreatMonitor.isEnabled(c)) }
     var askVirusTotalConsent by remember { mutableStateOf(false) }
+    var aiOnlyEnabled by remember(c) { mutableStateOf(AiOnlyExperiment.isEnabled(c)) }
+    var askAiOnlyConsent by remember { mutableStateOf(false) }
 
     val installedSocialApps = remember(c) {
         SocialListener.apps.entries.filter { it.key in AppChatMonitor.supportedPackages() }.mapNotNull { (pkg, _) ->
@@ -213,6 +215,70 @@ fun MessageMonitorScreen(c: Context, openSocialSettings: () -> Unit, back: () ->
                     }) { Text("Đồng ý và bật") }
                 },
                 dismissButton = { TextButton(onClick = { pendingAppConsent = "" }) { Text("Để sau") } }
+            )
+        }
+
+        Card(
+            colors = CardDefaults.cardColors(containerColor = Color(0xFFF6F1FF)),
+            shape = RoundedCornerShape(18.dp),
+            modifier = Modifier.fillMaxWidth().border(1.dp, Color(0xFFE5D8FF), RoundedCornerShape(18.dp))
+        ) {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Thử nghiệm: chỉ dùng AI để cảnh báo tin nhắn", color = C.Text, fontWeight = FontWeight.Bold)
+                Text(
+                    "Khi bật, cảnh báo SMS và tin nhắn chat trong phạm vi được hỗ trợ sẽ dùng kết quả AI từ máy chủ; bộ quy tắc từ khóa và TFLite không chấm điểm cảnh báo tin nhắn. Cần đăng nhập và có kết nối mạng. Đây là chế độ thử nghiệm, AI vẫn có thể nhận định sai.",
+                    color = C.Sub, fontSize = 11.sp, lineHeight = 16.sp
+                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text("Bật cảnh báo AI-only", color = C.Text, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            if (aiOnlyEnabled) "Đang dùng AI cho cảnh báo tin nhắn."
+                            else "Đang dùng cơ chế cảnh báo hiện tại.",
+                            color = C.Sub, fontSize = 10.sp
+                        )
+                    }
+                    Switch(
+                        checked = aiOnlyEnabled,
+                        onCheckedChange = { enabled ->
+                            if (!enabled) {
+                                AiOnlyExperiment.setEnabled(c, false)
+                                aiOnlyEnabled = false
+                                refresh++
+                                message = "Đã tắt chế độ AI-only; cảnh báo cục bộ được khôi phục."
+                            } else if (Store.str(c, "token").isBlank()) {
+                                message = "Bạn cần đăng nhập ScamShield trước khi bật AI-only."
+                            } else {
+                                askAiOnlyConsent = true
+                            }
+                        }
+                    )
+                }
+            }
+        }
+        if (askAiOnlyConsent) {
+            AlertDialog(
+                onDismissRequest = { askAiOnlyConsent = false },
+                title = { Text("Đồng ý gửi tin nhắn lên AI để thử nghiệm?") },
+                text = {
+                    Text(
+                        "Khi bật, tin nhắn SMS đủ điều kiện và tin chat được ghi nhận qua thông báo/Trợ năng sẽ được gửi tới máy chủ ScamShield để phân tích bằng AI. Nội dung được lọc một số mã OTP, mật khẩu, số điện thoại và dãy số dài trước khi gửi, nhưng vẫn có thể chứa thông tin cá nhân. Việc phân tích sử dụng hạn mức của nhà cung cấp AI đang cấu hình trên server. Trong chế độ này, bộ quy tắc và TFLite không tạo cảnh báo tin nhắn; nếu mất mạng hoặc AI không phản hồi thì có thể không có cảnh báo. Bạn có thể tắt bất cứ lúc nào.",
+                        color = C.Sub
+                    )
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        AiOnlyExperiment.setEnabled(c, true)
+                        aiOnlyEnabled = true
+                        autoContextEnabled = true
+                        askAiOnlyConsent = false
+                        refresh++
+                        message = "Đã bật thử nghiệm AI-only. Cảnh báo tin nhắn sẽ chờ kết quả AI từ máy chủ."
+                    }) { Text("Đồng ý và bật") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { askAiOnlyConsent = false }) { Text("Hủy") }
+                }
             )
         }
 
