@@ -4,25 +4,27 @@ Nhánh: `experiment/ai-only-message-alerts`
 
 ## Mục tiêu
 
-So sánh cảnh báo tin nhắn khi chỉ dùng AI phía máy chủ với chế độ hiện tại (quy tắc + mô hình TFLite). Nhánh này không sửa `main`.
+So sánh cảnh báo tự động tin nhắn khi chỉ dùng AI phía máy chủ với chế độ hiện tại (quy tắc + TFLite). Nhánh này không sửa `main`.
 
-## Cách bật
+## Điều kiện trước khi thử
 
 1. Build và cài APK từ nhánh thử nghiệm này.
-2. Đăng nhập ScamShield và bảo đảm máy chủ có endpoint `POST /api/monitor/conversation` đang hoạt động.
-3. Bật quyền bảo vệ SMS hoặc quét chat/Trợ năng tùy tình huống muốn kiểm tra.
-4. Vào **Theo dõi tin nhắn**, bật **Thử nghiệm: chỉ dùng AI để cảnh báo tin nhắn** và chấp nhận hộp thoại đồng ý gửi nội dung.
-5. Thử bằng các ví dụ có nội dung hợp lệ, tin nhắc đến cơ quan nhà nước, lời kể lại sự việc cũ và các tình huống lừa đảo giả lập.
+2. Đăng nhập ScamShield, bật đúng quyền SMS/bảo vệ SMS hoặc quyền đọc chat/Trợ năng tùy nguồn cần thử.
+3. Kiểm tra `GET /health` của máy chủ. Cần `ai=true` và `ai_provider` là `gemini` hoặc `ollama`; nếu trả `ai=false` / `rules`, AI chưa sẵn sàng.
+4. Vào **Theo dõi tin nhắn**, bật **Thử nghiệm: AI-only cho cảnh báo tự động tin nhắn** và chấp nhận hộp thoại đồng ý gửi nội dung.
+5. Thử bằng tin nhắn giả lập: nội dung trung tính có nhắc đến cơ quan nhà nước, lời kể lại sự việc đã qua, và tình huống yêu cầu OTP/chuyển tiền/cài ứng dụng/chia sẻ màn hình.
 
-## Phạm vi thay đổi
+## Luồng xử lý
 
-- SMS của số đã theo dõi đi qua hàng đợi phân tích hội thoại; SMS đủ điều kiện từ nguồn bảo vệ nhưng chưa có thread theo dõi được gửi qua worker AI-only.
-- Thông báo chat của thread đã theo dõi đi qua `ConversationAiMonitor`; thread chưa theo dõi dùng worker AI-only với ngữ cảnh thông báo gần đây.
-- Accessibility vẫn gom văn bản nhìn thấy được theo thread và gửi qua `/api/monitor/conversation` sau khi nhận diện được tiêu đề ổn định.
-- Trong chế độ thử nghiệm, các đường cảnh báo tin nhắn không sử dụng điểm từ bộ quy tắc từ khóa/TFLite.
-- Điểm rủi ro trong nhật ký tin nhắn không bị tự chấm SAFE từ phân tích cục bộ khi AI-only đang bật.
+- SMS của người gửi đã theo dõi đi qua hàng đợi phân tích hội thoại; SMS đủ điều kiện từ nguồn bảo vệ nhưng chưa có thread theo dõi được gửi qua worker AI-only.
+- Thông báo chat của thread đã theo dõi đi qua `ConversationAiMonitor`; thread chưa theo dõi dùng worker AI-only với phần ngữ cảnh thông báo gần đây.
+- Accessibility gom văn bản đang nhìn thấy theo thread và gửi qua `/api/monitor/conversation` sau khi nhận diện được tiêu đề chat ổn định.
+- Ứng dụng đồng bộ đồng ý lên `POST /api/monitor/consent` trước khi gửi transcript; server yêu cầu cờ đồng ý này.
+- Trong chế độ thử nghiệm, các đường cảnh báo tự động SMS/chat không dùng điểm từ quy tắc từ khóa/TFLite. Nếu AI không có kết quả, hệ thống không quay lại luật để cảnh báo.
+- Nguồn tin nhắn được gắn khóa thread riêng đã băm, tránh gộp nhiều cuộc trò chuyện vào cùng khóa mặc định trên server.
 - Phân tích URL là luồng riêng: kiểm tra cục bộ và VirusTotal sau khi người dùng bật đồng ý riêng. Màn hình dán link cũng gọi `POST /api/scan/url`.
-- Phân tích cuộc gọi, video/deepfake và các chức năng khác không thuộc thí nghiệm cảnh báo tin nhắn này.
+- Màn **Phân tích nhanh (trong máy)** và màn **Phân tích nội dung bằng AI** thủ công chưa được chuyển sang AI-only. Trên server hiện tại, `/api/analyze/text` còn trộn 70% điểm AI với 30% heuristic; khi AI không sẵn sàng thì trả về điểm heuristic. Đây là ngoài phạm vi thử nghiệm cảnh báo tự động.
+- Phân tích cuộc gọi, video/deepfake và các chức năng khác không thuộc thí nghiệm này.
 
 ## Ngưỡng cảnh báo AI
 
@@ -30,11 +32,12 @@ So sánh cảnh báo tin nhắn khi chỉ dùng AI phía máy chủ với chế 
 - AI score từ 70: cảnh báo mức cao.
 - Dưới 35: không phát cảnh báo.
 
-Với thread được theo dõi, cơ chế chống cảnh báo lặp và cảnh báo khi mức rủi ro tăng của `ConversationAiMonitor` được giữ nguyên. Với tin nhắn đơn lẻ, worker chống cảnh báo trùng theo nội dung/thread.
+Với thread được theo dõi, cơ chế chống cảnh báo lặp và cảnh báo khi mức rủi ro tăng của `ConversationAiMonitor` được giữ nguyên. Với tin nhắn đơn lẻ, worker chống cảnh báo trùng theo nội dung và thread.
 
-## Giới hạn cần đo
+## Lưu ý dữ liệu và giới hạn
 
-- AI-only phụ thuộc mạng, đăng nhập, quota và nhà cung cấp AI đang cấu hình ở server; nếu không có kết quả AI thì không có cảnh báo tin nhắn dự phòng.
+- Mã nguồn server `scamsheildserver12/server.py` hiện được kiểm tra có lưu nội dung vào bảng `monitor_messages`, giới hạn giữ 1.000 tin mới nhất trên mỗi thread. Cần xác nhận server triển khai đang dùng đúng phiên bản này và chính sách lưu/xóa dữ liệu trước khi thử với hội thoại thật. Nên dùng nội dung giả lập hoặc nội dung đã được phép chia sẻ.
+- AI-only phụ thuộc mạng, đăng nhập, quota và nhà cung cấp AI đang cấu hình ở server. Nếu `AI_PROVIDER=rules`, thiếu khóa Gemini/Ollama hoặc AI không trả JSON hợp lệ, endpoint hội thoại trả lỗi; sẽ không có cảnh báo dự phòng bằng quy tắc.
 - Tin nhắn đơn lẻ có thể thiếu ngữ cảnh; nên kiểm thử theo chuỗi hội thoại khi có thể.
 - Accessibility chỉ thu thập text node đang hiển thị; cần tiêu đề chat nhận diện ổn định để tạo thread.
 - Nên ghi lại false positive, false negative, precision, recall, F1, độ trễ cảnh báo, tỷ lệ lỗi API và số lần phân tích trùng.
