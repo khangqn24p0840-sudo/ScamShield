@@ -23,7 +23,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
-import androidx.lifecycle.ViewTreeLifecycleOwner
+import androidx.lifecycle.setViewTreeLifecycleOwner
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -193,7 +193,7 @@ class SafetyStatusFloatingWidget(private val service: AccessibilityService) {
         }
         lifecycleOwner.start()
         val container = FrameLayout(service)
-        ViewTreeLifecycleOwner.set(container, lifecycleOwner)
+        container.setViewTreeLifecycleOwner(lifecycleOwner)
         root = container
         render()
         try {
@@ -336,7 +336,7 @@ class SafetyStatusFloatingWidget(private val service: AccessibilityService) {
     private fun createRobotView(): View {
         return ComposeView(service).apply {
             id = View.generateViewId()
-            ViewTreeLifecycleOwner.set(this, lifecycleOwner)
+            setViewTreeLifecycleOwner(lifecycleOwner)
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
             setContent {
                 RobotMascot(
