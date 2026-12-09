@@ -360,18 +360,12 @@ object VoiceAlerter {
     }
 
     /**
-     * Phân loại đầu ra là lời nói hỗ trợ tiếp cận, không phải âm báo thức.
-     * Trên Android cũ dùng luồng media làm phương án tương thích.
+     * Dùng luồng Media cho lời cảnh báo để âm lượng đa phương tiện điều khiển
+     * được giọng nói nhất quán trên Android và các máy Samsung.
      */
     private fun speechAudioAttributes(): AudioAttributes =
         AudioAttributes.Builder()
-            .setUsage(
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                    AudioAttributes.USAGE_ASSISTANCE_ACCESSIBILITY
-                } else {
-                    AudioAttributes.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE
-                }
-            )
+            .setUsage(AudioAttributes.USAGE_MEDIA)
             .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
             .build()
 
