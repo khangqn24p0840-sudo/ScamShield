@@ -316,7 +316,7 @@ fun MessageMonitorScreen(c: Context, openSocialSettings: () -> Unit, back: () ->
                     color = C.Sub, fontSize = 12.sp, lineHeight = 17.sp)
                 Text("• Bạn chọn ứng dụng và nhập chính xác tên người gửi hoặc tiêu đề nhóm/cuộc trò chuyện. Chỉ tin khớp ứng dụng và tên đã chọn mới được lưu vào hồ sơ theo dõi.",
                     color = C.Sub, fontSize = 12.sp, lineHeight = 17.sp)
-                Text("• Mỗi tin nhắn mới trong hồ sơ theo dõi được ScamShield tự đánh giá ngay trên thiết bị và lưu kết quả vào nhật ký. Cảnh báo cũng tự động xuất hiện khi phát hiện dấu hiệu. Nếu bật phân tích ngữ cảnh tự động, tối đa 12 tin gần nhất của đúng cuộc trò chuyện có thể được gửi tới máy chủ để AI hiểu thêm ngữ cảnh.",
+                Text("• Tin nhắn đang hiển thị qua Trợ năng được đánh giá cục bộ bằng bộ quy tắc/TFLite. Nếu người dùng bật riêng AI tự động và đăng nhập, các đoạn mới của chat có tiêu đề nhận diện được sẽ được gửi theo từng cuộc trò chuyện; mỗi lượt chỉ gửi tối đa 12 đoạn gần nhất sau khi lọc một số dữ liệu nhạy cảm.",
                     color = C.Sub, fontSize = 12.sp, lineHeight = 17.sp)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
