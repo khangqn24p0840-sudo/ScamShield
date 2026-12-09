@@ -90,6 +90,21 @@ object FloatingSafetyStatus {
         save(c, kind, bounded, title, detail, source)
     }
 
+    fun updateCall(c: Context, score: Int, liveLevel: Int, detail: String, source: String) {
+        val bounded = score.coerceIn(0, 100)
+        val kind = when {
+            liveLevel >= 2 -> 3
+            liveLevel >= 1 -> 2
+            else -> 1
+        }
+        val title = when (kind) {
+            3 -> "CUỘC GỌI NGUY CƠ CAO"
+            2 -> "CUỘC GỌI CẦN CHÚ Ý"
+            else -> "CHƯA THẤY DẤU HIỆU RỦI RO"
+        }
+        save(c, kind, bounded, title, detail, source)
+    }
+
     fun updateAlert(c: Context, level: Int, detail: String, source: String) {
         val kind = if (level >= 2) 3 else 2
         val title = if (kind == 3) "CẢNH BÁO NGUY CƠ CAO" else "CẦN CHÚ Ý"
