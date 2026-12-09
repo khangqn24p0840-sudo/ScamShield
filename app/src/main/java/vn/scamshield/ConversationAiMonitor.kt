@@ -383,9 +383,9 @@ object ConversationAiMonitor {
                         .put("sender_role", item.senderRole.uppercase().takeIf { it in setOf("SELF", "OTHER", "UNKNOWN") } ?: "UNKNOWN")
                         .put("sender_confidence", item.senderConfidence.coerceIn(0.0, 1.0))
                         .put("source", when (item.channel) {
-                            "screen" -> "accessibility"
+                            "screen" -> "screen"
                             "sms" -> "sms"
-                            else -> "notification"
+                            else -> "social"
                         })
                         // Accessibility only exposes when a bubble was observed, not when it was sent.
                         .put("timestamp", if (item.channel == "screen") JSONObject.NULL else item.timestamp)
@@ -397,6 +397,9 @@ object ConversationAiMonitor {
         if (payloadMessages.length() == 0) return null
         val previousMemory = MonitorStore.conversationMemory(c, targetId, conversationKey) ?: JSONObject()
         return JSONObject()
+            // Server dùng khóa ổn định theo thread; gửi khóa băm để không lộ tên liên hệ/tiêu đề chat.
+            .put("conversation_key", "thread-" + threadId(targetId, conversationKey))
+            .put("target_id", targetId)
             .put("messages", payloadMessages)
             .put("memory", previousMemory)
     }
