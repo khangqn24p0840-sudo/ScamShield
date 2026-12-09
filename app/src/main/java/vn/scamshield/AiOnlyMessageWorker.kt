@@ -143,11 +143,18 @@ class AiOnlyMessageWorker(
             if (safeText.isBlank()) return
 
             val observedAt = System.currentTimeMillis()
-            val payload = JSONObject().put(
+            val threadHash = sha256("$source|$conversationKey").take(28)
+            val remoteConversationKey = "ai-only-$source-$threadHash"
+            val safeSender = redactSensitiveText(sender).take(100)
+            val payload = JSONObject()
+                .put("conversation_key", remoteConversationKey)
+                .put("target_id", remoteConversationKey)
+                .put("conversation_title", if (source == "sms") "SMS" else "Tin nhắn chat")
+                .put(
                 "messages",
                 JSONArray().put(
                     JSONObject()
-                        .put("sender", sender.take(100))
+                        .put("sender", safeSender)
                         .put("sender_role", "OTHER")
                         .put("sender_confidence", 1.0)
                         .put("source", source)
@@ -155,7 +162,6 @@ class AiOnlyMessageWorker(
                         .put("text", safeText)
                 )
             )
-            val threadHash = sha256("$source|$conversationKey").take(28)
             val eventHash = sha256("$source|$conversationKey|$safeText|$observedAt")
             val request = OneTimeWorkRequestBuilder<AiOnlyMessageWorker>()
                 .setInputData(
@@ -163,7 +169,7 @@ class AiOnlyMessageWorker(
                         KEY_PAYLOAD to payload.toString(),
                         KEY_EVENT_KEY to eventHash,
                         KEY_SOURCE_LABEL to if (source == "sms") "SMS" else "Thông báo chat",
-                        KEY_SENDER to sender.take(100)
+                        KEY_SENDER to safeSender
                     )
                 )
                 .setConstraints(
