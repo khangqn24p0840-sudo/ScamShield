@@ -38,6 +38,7 @@ object VoiceAlerter {
     private var tts: TextToSpeech? = null
     private var ready = false
     private var initializing = false
+    @Volatile private var statusMessage = "Chưa khởi tạo bộ đọc tiếng Việt"
     private var pendingAnnouncement: String? = null
     private var pendingPriority = -1
 
@@ -60,6 +61,9 @@ object VoiceAlerter {
             beginInitializationLocked()
         }
     }
+
+    /** Trạng thái TTS để giao diện giải thích khi bộ đọc chưa sẵn sàng. */
+    fun statusText(): String = statusMessage
 
     /**
      * Gom cảnh báo chat trong một cửa sổ ngắn. Chỉ đọc tên người gửi khi Accessibility
@@ -274,6 +278,7 @@ object VoiceAlerter {
                 ready = false
                 tts = null
             }
+            statusMessage = "Không thể khởi tạo dịch vụ đọc văn bản trên Android."
             Log.e(TAG, "Could not bind TextToSpeech engine", error)
         }
     }
@@ -292,6 +297,7 @@ object VoiceAlerter {
                 ready = false
                 tts = null
                 engine.shutdown()
+                statusMessage = "Dịch vụ Text-to-Speech trên máy không khởi động được (mã $status)."
                 Log.e(TAG, "TextToSpeech initialization failed: " + status)
                 return
             }
@@ -302,6 +308,7 @@ object VoiceAlerter {
                     Log.w(TAG, "TTS engine did not accept speech audio attributes")
                 }
 
+                Log.i(TAG, "TTS mặc định=${engine.defaultEngine}; các engine đã cài=${engine.engines.map { it.name }}")
                 var languageResult = engine.setLanguage(Locale("vi", "VN"))
                 if (languageResult < TextToSpeech.LANG_AVAILABLE) {
                     languageResult = engine.setLanguage(Locale("vi"))
@@ -311,6 +318,7 @@ object VoiceAlerter {
                     ready = false
                     tts = null
                     engine.shutdown()
+                    statusMessage = "Engine TTS mặc định chưa có dữ liệu tiếng Việt. Hãy chọn engine khác hoặc cài giọng tiếng Việt trong cài đặt TTS."
                     Log.e(TAG, "Vietnamese TTS voice is not installed or supported")
                     return
                 }
@@ -340,7 +348,8 @@ object VoiceAlerter {
 
                 ready = true
                 initializing = false
-                Log.i(TAG, "Vietnamese TextToSpeech is ready")
+                statusMessage = "Sẵn sàng đọc tiếng Việt bằng ${engine.defaultEngine ?: "engine mặc định"}."
+                Log.i(TAG, "Vietnamese TextToSpeech is ready; languageResult=$languageResult")
                 val pending = pendingAnnouncement
                 pendingAnnouncement = null
                 pendingPriority = -1
@@ -354,6 +363,7 @@ object VoiceAlerter {
                 ready = false
                 tts = null
                 engine.shutdown()
+                statusMessage = "Không cấu hình được giọng đọc tiếng Việt."
                 Log.e(TAG, "Failed to configure Vietnamese TextToSpeech", error)
             }
         }
@@ -424,6 +434,7 @@ object VoiceAlerter {
 
         val utteranceId = "scamshield-alert-" + System.nanoTime()
         activeUtteranceId = utteranceId
+        statusMessage = "Đang phát cảnh báo bằng giọng nói…"
         val result = try {
             engine.speak(
                 announcement,
@@ -437,6 +448,7 @@ object VoiceAlerter {
         }
 
         if (result != TextToSpeech.SUCCESS) {
+            statusMessage = "Android từ chối phát giọng đọc (mã $result)."
             Log.e(TAG, "TextToSpeech.speak returned error: " + result)
             activeUtteranceId = null
             releaseAudioFocusLocked()
@@ -461,7 +473,12 @@ object VoiceAlerter {
         mainHandler.post {
             synchronized(lock) {
                 if (activeUtteranceId != utteranceId) return@synchronized
-                if (error != null) Log.e(TAG, error + ": " + utteranceId)
+                if (error != null) {
+                    statusMessage = "Phát giọng đọc thất bại: $error"
+                    Log.e(TAG, error + ": " + utteranceId)
+                } else if (ready) {
+                    statusMessage = "Sẵn sàng đọc tiếng Việt."
+                }
                 activeUtteranceId = null
                 releaseAudioFocusLocked()
             }
