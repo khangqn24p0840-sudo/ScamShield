@@ -26,6 +26,15 @@ So sánh cảnh báo tự động tin nhắn khi chỉ dùng AI phía máy chủ
 - Màn **Phân tích nhanh (trong máy)** và màn **Phân tích nội dung bằng AI** thủ công chưa được chuyển sang AI-only. Trên server hiện tại, `/api/analyze/text` còn trộn 70% điểm AI với 30% heuristic; khi AI không sẵn sàng thì trả về điểm heuristic. Đây là ngoài phạm vi thử nghiệm cảnh báo tự động.
 - Phân tích cuộc gọi, video/deepfake và các chức năng khác không thuộc thí nghiệm này.
 
+## Robot nổi – mức an toàn
+
+- Trong **Cài đặt bảo vệ → Cảnh báo nâng cao**, bật **Robot nổi – mức an toàn**.
+- Robot dùng lại composable `RobotMascot` của app, có thể kéo thả trên màn hình; chạm robot để mở menu, xem trạng thái và bấm **Mở ScamShield**.
+- Cửa sổ nổi chạy qua `TYPE_ACCESSIBILITY_OVERLAY` của `ChatAccessibilityService`. Vì vậy cần bật dịch vụ ScamShield trong cài đặt Trợ năng; không cần thêm quyền `SYSTEM_ALERT_WINDOW` riêng cho robot này.
+- Trạng thái tự cập nhật sau kết quả AI hội thoại/tin nhắn và các cảnh báo cục bộ. Ngưỡng AI: dưới 35 là “chưa thấy dấu hiệu rủi ro”, 35–69 là “đáng ngờ”, từ 70 là “nguy cơ cao”.
+- Nếu chưa có dữ liệu, robot hiển thị “Chưa có kết quả”. Trạng thái chỉ mô tả nội dung mới nhất đã phân tích, không chứng minh toàn bộ điện thoại hoặc mọi cuộc trò chuyện đều an toàn.
+- Tắt công tắc trong Cài đặt để ẩn robot. Khi tắt dịch vụ Trợ năng, cửa sổ nổi cũng không còn được hiển thị.
+
 ## Ngưỡng cảnh báo AI
 
 - AI score 35–69: cảnh báo mức thận trọng.
