@@ -429,7 +429,7 @@ object MonitorStore {
     fun messages(c: Context, targetId: String? = null): List<MonitoredMessage> {
         val result = mutableListOf<MonitoredMessage>()
         val database = db(c)
-        if (targetId != null) assessUnknownMessages(database, targetId)
+        if (targetId != null && !AiOnlyExperiment.isEnabled(c)) assessUnknownMessages(database, targetId)
         val cursor = if (targetId == null) {
             database.rawQuery(
                 "SELECT id,target_id,channel,sender,body,timestamp,app_package,conversation_key,conversation_title,risk_score,risk_level,risk_reasons,sender_role,sender_confidence FROM messages ORDER BY timestamp ASC",
@@ -480,7 +480,7 @@ object MonitorStore {
             put("conversation_key", item.conversationKey.take(300))
             put("conversation_title", item.conversationTitle.take(180))
             // Đánh giá ngay trên thiết bị và lưu cùng tin nhắn; không tải nội dung lên server tại đây.
-            val assessment = if (assess) ScamDetector.analyze(item.body) else null
+            val assessment = if (assess && !AiOnlyExperiment.isEnabled(c)) ScamDetector.analyze(item.body) else null
             put("risk_score", assessment?.score?.coerceIn(0, 100) ?: 0)
             put("risk_level", when (assessment?.level) {
                 2 -> "DANGER"
