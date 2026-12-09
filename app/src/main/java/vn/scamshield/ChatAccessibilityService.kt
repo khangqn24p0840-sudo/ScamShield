@@ -20,7 +20,8 @@ import java.util.concurrent.Executors
 
 /**
  * Reads visible message text only after explicit in-app consent and Android Accessibility approval.
- * It never takes screenshots, reads editable/password nodes, or scans unselected chat threads.
+ * It never takes screenshots, reads editable/password nodes, or accesses hidden app databases.
+ * Cloud AI upload is a separate opt-in and is queued only for a chat with a recognizable title.
  */
 class ChatAccessibilityService : AccessibilityService() {
     companion object {
@@ -154,8 +155,8 @@ class ChatAccessibilityService : AccessibilityService() {
     }
 
     /**
-     * App-level mode analyzes only the currently visible, non-editable text nodes.
-     * It does not persist message text, inspect other apps, or crawl conversation history.
+     * App-level mode analyzes only currently visible, non-editable text nodes in supported packages.
+     * When cloud AI is separately enabled, newly visible text is stored in a per-thread local queue.
      */
     private fun analyzeAppVisibleSnapshot(packageName: String, snapshot: ScreenSnapshot) {
         if (!AppChatMonitor.isEnabled(this, packageName)) return
@@ -186,7 +187,7 @@ class ChatAccessibilityService : AccessibilityService() {
                 // AI cloud is separately opt-in from Android Accessibility permission.
                 // Only send when the user enabled automatic AI analysis and is signed in.
                 if (ConversationAiMonitor.isEnabled(this) && Store.str(this, "token").isNotBlank()) {
-                    val conversationTitle = findConversationTitle(snapshot)
+                    val conversationTitle = findConversationTitle(snapshot, packageName)
                         ?: findLikelySenderName(snapshot)
                     if (!conversationTitle.isNullOrBlank()) {
                         val aiMessages = transcriptMessages.filterNot {
@@ -236,8 +237,8 @@ class ChatAccessibilityService : AccessibilityService() {
      * Lấy tiêu đề cuộc trò chuyện từ vùng thanh tiêu đề, không đoán từ toàn bộ nội dung.
      * Nếu không nhận diện được tiêu đề ổn định, luồng AI sẽ bỏ qua để tránh trộn hai chat.
      */
-    private fun findConversationTitle(snapshot: ScreenSnapshot): String? {
-        val appLabel = normalize(SocialListener.apps[activeVisitPackage].orEmpty())
+    private fun findConversationTitle(snapshot: ScreenSnapshot, packageName: String): String? {
+        val appLabel = normalize(SocialListener.apps[packageName].orEmpty())
         val knownAppLabels = setOf(
             "zalo", "messenger", "messenger lite", "facebook", "telegram",
             "viber", "instagram", "whatsapp", "tiktok", "tin nhan google"
