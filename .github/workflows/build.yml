@@ -2,7 +2,7 @@ name: Build APK
 
 on:
   push:
-    branches: [main, thu-nghiem]
+    branches: [main, thu-nghiem, experiment/ai-only-message-alerts]
   pull_request:
     branches: [main]
   workflow_dispatch:
