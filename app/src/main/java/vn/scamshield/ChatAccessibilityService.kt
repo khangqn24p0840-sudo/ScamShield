@@ -242,7 +242,7 @@ class ChatAccessibilityService : AccessibilityService() {
      * Việc phân tích hội thoại lên AI server vẫn tuân theo lựa chọn đồng ý riêng.
      */
     private fun scanVisibleLinks(packageName: String, visibleLines: List<String>) {
-        val urlPattern = Regex("""(?i)\\b(?:https?://|www\\.)[^\\s<>{}\\[\\]"']+""")
+        val urlPattern = Regex("""(?i)\b(?:https?://|www\.)[^\s<>{}\[\]"']+""")
         val urls = visibleLines.flatMap { line -> urlPattern.findAll(line).map { it.value }.toList() }
             .map { it.trim().trimEnd('.', ',', ';', ':', '!', '?', ')', ']', '}') }
             .filter { it.length in 8..2048 }
