@@ -207,11 +207,14 @@ object MonitorStore {
             if (oldVersion < 9) {
                 db.execSQL("ALTER TABLE messages ADD COLUMN sender_role TEXT NOT NULL DEFAULT 'UNKNOWN'")
                 db.execSQL("ALTER TABLE messages ADD COLUMN sender_confidence REAL NOT NULL DEFAULT 0")
-                db.execSQL("ALTER TABLE conversation_analysis ADD COLUMN intent TEXT NOT NULL DEFAULT 'UNCERTAIN'")
-                db.execSQL("ALTER TABLE conversation_analysis ADD COLUMN temporal_context TEXT NOT NULL DEFAULT 'UNKNOWN'")
-                db.execSQL("ALTER TABLE conversation_analysis ADD COLUMN actor TEXT NOT NULL DEFAULT 'UNKNOWN'")
-                db.execSQL("ALTER TABLE conversation_analysis ADD COLUMN target TEXT NOT NULL DEFAULT 'UNKNOWN'")
-                db.execSQL("ALTER TABLE conversation_analysis ADD COLUMN requested_action TEXT NOT NULL DEFAULT ''")
+                // Databases older than v4 create the current analysis table above.
+                if (oldVersion >= 4) {
+                    db.execSQL("ALTER TABLE conversation_analysis ADD COLUMN intent TEXT NOT NULL DEFAULT 'UNCERTAIN'")
+                    db.execSQL("ALTER TABLE conversation_analysis ADD COLUMN temporal_context TEXT NOT NULL DEFAULT 'UNKNOWN'")
+                    db.execSQL("ALTER TABLE conversation_analysis ADD COLUMN actor TEXT NOT NULL DEFAULT 'UNKNOWN'")
+                    db.execSQL("ALTER TABLE conversation_analysis ADD COLUMN target TEXT NOT NULL DEFAULT 'UNKNOWN'")
+                    db.execSQL("ALTER TABLE conversation_analysis ADD COLUMN requested_action TEXT NOT NULL DEFAULT ''")
+                }
             }
         }
 
