@@ -282,7 +282,7 @@ class ScreenFaceService : Service() {
                     FaceBus.cloudStatus = error
                     android.util.Log.w("ScamShieldFace", error)
                 }
-                if (cloudFrames.length() >= 3) submitCloudBatch(SystemClock.elapsedRealtime())
+                if (cloudFrames.length() >= 16) submitCloudBatch(SystemClock.elapsedRealtime())
             }
         }
     }
