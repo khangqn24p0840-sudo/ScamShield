@@ -10,6 +10,7 @@ import android.os.Looper
 import android.os.SystemClock
 import android.provider.Settings
 import android.util.Log
+import org.json.JSONObject
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import java.text.Normalizer
@@ -260,25 +261,62 @@ class ChatAccessibilityService : AccessibilityService() {
                 )
             ) continue
 
-            val linkRisk = runCatching { linkCheck(url) }.getOrNull() ?: continue
-            if (linkRisk.score < 45) continue
-
             val host = url.substringAfter("://", url)
                 .substringBefore('/').substringBefore('?').substringBefore('#').take(100)
-            val level = if (linkRisk.score >= 70) 2 else 1
-            val title = if (level == 2) "Cảnh báo: liên kết đáng ngờ" else "Liên kết cần thận trọng"
-            val reasons = linkRisk.reasons.take(4).joinToString(" · ")
-                .ifBlank { "Có một số dấu hiệu bất thường về đường dẫn." }
-            val detail = (
-                "$appName đang hiển thị liên kết $host. " +
-                    "Điểm cảnh báo cục bộ: ${linkRisk.score}/100. " +
-                    "Dấu hiệu: $reasons. Không mở liên kết hoặc nhập OTP, mật khẩu hay thông tin ngân hàng."
-                ).take(700)
 
-            Store.log(this, level, title, detail)
-            Notifier.show(this, title, detail)
-            Alerter.fire(this, level)
-            Log.i(TAG, "Visible URL flagged: package=$packageName host=$host score=${linkRisk.score}")
+            // On-device heuristics always run locally and do not upload the URL.
+            val linkRisk = runCatching { linkCheck(url) }.getOrNull()
+            if (linkRisk != null && linkRisk.score >= 45) {
+                val level = if (linkRisk.score >= 70) 2 else 1
+                val title = if (level == 2) "Cảnh báo: liên kết đáng ngờ" else "Liên kết cần thận trọng"
+                val reasons = linkRisk.reasons.take(4).joinToString(" · ")
+                    .ifBlank { "Có một số dấu hiệu bất thường về đường dẫn." }
+                val detail = (
+                    "$appName đang hiển thị liên kết $host. " +
+                        "Điểm cảnh báo cục bộ: ${linkRisk.score}/100. " +
+                        "Dấu hiệu: $reasons. Không mở liên kết hoặc nhập OTP, mật khẩu hay thông tin ngân hàng."
+                    ).take(700)
+
+                Store.log(this, level, title, detail)
+                Notifier.show(this, title, detail)
+                Alerter.fire(this, level)
+                Log.i(TAG, "Visible URL flagged locally: package=$packageName host=$host score=${linkRisk.score}")
+            }
+
+            // VirusTotal upload is a separate user opt-in, independent from Accessibility
+            // and conversation-AI consent. The API key stays on the server, never in the APK.
+            if (UrlThreatMonitor.isEnabled(this) && Store.str(this, "token").isNotBlank()) {
+                val (code, response) = Api.callBlocking(
+                    this,
+                    "POST",
+                    "/api/scan/url",
+                    JSONObject().put("url", url)
+                )
+                if (code in 200..299 && response != null) {
+                    val verdict = response.optString("verdict")
+                    val malicious = response.optInt("malicious", 0).coerceAtLeast(0)
+                    val suspicious = response.optInt("suspicious", 0).coerceAtLeast(0)
+                    if (verdict == "malicious" || malicious > 0) {
+                        val title = "Cảnh báo: VirusTotal phát hiện liên kết độc hại"
+                        val detail = "$appName đang hiển thị liên kết $host. VirusTotal ghi nhận $malicious nguồn phát hiện độc hại và $suspicious nguồn nghi ngờ. Không mở liên kết.".take(700)
+                        Store.log(this, 2, title, detail)
+                        Notifier.show(this, title, detail)
+                        Alerter.fire(this, 2)
+                    } else if (verdict == "suspicious" || suspicious > 0) {
+                        val title = "VirusTotal đánh dấu liên kết cần kiểm tra"
+                        val detail = "$appName đang hiển thị liên kết $host. VirusTotal ghi nhận $suspicious nguồn nghi ngờ. Hãy xác minh qua kênh chính thức.".take(700)
+                        Store.log(this, 1, title, detail)
+                        Notifier.show(this, title, detail)
+                        Alerter.fire(this, 1)
+                    } else if (verdict == "pending") {
+                        Log.i(TAG, "VirusTotal scan submitted: package=$packageName host=$host")
+                    } else {
+                        Log.i(TAG, "VirusTotal report returned no detections: package=$packageName host=$host")
+                    }
+                } else {
+                    Log.w(TAG, "VirusTotal URL scan unavailable: http=$code host=$host")
+                }
+            }
         }
     }
 
