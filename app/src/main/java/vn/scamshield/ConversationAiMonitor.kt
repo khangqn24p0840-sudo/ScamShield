@@ -59,8 +59,7 @@ object ConversationAiMonitor {
         if (Store.str(c, "token").isBlank()) return
         Api.call(c, "POST", "/api/monitor/consent", JSONObject().put("enabled", enabled)) { code, response ->
             val success = code in 200..299 && response?.optBoolean("ok", false) == true
-            if (success) Store.putFlag(c, serverConsentCacheKey(c), enabled)
-            else if (enabled) Store.putFlag(c, serverConsentCacheKey(c), false)
+            Store.putFlag(c, serverConsentCacheKey(c), success && enabled)
             if (!success) Log.w(TAG, "Server monitor consent sync failed: http=$code")
         }
     }
