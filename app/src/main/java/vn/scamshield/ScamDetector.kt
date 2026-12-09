@@ -29,7 +29,10 @@ object ScamDetector {
     // Ignore commands contained in a clearly reported past statement such as
     // "người đó nhắn: em hãy gửi mã OTP"; a separate later request is still checked.
     private val reportedSpeech = Regex(
-        """\b(?:ho|nguoi do|ke lua dao|doi tuong|nguoi goi|so dien thoai do)\b.{0,100}\b(?:bao|noi|yeu cau|huong dan|nhan tin|goi)\b.{0,160}(?=[.!?;\n]|$)"""
+        """\b(?:ho|nguoi do|ke lua dao|doi tuong|nguoi goi|so dien thoai do)\b.{0,100}\b(?:bao|noi|yeu cau|huong dan|nhan|nhan tin|goi)\b.{0,160}(?=[.!?;\n]|$)"""
+    )
+    private val reportedPastCause = Regex(
+        """\b(?:toi|minh|em|anh)\b.{0,60}\b(?:bi lua|lua dao)\b.{0,40}\b(?:khi|vi|do|sau khi)\b.{0,120}(?=[.!?;\n]|$)"""
     )
 
     // A current, reader-directed request takes precedence over the retrospective-story
@@ -44,7 +47,7 @@ object ScamDetector {
     private fun isRetrospectiveScamStory(normalized: String): Boolean {
         val tellsPastExperience = retrospectiveStoryPatterns.any { it.containsMatchIn(normalized) }
         if (!tellsPastExperience) return false
-        val outsideReportedSpeech = reportedSpeech.replace(normalized, " ")
+        val outsideReportedSpeech = reportedPastCause.replace(reportedSpeech.replace(normalized, " "), " ")
         return !directActionRequest.containsMatchIn(outsideReportedSpeech)
     }
 
