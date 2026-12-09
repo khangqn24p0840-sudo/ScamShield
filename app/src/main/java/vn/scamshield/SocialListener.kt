@@ -219,15 +219,16 @@ class SocialListener : NotificationListenerService() {
         }
 
         if (AiOnlyExperiment.isEnabled(this)) {
-            if (newestIncomingIsNew && newestIncoming != null &&
-                newestIncoming.sender != "Bạn" && newestMonitoredTargetId == null
+            val latestIncoming = newestIncoming
+            if (newestIncomingIsNew && latestIncoming != null &&
+                latestIncoming.sender != "Bạn" && newestMonitoredTargetId == null
             ) {
-                val latestText = conversationContext(conversationKey, newestIncoming.body)
+                val latestText = conversationContext(conversationKey, latestIncoming.body)
                 AiOnlyMessageWorker.enqueue(
                     this,
                     "social",
                     conversationKey,
-                    newestIncoming.sender,
+                    latestIncoming.sender,
                     latestText
                 )
             }
