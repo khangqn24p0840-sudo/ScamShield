@@ -189,8 +189,22 @@ import java.util.Locale
         CardX {
             Text("Thử cảnh báo", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = C.Text)
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                GhostButton("Thử vàng", Modifier.weight(1f), leading = Icons.Rounded.Warning) { Alerter.fire(c, 1) }
-                GhostButton("Thử đỏ", Modifier.weight(1f), leading = Icons.Rounded.Error) { Alerter.fire(c, 2) }
+                GhostButton("Thử vàng", Modifier.weight(1f), leading = Icons.Rounded.Warning) {
+                    Alerter.fire(c, 1)
+                    VoiceAlerter.speakAlert(
+                        c,
+                        "Cảnh báo đáng ngờ",
+                        "Đây là giọng đọc thử mức cảnh báo vàng của ScamShield. Hãy xác minh thông tin qua kênh chính thức."
+                    )
+                }
+                GhostButton("Thử đỏ", Modifier.weight(1f), leading = Icons.Rounded.Error) {
+                    Alerter.fire(c, 2)
+                    VoiceAlerter.speakAlert(
+                        c,
+                        "Cảnh báo nguy hiểm",
+                        "Đây là giọng đọc thử mức cảnh báo đỏ của ScamShield. Hãy dừng lại và kiểm chứng độc lập trước khi làm theo."
+                    )
+                }
             }
         }
         Text("ScamShield VN • phiên bản " + c.packageManager.getPackageInfo(c.packageName, 0).versionName,
