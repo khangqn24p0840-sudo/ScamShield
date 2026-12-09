@@ -38,13 +38,63 @@ object ConversationAiMonitor {
 
     fun setEnabled(c: Context, enabled: Boolean) {
         Store.putFlag(c, ENABLED_KEY, enabled)
-        if (!enabled) {
+        syncServerConsent(c, enabled || AiOnlyExperiment.isEnabled(c))
+        if (!enabled && !AiOnlyExperiment.isEnabled(c)) {
             WorkManager.getInstance(c.applicationContext).cancelAllWorkByTag(WORK_TAG)
             MonitorStore.targets(c).forEach { target ->
                 MonitorStore.conversationKeys(c, target.id).forEach { key ->
                     setPending(c, target.id, key, false)
                 }
             }
+        }
+    }
+
+    private fun serverConsentCacheKey(c: Context): String {
+        val tokenHash = sha256(Store.str(c, "token")).take(16)
+        return "monitor_ai_server_consent_$tokenHash"
+    }
+
+    /** Đồng bộ lựa chọn đồng ý với cờ monitor_settings mà server bắt buộc kiểm tra. */
+    fun syncServerConsent(c: Context, enabled: Boolean) {
+        if (Store.str(c, "token").isBlank()) return
+        Api.call(c, "POST", "/api/monitor/consent", JSONObject().put("enabled", enabled)) { code, response ->
+            val success = code in 200..299 && response?.optBoolean("ok", false) == true
+            if (success) Store.putFlag(c, serverConsentCacheKey(c), enabled)
+            else if (enabled) Store.putFlag(c, serverConsentCacheKey(c), false)
+            if (!success) Log.w(TAG, "Server monitor consent sync failed: http=$code")
+        }
+    }
+
+    /** Gọi trước khi gửi transcript, phòng trường hợp consent async chưa kịp đồng bộ. */
+    fun ensureServerConsentBlocking(c: Context): Boolean {
+        if (Store.str(c, "token").isBlank()) return false
+        val cacheKey = serverConsentCacheKey(c)
+        if (Store.flag(c, cacheKey)) return true
+        val (code, response) = Api.callBlocking(
+            c, "POST", "/api/monitor/consent", JSONObject().put("enabled", true)
+        )
+        val success = code in 200..299 && response?.optBoolean("ok", false) == true
+        Store.putFlag(c, cacheKey, success)
+        if (!success) Log.w(TAG, "Server monitor consent check failed: http=$code")
+        return success
+    }
+
+    /** Bản async dùng cho thao tác phân tích thủ công từ giao diện. */
+    private fun ensureServerConsent(c: Context, onReady: (Boolean) -> Unit) {
+        if (Store.str(c, "token").isBlank()) {
+            onReady(false)
+            return
+        }
+        val cacheKey = serverConsentCacheKey(c)
+        if (Store.flag(c, cacheKey)) {
+            onReady(true)
+            return
+        }
+        Api.call(c, "POST", "/api/monitor/consent", JSONObject().put("enabled", true)) { code, response ->
+            val success = code in 200..299 && response?.optBoolean("ok", false) == true
+            Store.putFlag(c, cacheKey, success)
+            if (!success) Log.w(TAG, "Server monitor consent check failed: http=$code")
+            onReady(success)
         }
     }
 
@@ -217,6 +267,11 @@ object ConversationAiMonitor {
             return QueueResult.RETRY
         }
 
+        if (!ensureServerConsentBlocking(c)) {
+            setPending(c, targetId, conversationKey, true, "Chưa xác nhận được đồng ý phân tích AI trên máy chủ.")
+            return QueueResult.RETRY
+        }
+
         Log.i(TAG, "Auto AI sending: target=$targetId messages=${messages.size}")
         val (code, response) = Api.callBlocking(
             c, "POST", "/api/monitor/conversation", payload
@@ -276,7 +331,12 @@ object ConversationAiMonitor {
             return
         }
 
-        Api.call(c, "POST", "/api/monitor/conversation", payload) { code, response ->
+        ensureServerConsent(c) { consentReady ->
+            if (!consentReady) {
+                onComplete(null, "Chưa xác nhận được đồng ý phân tích AI trên máy chủ.")
+                return@ensureServerConsent
+            }
+            Api.call(c, "POST", "/api/monitor/conversation", payload) { code, response ->
             if (code !in 200..299 || response == null) {
                 val error = response?.optString("error")?.takeIf { it.isNotBlank() }
                     ?: "AI của ScamShield chưa phân tích được cuộc trò chuyện. Hãy thử lại sau."
@@ -303,6 +363,7 @@ object ConversationAiMonitor {
             Store.putStr(c, "monitor_ai_last_analyzed_$id", result.lastMessageTimestamp.toString())
             setPending(c, targetId, conversationKey, false)
             onComplete(result, null)
+            }
         }
     }
 
