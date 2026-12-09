@@ -50,6 +50,9 @@ object ScamDetector {
         Triple("tai khoan.*(khoa|dong bang|tam ngung|bi han che)|xac thuc.*tai khoan", 30, "Dọa khóa/đóng băng tài khoản"),
         Triple("ma xac thuc|ma xac minh|mat khau|so the|cvv", 30, "Hỏi thông tin nhạy cảm"),
         Triple("(gui|doc|cung cap|nhap).{0,24}(ma )?otp|otp.{0,24}(gui|doc|cung cap|nhap)", 45, "Yêu cầu gửi / cung cấp mã OTP"),
+        // Yêu cầu đọc lại/chuyển tiếp một dãy số có thể là OTP dù người gửi không gọi tên OTP.
+        // Chỉ tạo cảnh báo vàng để người dùng xác minh, không kết luận đây là lừa đảo.
+        Triple("(doc|doc giup|doc gium|doc dum|doc ho|doc lai|noi lai|gui lai|chuyen lai).{0,60}(day so|chuoi so|ma so|so vua gui|so moi gui|ma vua gui|so moi nhan)|(day so|chuoi so|ma so|so vua gui|so moi gui|ma vua gui|so moi nhan).{0,60}(doc|doc lai|noi lai|gui lai|chuyen lai)|(?:doc|doc lai|noi lai).{0,25}\\d{4,8}", 30, "Yêu cầu đọc lại / chuyển tiếp dãy số có thể là mã xác thực"),
         Triple("trung thuong|trung giai|nhan qua|qua tang|voucher mien phi", 35, "Lừa trúng thưởng"),
         Triple("viec nhe luong cao|lam nhiem vu|cong tac vien|hoa hong|chot don|tang don|tha tim|like video", 40, "Lừa tuyển việc làm online / nhiệm vụ"),
         Triple("ung tien coc|tien coc|phi nhan viec|dat coc nhan viec|dong phi truoc|viec lam.{0,30}(coc|phi)", 40, "Yêu cầu đặt cọc / đóng phí trước khi nhận việc"),
