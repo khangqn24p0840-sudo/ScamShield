@@ -179,7 +179,7 @@ class ScreenFaceService : Service() {
             FaceBus.cloudStatus = "Cần đăng nhập để gửi khung hình lên AI server."
             return
         }
-        if (cloudUploadInFlight || !observation.faceFound || now - lastCloudSampleAt < 2200L) return
+        if (cloudUploadInFlight || !observation.faceFound || now - lastCloudSampleAt < 1000L) return
 
         if (cloudBatchStartedAt == 0L) cloudBatchStartedAt = now
         val faceRect = Rect(
@@ -197,7 +197,7 @@ class ScreenFaceService : Service() {
         try {
             val faceCrop = Bitmap.createBitmap(bitmap, faceRect.left, faceRect.top, faceRect.width(), faceRect.height())
             crop = faceCrop
-            val maxSide = 480
+            val maxSide = 384
             val scale = min(1.0, maxSide.toDouble() / max(faceCrop.width, faceCrop.height))
             val width = max(1, (faceCrop.width * scale).toInt())
             val height = max(1, (faceCrop.height * scale).toInt())
@@ -206,15 +206,15 @@ class ScreenFaceService : Service() {
             scaled = scaledBitmap
 
             val output = ByteArrayOutputStream()
-            var quality = 76
+            var quality = 72
             var bytes: ByteArray
             do {
                 output.reset()
                 scaledBitmap.compress(Bitmap.CompressFormat.JPEG, quality, output)
                 bytes = output.toByteArray()
                 quality -= 8
-            } while (bytes.size > 400 * 1024 && quality >= 52)
-            if (bytes.isEmpty() || bytes.size > 500 * 1024) return
+            } while (bytes.size > 220 * 1024 && quality >= 40)
+            if (bytes.isEmpty() || bytes.size > 250 * 1024) return
 
             cloudFrames.put(
                 JSONObject()
@@ -224,7 +224,7 @@ class ScreenFaceService : Service() {
             )
             lastCloudSampleAt = now
             FaceBus.cloudStatus = "Đã lấy \${cloudFrames.length()} khung khuôn mặt; đang chuẩn bị gửi AI."
-            if (cloudFrames.length() >= 3 && now - cloudBatchStartedAt >= 4000L) {
+            if (cloudFrames.length() >= 16 && now - cloudBatchStartedAt >= 14_000L) {
                 submitCloudBatch(now)
             }
         } finally {
@@ -235,7 +235,7 @@ class ScreenFaceService : Service() {
 
     @Synchronized
     private fun submitCloudBatch(now: Long) {
-        if (cloudUploadInFlight || cloudFrames.length() < 3) return
+        if (cloudUploadInFlight || cloudFrames.length() < 16) return
         val frames = cloudFrames
         val duration = (now - cloudBatchStartedAt).coerceIn(1000L, 30_000L)
         cloudFrames = JSONArray()
@@ -282,7 +282,7 @@ class ScreenFaceService : Service() {
                     FaceBus.cloudStatus = error
                     android.util.Log.w("ScamShieldFace", error)
                 }
-                if (cloudFrames.length() >= 3) submitCloudBatch(SystemClock.elapsedRealtime())
+                if (cloudFrames.length() >= 16) submitCloudBatch(SystemClock.elapsedRealtime())
             }
         }
     }
