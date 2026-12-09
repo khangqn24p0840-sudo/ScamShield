@@ -252,6 +252,7 @@ object VoiceAlerter {
     private fun beginInitializationLocked() {
         if (ready || initializing || tts != null) return
         initializing = true
+        statusMessage = "Đang khởi tạo bộ đọc tiếng Việt…"
         mainHandler.post { initializeTts() }
     }
 
