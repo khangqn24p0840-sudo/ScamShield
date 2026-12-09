@@ -48,6 +48,19 @@ class SmsReceiver : BroadcastReceiver() {
                 MonitorStore.markSmsTargetRisk(c, from, if (high) 2 else 1, flagReasons)
                 val t = when { recent -> "🚨 Số lạ vừa gọi đã nhắn tin đáng ngờ"; r.level == 2 -> "🚨 Tin nhắn có dấu hiệu LỪA ĐẢO"; else -> "⚠️ Tin nhắn đáng ngờ" }
                 Store.log(c, if (high) 2 else 1, "$t từ $from", body)
+                if (recent || blocked) {
+                    FloatingSafetyStatus.updateAlert(
+                        c, if (high) 2 else 1,
+                        flagReasons.joinToString(" · "),
+                        "SMS bảo vệ"
+                    )
+                } else {
+                    FloatingSafetyStatus.updateLocal(
+                        c, r.score,
+                        r.reasons.joinToString(" · ").ifBlank { "Tin nhắn vừa quét." },
+                        "SMS tại máy"
+                    )
+                }
                 val advice = if (recent) " Số này vừa gọi cho bạn – nên CHẶN ngay, không bấm link." else " Không bấm link, không cung cấp OTP."
                 Notifier.show(c, t, "Từ $from: " + r.reasons.joinToString(", ") + "." + advice, from.takeIf { Store.digits(it).length >= 7 })
                 Alerter.fire(c, if (high) 2 else 1)
