@@ -257,7 +257,7 @@ class ChatAccessibilityService : AccessibilityService() {
                     recentlyScannedLinks,
                     cacheKey,
                     SystemClock.elapsedRealtime(),
-                    6 * 60 * 60 * 1000L
+                    15 * 60 * 1000L
                 )
             ) continue
 
