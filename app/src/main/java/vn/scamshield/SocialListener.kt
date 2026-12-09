@@ -225,7 +225,7 @@ class SocialListener : NotificationListenerService() {
                 val latestText = conversationContext(conversationKey, newestIncoming.body)
                 AiOnlyMessageWorker.enqueue(
                     this,
-                    "notification",
+                    "social",
                     conversationKey,
                     newestIncoming.sender,
                     latestText
