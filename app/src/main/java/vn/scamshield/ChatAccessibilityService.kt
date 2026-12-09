@@ -54,6 +54,10 @@ class ChatAccessibilityService : AccessibilityService() {
         fun refreshPackageFilter(c: Context) {
             activeService?.updatePackageFilter()
         }
+
+        fun refreshFloatingStatusWidget(c: Context) {
+            activeService?.refreshFloatingStatusWidget()
+        }
     }
 
     private data class VisibleText(
@@ -77,11 +81,23 @@ class ChatAccessibilityService : AccessibilityService() {
     @Volatile private var activeVisitPackage: String? = null
     @Volatile private var activeVisitConversationKey: String? = null
     private var pendingScan: Runnable? = null
+    private var floatingStatusWidget: SafetyStatusFloatingWidget? = null
 
     override fun onServiceConnected() {
         super.onServiceConnected()
         activeService = this
         updatePackageFilter()
+        refreshFloatingStatusWidget()
+    }
+
+    private fun refreshFloatingStatusWidget() {
+        if (FloatingSafetyWidget.isEnabled(this)) {
+            if (floatingStatusWidget == null) floatingStatusWidget = SafetyStatusFloatingWidget(this)
+            floatingStatusWidget?.show()
+        } else {
+            floatingStatusWidget?.hide()
+            floatingStatusWidget = null
+        }
     }
 
     fun updatePackageFilter() {
@@ -605,6 +621,8 @@ class ChatAccessibilityService : AccessibilityService() {
 
     override fun onDestroy() {
         pendingScan?.let(mainHandler::removeCallbacks)
+        floatingStatusWidget?.hide()
+        floatingStatusWidget = null
         if (activeService === this) activeService = null
         scanner.shutdownNow()
         super.onDestroy()
