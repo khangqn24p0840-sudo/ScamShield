@@ -6,7 +6,7 @@
 1a. `ChatAccessibilityService` là luồng riêng: sau khi người dùng bật chế độ quét chung và cấp quyền Trợ năng Android, nó đọc node văn bản không phải ô nhập đang hiển thị ở các ứng dụng nhắn tin/mạng xã hội trong danh sách hỗ trợ. Nó không chụp màn hình, không đọc ô nhập/mật khẩu và không truy cập dữ liệu ẩn của ứng dụng.
 2. Trên Android 11 trở lên, nếu thông báo dùng `Notification.MessagingStyle`, ứng dụng tách các tin có người gửi và dấu thời gian. Android cũ hoặc ứng dụng không dùng kiểu thông báo này sẽ dùng nội dung văn bản thông báo làm phương án dự phòng.
 3. `MonitorStore` lưu tin trong SQLite cục bộ. Hồ sơ theo dõi thủ công vẫn khớp theo người gửi/nhóm người dùng đã thêm. Riêng Accessibility tự tạo hồ sơ nội bộ theo package + tiêu đề chat nhận diện được; người dùng không phải chọn ứng dụng hoặc người gửi. Những hồ sơ này xuất hiện riêng trong giao diện để xem kết quả hoặc xóa dữ liệu.
-4. Bộ quy tắc và TFLite vẫn phân tích cục bộ khi thông báo đến.
+4. Bộ quy tắc và TFLite vẫn phân tích cục bộ khi có tin từ thông báo hoặc văn bản mới được đọc qua Accessibility.
 5. AI cloud mặc định tắt. Người dùng phải đăng nhập, bật công tắc **ScamShield tự động hiểu ngữ cảnh** và xác nhận đồng ý riêng. Khi bật, cả tin trong hồ sơ theo dõi thủ công và văn bản mới thu được từ Accessibility đều có thể được gom theo đúng thread, chờ khoảng 15 giây rồi gửi tối đa 12 tin gần nhất. Luồng Accessibility chỉ gửi khi nhận diện được tiêu đề chat ổn định; nếu không, nó bỏ qua để tránh trộn nhiều cuộc trò chuyện. Có giới hạn 45 giây cho từng thread và giới hạn tần suất phía server.
 6. Ứng dụng gọi endpoint `POST /api/monitor/conversation`. APK không đóng gói model cloud; việc chọn model/provider và cấu hình khóa nằm ở server. Khi đổi model, server cần tiếp tục nhận cùng payload và trả về các trường kết quả mà app sử dụng. Server không lưu transcript theo hợp đồng hiện tại; app lưu kết quả phân tích/bộ nhớ trên thiết bị.
 7. Nút phân tích thủ công trong Theo dõi chat vẫn hoạt động, dùng cùng endpoint và cùng thread gần nhất.
@@ -25,7 +25,7 @@
 
 Endpoint yêu cầu đăng nhập, tối đa 12 tin/6.000 ký tự, có giới hạn tần suất và trả về điểm rủi ro, mức độ, tóm tắt, bằng chứng, khuyến nghị và độ tin cậy. Transcript không được lưu trên server.
 
-Server hiện tại đọc `message` và `history` (mỗi mục lịch sử có `role` và `text`). Không gửi trường `messages` theo định dạng của một phiên bản server khác. Máy chủ phải có route `/api/chat`, tài khoản cần đăng nhập và nhà cung cấp AI/Gemini phải được cấu hình.
+Đối với endpoint hội thoại, ứng dụng gửi `messages` (mỗi phần tử có `sender`, `text`, `timestamp`) cùng `memory`. Không dùng schema của endpoint chatbot `/api/chat` cho luồng này. Khi thay hoặc mua model AI, phần server phải tiếp tục nhận payload này và trả tối thiểu `risk_score` cùng `summary`; các trường `evidence`, `recommended_action`, `confidence` và `conversation_memory` được dùng khi có.
 
 ## Giới hạn và quyền riêng tư
 
