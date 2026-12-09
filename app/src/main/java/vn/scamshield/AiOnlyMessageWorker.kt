@@ -134,6 +134,7 @@ class AiOnlyMessageWorker(
             val safeText = redactSensitiveText(text).take(3_500)
             if (safeText.isBlank()) return
 
+            val observedAt = System.currentTimeMillis()
             val payload = JSONObject().put(
                 "messages",
                 JSONArray().put(
@@ -142,12 +143,12 @@ class AiOnlyMessageWorker(
                         .put("sender_role", "OTHER")
                         .put("sender_confidence", 1.0)
                         .put("source", source)
-                        .put("timestamp", System.currentTimeMillis())
+                        .put("timestamp", observedAt)
                         .put("text", safeText)
                 )
             )
             val threadHash = sha256("$source|$conversationKey").take(28)
-            val eventHash = sha256("$source|$conversationKey|$safeText")
+            val eventHash = sha256("$source|$conversationKey|$safeText|$observedAt")
             val request = OneTimeWorkRequestBuilder<AiOnlyMessageWorker>()
                 .setInputData(
                     workDataOf(
