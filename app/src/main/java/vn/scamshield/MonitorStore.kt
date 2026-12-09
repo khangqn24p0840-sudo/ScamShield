@@ -851,7 +851,9 @@ object MonitorStore {
                     riskScore = cursor.getInt(9),
                     riskLevel = cursor.getString(10),
                     riskReasons = runCatching { JSONArray(cursor.getString(11)) }.getOrElse { JSONArray() }
-                        .let { array -> (0 until array.length()).mapNotNull { index -> array.optString(index).takeIf(String::isNotBlank) } }
+                        .let { array -> (0 until array.length()).mapNotNull { index -> array.optString(index).takeIf(String::isNotBlank) } },
+                    senderRole = cursor.getString(12),
+                    senderConfidence = cursor.getDouble(13)
                 )
             }
         }
