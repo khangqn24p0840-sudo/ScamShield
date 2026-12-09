@@ -216,30 +216,34 @@ class ChatAccessibilityService : AccessibilityService() {
                     }
                 }
 
-                // Keep the existing on-device rules + TFLite assessment and immediate warning.
-                val risk = ScamDetector.analyzeConversation(transcript)
-                if (risk.level < 1) return@execute
-                val eventId = AppChatMonitor.newEventId()
-                val appName = SocialListener.apps[packageName] ?: "ứng dụng nhắn tin"
-                val warning = ScamWarningCopy.fromReasons(risk.reasons)
-                val titleText = warning.title
-                val senderName = findLikelySenderName(snapshot)
-                val detail = ("Trên " + appName + ": " + warning.message).take(700)
-                Store.log(this, if (risk.level >= 2) 2 else 1, titleText, detail)
-                Store.putStr(this, "last_chat_review_event", eventId)
-                Notifier.show(
-                    this,
-                    titleText,
-                    detail,
-                    feedbackEventId = eventId,
-                    feedbackCategory = risk.reasons.take(3).joinToString("|"),
-                    feedbackConfidence = if (risk.level >= 2) "HIGH" else "MEDIUM",
-                    chatAlert = true,
-                    chatSenderName = senderName,
-                    chatRiskLevel = risk.level,
-                    chatAnnouncement = warning.message
-                )
-                Alerter.fire(this, risk.level)
+                if (!AiOnlyExperiment.isEnabled(this)) {
+                    // Normal mode: on-device rules + TFLite give immediate warnings.
+                    val risk = ScamDetector.analyzeConversation(transcript)
+                    if (risk.level < 1) return@execute
+                    val eventId = AppChatMonitor.newEventId()
+                    val appName = SocialListener.apps[packageName] ?: "ứng dụng nhắn tin"
+                    val warning = ScamWarningCopy.fromReasons(risk.reasons)
+                    val titleText = warning.title
+                    val senderName = findLikelySenderName(snapshot)
+                    val detail = ("Trên " + appName + ": " + warning.message).take(700)
+                    Store.log(this, if (risk.level >= 2) 2 else 1, titleText, detail)
+                    Store.putStr(this, "last_chat_review_event", eventId)
+                    Notifier.show(
+                        this,
+                        titleText,
+                        detail,
+                        feedbackEventId = eventId,
+                        feedbackCategory = risk.reasons.take(3).joinToString("|"),
+                        feedbackConfidence = if (risk.level >= 2) "HIGH" else "MEDIUM",
+                        chatAlert = true,
+                        chatSenderName = senderName,
+                        chatRiskLevel = risk.level,
+                        chatAnnouncement = warning.message
+                    )
+                    Alerter.fire(this, risk.level)
+                } else {
+                    Log.i(TAG, "AI-only experiment: local rule/TFLite chat warning path skipped")
+                }
             }
         }
     }
