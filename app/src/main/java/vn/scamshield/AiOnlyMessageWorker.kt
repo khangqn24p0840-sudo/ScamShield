@@ -93,6 +93,12 @@ class AiOnlyMessageWorker(
             }
 
             val score = response.optInt("risk_score", 0).coerceIn(0, 100)
+            val sourceLabel = inputData.getString(KEY_SOURCE_LABEL).orEmpty()
+            val summary = response.optString("summary").take(600)
+                .ifBlank { "AI nhận thấy nội dung cần được kiểm tra." }
+            FloatingSafetyStatus.updateAi(
+                c, score, summary, sourceLabel.ifBlank { "AI tin nhắn" }
+            )
             if (score < 35) return Result.success()
 
             val eventKey = inputData.getString(KEY_EVENT_KEY).orEmpty()
@@ -102,10 +108,7 @@ class AiOnlyMessageWorker(
             Store.putFlag(c, notifiedKey, true)
 
             val high = score >= 70
-            val sourceLabel = inputData.getString(KEY_SOURCE_LABEL).orEmpty()
             val sender = inputData.getString(KEY_SENDER).orEmpty()
-            val summary = response.optString("summary").take(600)
-                .ifBlank { "AI nhận thấy nội dung cần được kiểm tra." }
             val evidenceJson = response.optJSONArray("evidence") ?: JSONArray()
             val evidence = (0 until evidenceJson.length())
                 .mapNotNull { evidenceJson.optString(it).takeIf { item -> item.isNotBlank() } }
@@ -132,6 +135,7 @@ class AiOnlyMessageWorker(
             }
             Notifier.show(c, title, details, speechText = spoken)
             Store.log(c, if (high) 2 else 1, title, details)
+            FloatingSafetyStatus.updateAi(c, score, summary, sourceLabel.ifBlank { "AI tin nhắn" })
             Alerter.fire(c, if (high) 2 else 1)
             Log.i(TAG, "AI-only message alert raised: score=$score source=$sourceLabel")
             Result.success()
