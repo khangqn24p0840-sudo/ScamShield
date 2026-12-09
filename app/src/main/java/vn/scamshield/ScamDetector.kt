@@ -32,7 +32,7 @@ object ScamDetector {
         """\b(?:ho|nguoi do|ke lua dao|doi tuong|nguoi goi|so dien thoai do)\b.{0,100}\b(?:bao|noi|yeu cau|huong dan|nhan|nhan tin|goi)\b.{0,160}(?=[.!?;\n]|$)"""
     )
     private val reportedPastCause = Regex(
-        """\b(?:toi|minh|em|anh)\b.{0,60}\b(?:bi lua|lua dao)\b.{0,40}\b(?:khi|vi|do|sau khi)\b.{0,120}(?=[.!?;\n]|$)"""
+        """(?:\b(?:toi|minh|em|anh)\b.{0,60}\b(?:bi lua|lua dao)\b.{0,40}\b(?:khi|vi|do|sau khi)\b.{0,120}|\btoi\s+da\s+(?:chuyen|gui|cung cap|nhap)\b.{0,100})(?=[.!?;\n]|$)"""
     )
 
     // A current, reader-directed request takes precedence over the retrospective-story
@@ -40,7 +40,7 @@ object ScamDetector {
     private val directActionRequest = Regex(
         """(?:\b(?:ban|em|anh|chi|quy khach)\s+(?:(?:oi|hay|vui long|can|nho|giup)\s+)?(?:gui|doc|cung cap|nhap|chuyen|tai|cai dat|bam|quet)\b|""" +
             """\b(?:hay|vui long|de nghi|can)\s+(?:ban\s+)?(?:gui|doc|cung cap|nhap|chuyen|tai|cai dat|bam|quet)\b|""" +
-            """\b(?:gui|doc|cung cap|nhap|chuyen)\b.{0,35}\b(?:cho toi|cho anh|cho em|cho minh)\b|""" +
+            """\b(?:gui|doc|cung cap|nhap|chuyen)\b.{0,35}\b(?:toi|anh|em|minh|cho toi|cho anh|cho em|cho minh)\b|""" +
             """\b(?:toi|minh|nguoi gui)\s+(?:can|muon|nho|yeu cau)\s+(?:ban|em|anh|chi)\b.{0,50}\b(?:gui|doc|cung cap|nhap|chuyen|tai|cai dat|bam)\b)"""
     )
 
