@@ -39,6 +39,7 @@ object VoiceAlerter {
     private var ready = false
     private var initializing = false
     @Volatile private var statusMessage = "Chưa khởi tạo bộ đọc tiếng Việt"
+    private val attemptedEngines = LinkedHashSet<String>()
     private var pendingAnnouncement: String? = null
     private var pendingPriority = -1
 
@@ -252,11 +253,12 @@ object VoiceAlerter {
     private fun beginInitializationLocked() {
         if (ready || initializing || tts != null) return
         initializing = true
+        attemptedEngines.clear()
         statusMessage = "Đang khởi tạo bộ đọc tiếng Việt…"
-        mainHandler.post { initializeTts() }
+        mainHandler.post { initializeTts(null) }
     }
 
-    private fun initializeTts() {
+    private fun initializeTts(engineName: String?) {
         val context = synchronized(lock) { appContext }
         if (context == null) {
             synchronized(lock) { initializing = false }
@@ -265,11 +267,18 @@ object VoiceAlerter {
         }
 
         try {
-            val created = TextToSpeech(context.applicationContext) { status ->
-                mainHandler.post { completeInitialization(status) }
+            val created = if (engineName.isNullOrBlank()) {
+                TextToSpeech(context.applicationContext) { status ->
+                    mainHandler.post { completeInitialization(status, null) }
+                }
+            } else {
+                synchronized(lock) { attemptedEngines.add(engineName) }
+                TextToSpeech(context.applicationContext, { status ->
+                    mainHandler.post { completeInitialization(status, engineName) }
+                }, engineName)
             }
             synchronized(lock) {
-                tts?.shutdown()
+                tts?.takeIf { it !== created }?.shutdown()
                 tts = created
             }
             Log.i(TAG, "TextToSpeech engine binding started")
@@ -284,7 +293,7 @@ object VoiceAlerter {
         }
     }
 
-    private fun completeInitialization(status: Int) {
+    private fun completeInitialization(status: Int, requestedEngineName: String?) {
         synchronized(lock) {
             val engine = tts
             if (engine == null) {
@@ -294,11 +303,12 @@ object VoiceAlerter {
             }
 
             if (status != TextToSpeech.SUCCESS) {
+                if (tryNextVietnameseEngineLocked(engine, requestedEngineName)) return
                 initializing = false
                 ready = false
                 tts = null
                 engine.shutdown()
-                statusMessage = "Dịch vụ Text-to-Speech trên máy không khởi động được (mã $status)."
+                statusMessage = "Không khởi động được bộ đọc mặc định hoặc các engine thay thế."
                 Log.e(TAG, "TextToSpeech initialization failed: " + status)
                 return
             }
@@ -309,17 +319,19 @@ object VoiceAlerter {
                     Log.w(TAG, "TTS engine did not accept speech audio attributes")
                 }
 
-                Log.i(TAG, "TTS mặc định=${engine.defaultEngine}; các engine đã cài=${engine.engines.map { it.name }}")
+                val activeEngineName = requestedEngineName ?: engine.defaultEngine
+                Log.i(TAG, "TTS engine=$activeEngineName; các engine đã cài=${engine.engines.map { it.name }}")
                 var languageResult = engine.setLanguage(Locale("vi", "VN"))
                 if (languageResult < TextToSpeech.LANG_AVAILABLE) {
                     languageResult = engine.setLanguage(Locale("vi"))
                 }
                 if (languageResult < TextToSpeech.LANG_AVAILABLE) {
+                    if (tryNextVietnameseEngineLocked(engine, requestedEngineName)) return
                     initializing = false
                     ready = false
                     tts = null
                     engine.shutdown()
-                    statusMessage = "Engine TTS mặc định chưa có dữ liệu tiếng Việt. Hãy chọn engine khác hoặc cài giọng tiếng Việt trong cài đặt TTS."
+                    statusMessage = "Không có engine TTS nào đã cài hỗ trợ tiếng Việt. Hãy cài dữ liệu giọng Việt trong cài đặt TTS."
                     Log.e(TAG, "Vietnamese TTS voice is not installed or supported")
                     return
                 }
@@ -349,7 +361,7 @@ object VoiceAlerter {
 
                 ready = true
                 initializing = false
-                statusMessage = "Sẵn sàng đọc tiếng Việt bằng ${engine.defaultEngine ?: "engine mặc định"}."
+                statusMessage = "Sẵn sàng đọc tiếng Việt bằng ${activeEngineName ?: "engine mặc định"}."
                 Log.i(TAG, "Vietnamese TextToSpeech is ready; languageResult=$languageResult")
                 val pending = pendingAnnouncement
                 pendingAnnouncement = null
@@ -370,6 +382,41 @@ object VoiceAlerter {
         }
     }
 
+    /**
+     * Thử engine khác nếu engine mặc định không có giọng Việt; ưu tiên Google TTS nếu đã cài.
+     * Chỉ dùng engine có sẵn trên thiết bị, không tải hay gửi dữ liệu ra ngoài.
+     */
+    private fun tryNextVietnameseEngineLocked(
+        currentEngine: TextToSpeech,
+        requestedEngineName: String?
+    ): Boolean {
+        val currentName = requestedEngineName ?: currentEngine.defaultEngine
+        if (!currentName.isNullOrBlank()) attemptedEngines.add(currentName)
+        val names = runCatching { currentEngine.engines.map { it.name } }.getOrDefault(emptyList())
+        val next = names
+            .filter { it.isNotBlank() && it !in attemptedEngines }
+            .sortedBy {
+                when {
+                    it.contains("google", ignoreCase = true) -> 0
+                    it.contains("samsung", ignoreCase = true) -> 1
+                    else -> 2
+                }
+            }
+            .firstOrNull() ?: return false
+
+        return try {
+            Log.w(TAG, "Engine $currentName không hỗ trợ tiếng Việt; thử $next")
+            statusMessage = "Engine hiện tại thiếu tiếng Việt; đang thử engine khác…"
+            currentEngine.shutdown()
+            if (tts === currentEngine) tts = null
+            initializing = true
+            initializeTts(next)
+            true
+        } catch (error: Exception) {
+            Log.e(TAG, "Không thể chuyển sang TTS engine $next", error)
+            false
+        }
+    }
     /**
      * Dùng luồng Media cho lời cảnh báo để âm lượng đa phương tiện điều khiển
      * được giọng nói nhất quán trên Android và các máy Samsung.
