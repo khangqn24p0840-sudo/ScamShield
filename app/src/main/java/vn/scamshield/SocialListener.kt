@@ -218,6 +218,24 @@ class SocialListener : NotificationListenerService() {
             }
         }
 
+        if (AiOnlyExperiment.isEnabled(this)) {
+            if (newestIncomingIsNew && newestIncoming != null &&
+                newestIncoming.sender != "Bạn" && newestMonitoredTargetId == null
+            ) {
+                val latestText = conversationContext(conversationKey, newestIncoming.body)
+                AiOnlyMessageWorker.enqueue(
+                    this,
+                    "notification",
+                    conversationKey,
+                    newestIncoming.sender,
+                    latestText
+                )
+            }
+            // Tracked conversations were already queued through ConversationAiMonitor above.
+            // The local keyword/rule warning path is intentionally bypassed in this experiment.
+            return
+        }
+
         // Ghép tối đa 8 tin mới nhất trong 5 phút của đúng cuộc trò chuyện để không bỏ sót dấu hiệu chia nhỏ.
         val newest = newestIncoming
         if (newestIncomingIsNew && newest != null && newest.sender != "Bạn") {
