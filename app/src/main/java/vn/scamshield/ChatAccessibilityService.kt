@@ -265,6 +265,12 @@ class ChatAccessibilityService : AccessibilityService() {
                         chatAnnouncement = warning.message
                     )
                     Alerter.fire(this, risk.level)
+                    FloatingSafetyStatus.updateLocal(
+                        this,
+                        risk.score,
+                        risk.reasons.joinToString(" · "),
+                        "Phân tích chat tại máy"
+                    )
                 } else {
                     Log.i(TAG, "AI-only experiment: local rule/TFLite chat warning path skipped")
                 }
@@ -326,6 +332,10 @@ class ChatAccessibilityService : AccessibilityService() {
                 Store.log(this, level, title, detail)
                 Notifier.show(this, title, detail)
                 Alerter.fire(this, level)
+                FloatingSafetyStatus.updateLocal(
+                    this, linkRisk.score, linkRisk.reasons.joinToString(" · "),
+                    "Kiểm tra link tại máy"
+                )
                 Log.i(TAG, "Visible URL flagged locally: package=$packageName host=$host score=${linkRisk.score}")
             }
 
@@ -346,12 +356,14 @@ class ChatAccessibilityService : AccessibilityService() {
                         val title = "Cảnh báo: VirusTotal phát hiện liên kết độc hại"
                         val detail = "$appName đang hiển thị liên kết $host. VirusTotal ghi nhận $malicious nguồn phát hiện độc hại và $suspicious nguồn nghi ngờ. Không mở liên kết.".take(700)
                         Store.log(this, 2, title, detail)
+                        FloatingSafetyStatus.updateAlert(this, 2, detail, "VirusTotal")
                         Notifier.show(this, title, detail)
                         Alerter.fire(this, 2)
                     } else if (verdict == "suspicious" || suspicious > 0) {
                         val title = "VirusTotal đánh dấu liên kết cần kiểm tra"
                         val detail = "$appName đang hiển thị liên kết $host. VirusTotal ghi nhận $suspicious nguồn nghi ngờ. Hãy xác minh qua kênh chính thức.".take(700)
                         Store.log(this, 1, title, detail)
+                        FloatingSafetyStatus.updateAlert(this, 1, detail, "VirusTotal")
                         Notifier.show(this, title, detail)
                         Alerter.fire(this, 1)
                     } else if (verdict == "pending") {
