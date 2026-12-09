@@ -447,6 +447,15 @@ class ListenService : Service() {
         }
 
         val result = ScamDetector.analyze(fullText)
+        FloatingSafetyStatus.updateCall(
+            this,
+            result.score,
+            result.live,
+            result.reasons.joinToString(" · ").ifBlank {
+                "Chưa thấy dấu hiệu rủi ro nổi bật trong lời thoại vừa nhận dạng."
+            },
+            "Lời thoại cuộc gọi tại máy"
+        )
         if (result.live >= 1 && result.live > bestRiskLevel) {
             bestRiskLevel = result.live
             Alerter.fire(this, result.live)
@@ -565,6 +574,14 @@ class ListenService : Service() {
                 } else {
                     aiBestRiskLevel = maxOf(aiBestRiskLevel, level)
                 }
+                FloatingSafetyStatus.updateAi(
+                    this,
+                    score,
+                    response.optString("summary").take(600).ifBlank {
+                        "AI đã phân tích lời thoại cuộc gọi."
+                    },
+                    "AI phân tích cuộc gọi"
+                )
                 updateForegroundNotification(
                     if (level >= 1) "AI server đã phân tích lời thoại; có dấu hiệu cần kiểm tra."
                     else "AI server đã phân tích ngữ cảnh lời thoại gần đây."
