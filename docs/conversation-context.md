@@ -7,6 +7,7 @@
 2. Trên Android 11 trở lên, nếu thông báo dùng `Notification.MessagingStyle`, ứng dụng tách các tin có người gửi và dấu thời gian. Android cũ hoặc ứng dụng không dùng kiểu thông báo này sẽ dùng nội dung văn bản thông báo làm phương án dự phòng.
 3. `MonitorStore` lưu tin trong SQLite cục bộ. Hồ sơ theo dõi thủ công vẫn khớp theo người gửi/nhóm người dùng đã thêm. Riêng Accessibility tự tạo hồ sơ nội bộ theo package + tiêu đề chat nhận diện được; người dùng không phải chọn ứng dụng hoặc người gửi. Những hồ sơ này xuất hiện riêng trong giao diện để xem kết quả hoặc xóa dữ liệu.
 4. Bộ quy tắc và TFLite vẫn phân tích cục bộ khi có tin từ thông báo hoặc văn bản mới được đọc qua Accessibility.
+4a. Khi có văn bản mới, Accessibility trích các URL `http(s)://`/`www.` đang hiển thị và chạy `linkCheck` cục bộ ngay, không cần mở hoặc bấm vào liên kết. URL được chống quét lặp trong bộ nhớ tạm; chỉ liên kết có điểm cảnh báo đủ cao mới tạo cảnh báo. Đây là heuristic trên thiết bị, chưa phải kết quả VirusTotal.
 5. AI cloud mặc định tắt. Người dùng phải đăng nhập, bật công tắc **ScamShield tự động hiểu ngữ cảnh** và xác nhận đồng ý riêng. Khi bật, cả tin trong hồ sơ theo dõi thủ công và văn bản mới thu được từ Accessibility đều có thể được gom theo đúng thread, chờ khoảng 15 giây rồi gửi tối đa 12 tin gần nhất. Luồng Accessibility chỉ gửi khi nhận diện được tiêu đề chat ổn định; nếu không, nó bỏ qua để tránh trộn nhiều cuộc trò chuyện. Có giới hạn 45 giây cho từng thread và giới hạn tần suất phía server.
 6. Ứng dụng gọi endpoint `POST /api/monitor/conversation`. APK không đóng gói model cloud; việc chọn model/provider và cấu hình khóa nằm ở server. Khi đổi model, server cần tiếp tục nhận cùng payload và trả về các trường kết quả mà app sử dụng. Server không lưu transcript theo hợp đồng hiện tại; app lưu kết quả phân tích/bộ nhớ trên thiết bị.
 7. Nút phân tích thủ công trong Theo dõi chat vẫn hoạt động, dùng cùng endpoint và cùng thread gần nhất.
@@ -30,6 +31,8 @@ Endpoint yêu cầu đăng nhập, tối đa 12 tin/6.000 ký tự, có giới h
 ## Giới hạn và quyền riêng tư
 
 - Nội dung mạng xã hội chỉ có thể được thu thập khi xuất hiện trong thông báo; không đảm bảo có tin nhắn đã gửi, tin bị ẩn, media, hoặc toàn bộ lịch sử.
+- Quét URL trong chat hiện chỉ nhận dạng chuỗi liên kết hiện rõ trong node văn bản; URL bị rút gọn/ẩn trong nút, hình ảnh hoặc nội dung webview không có text node có thể bị bỏ sót. Bộ `linkCheck` chỉ đánh giá dấu hiệu bề ngoài, chưa truy vấn VirusTotal.
+- AI server chỉ nhận transcript hội thoại theo cơ chế đồng ý riêng; chưa có endpoint VirusTotal được xác minh trong source backend hiện có. Không gửi khóa VirusTotal trong APK.
 - Khóa nhận diện thread ưu tiên shortcut ID, sau đó dùng tiêu đề hội thoại/tiêu đề thông báo. Nếu ứng dụng nguồn không cung cấp định danh ổn định, một số thread có thể vẫn bị gộp hoặc thiếu dữ liệu.
 - Cảnh báo cục bộ vẫn chạy trên thiết bị. Nội dung chỉ được gửi tới server/nhà cung cấp AI sau khi người dùng bật riêng tính năng tự động hiểu ngữ cảnh và đã đăng nhập.
 - Không gửi OTP, mật khẩu, mã khôi phục, số thẻ, thông tin đăng nhập hoặc dữ liệu riêng tư không cần thiết. Mô hình có thể sai; luôn xem kết quả là chỉ báo chứ không phải kết luận.
