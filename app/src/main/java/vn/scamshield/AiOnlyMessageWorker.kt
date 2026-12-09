@@ -22,12 +22,29 @@ import java.util.concurrent.TimeUnit
  */
 object AiOnlyExperiment {
     private const val ENABLED_KEY = "ai_only_message_alerts_experiment"
+    private const val CONSENT_TOKEN_HASH_KEY = "ai_only_message_alerts_consent_token_hash"
     const val WORK_TAG = "scamshield-ai-only-message"
 
-    fun isEnabled(c: Context): Boolean = Store.flag(c, ENABLED_KEY)
+    private fun currentTokenHash(c: Context): String {
+        val token = Store.str(c, "token")
+        if (token.isBlank()) return ""
+        return MessageDigest.getInstance("SHA-256")
+            .digest(token.toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it.toInt() and 0xff) }
+            .take(24)
+    }
+
+    fun isEnabled(c: Context): Boolean {
+        if (!Store.flag(c, ENABLED_KEY)) return false
+        val current = currentTokenHash(c)
+        return current.isNotBlank() && Store.str(c, CONSENT_TOKEN_HASH_KEY) == current
+    }
 
     fun setEnabled(c: Context, enabled: Boolean) {
+        val current = currentTokenHash(c)
+        if (enabled && current.isBlank()) return
         Store.putFlag(c, ENABLED_KEY, enabled)
+        Store.putStr(c, CONSENT_TOKEN_HASH_KEY, if (enabled) current else "")
         ConversationAiMonitor.syncServerConsent(
             c,
             enabled || Store.flag(c, "chat_monitor_gemini_auto")
