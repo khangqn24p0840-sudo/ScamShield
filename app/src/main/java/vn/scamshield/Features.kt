@@ -135,7 +135,18 @@ import kotlinx.coroutines.delay
         Text("Dán nội dung tin nhắn, lời thoại hoặc link nghi ngờ. Phân tích nhanh chạy ngay trong máy, không gửi đi đâu.",
             fontSize = 13.sp, color = C.Sub, lineHeight = 18.sp)
         OutlinedTextField(text, { text = it }, Modifier.fillMaxWidth(), placeholder = { Text("Dán nội dung nghi ngờ vào đây…") }, minLines = 4)
-        GoldButton("Phân tích nhanh (trong máy)", enabled = text.isNotBlank(), leading = Icons.Rounded.Bolt) { res = ScamDetector.analyze(text) }
+        GoldButton("Phân tích nhanh (trong máy)", enabled = text.isNotBlank(), leading = Icons.Rounded.Bolt) {
+            val result = ScamDetector.analyze(text)
+            res = result
+            FloatingSafetyStatus.updateLocal(
+                c,
+                result.score,
+                result.reasons.joinToString(" · ").ifBlank {
+                    "Chưa thấy dấu hiệu rủi ro nổi bật trong nội dung vừa kiểm tra."
+                },
+                "Kiểm tra tin nhắn tại máy"
+            )
+        }
         res?.let { ResultCard(it) }
         GhostButton("Phân tích sâu bằng AI (cần đăng nhập)", leading = Icons.Rounded.Psychology) { open("ai") }
     }
@@ -450,6 +461,16 @@ fun linkCheck(u: String): Result {
                 }
                 val parsedUrl = Uri.parse(normalizedUrl)
                 lr = linkCheck(normalizedUrl)
+                lr?.let { localResult ->
+                    FloatingSafetyStatus.updateLocal(
+                        c,
+                        localResult.score,
+                        localResult.reasons.joinToString(" · ").ifBlank {
+                            "Chưa thấy chỉ báo bất thường nổi bật trong URL vừa kiểm tra."
+                        },
+                        "Kiểm tra link tại máy"
+                    )
+                }
                 virusTotalMessage = ""
                 if (parsedUrl.scheme?.lowercase(Locale.ROOT) !in setOf("http", "https") ||
                     parsedUrl.host.isNullOrBlank()
@@ -469,10 +490,22 @@ fun linkCheck(u: String): Result {
                             val malicious = response.optInt("malicious", 0).coerceAtLeast(0)
                             val suspicious = response.optInt("suspicious", 0).coerceAtLeast(0)
                             virusTotalMessage = when {
-                                verdict == "malicious" || malicious > 0 ->
+                                verdict == "malicious" || malicious > 0 -> {
+                                    FloatingSafetyStatus.updateAlert(
+                                        c, 2,
+                                        "VirusTotal ghi nhận $malicious nguồn độc hại và $suspicious nguồn nghi ngờ trên URL vừa kiểm tra.",
+                                        "VirusTotal"
+                                    )
                                     "VirusTotal phát hiện nguy cơ: $malicious nguồn đánh dấu độc hại, $suspicious nguồn nghi ngờ. Không mở link."
-                                verdict == "suspicious" || suspicious > 0 ->
+                                }
+                                verdict == "suspicious" || suspicious > 0 -> {
+                                    FloatingSafetyStatus.updateAlert(
+                                        c, 1,
+                                        "VirusTotal ghi nhận $suspicious nguồn nghi ngờ trên URL vừa kiểm tra.",
+                                        "VirusTotal"
+                                    )
                                     "VirusTotal đánh dấu cần thận trọng: $suspicious nguồn nghi ngờ. Hãy xác minh qua kênh chính thức."
+                                }
                                 verdict == "pending" ->
                                     "VirusTotal đã nhận yêu cầu phân tích URL. Kết quả hiện đang chờ xử lý; chưa thể kết luận an toàn."
                                 verdict == "no_detection" ->
