@@ -151,6 +151,16 @@ import java.util.Locale
         StatusPill(on)
     }
 
+@Composable private fun VoiceStatusLine() {
+    var status by remember { mutableStateOf(VoiceAlerter.statusText()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            status = VoiceAlerter.statusText()
+            delay(600L)
+        }
+    }
+    Text("Trạng thái giọng đọc: " + status, fontSize = 11.sp, color = C.Sub, lineHeight = 15.sp)
+}
 @Composable fun SettingsTab(c: Context, h: Hooks) {
     h.tick()
     var rev by remember { mutableIntStateOf(0) }
@@ -188,6 +198,7 @@ import java.util.Locale
         }
         CardX {
             Text("Thử cảnh báo", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = C.Text)
+            VoiceStatusLine()
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 GhostButton("Thử vàng", Modifier.weight(1f), leading = Icons.Rounded.Warning) {
                     Alerter.fire(c, 1)
@@ -314,6 +325,7 @@ import java.util.Locale
         }
         CardX {
             Text("Thử cảnh báo", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = C.Text)
+            VoiceStatusLine()
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 GhostButton("Thử vàng", Modifier.weight(1f), leading = Icons.Rounded.Warning) {
                     Alerter.fire(c, 1)
