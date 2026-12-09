@@ -394,15 +394,74 @@ fun linkCheck(u: String): Result {
     var lr by remember { mutableStateOf<Result?>(null) }
     var apps by remember { mutableStateOf<List<AppRisk>?>(null) }
     var scanning by remember { mutableStateOf(false) }
+    var virusTotalLoading by remember { mutableStateOf(false) }
+    var virusTotalMessage by remember { mutableStateOf("") }
     Page("Mã độc & link", back) {
         CardX {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 IconBadge(Icons.Rounded.Link, C.Blue)
                 Text("Kiểm tra đường link", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = C.Text)
             }
-            Text("Dán link nhận được qua tin nhắn/Zalo. App chỉ xem dấu hiệu bề ngoài, không mở link.", fontSize = 12.sp, color = C.Sub)
+            Text(
+                "Dán link nhận được qua tin nhắn/Zalo. ScamShield không mở link; có thể kiểm tra dấu hiệu cục bộ và gửi VirusTotal khi bạn đã bật đồng ý trong mục Theo dõi tin nhắn.",
+                fontSize = 12.sp, color = C.Sub
+            )
             OutlinedTextField(link, { link = it }, Modifier.fillMaxWidth(), placeholder = { Text("https://…") }, singleLine = true)
-            GoldButton("Kiểm tra link", enabled = link.isNotBlank(), leading = Icons.Rounded.Link) { lr = linkCheck(link) }
+            GoldButton(
+                if (virusTotalLoading) "Đang kiểm tra…" else "Kiểm tra link",
+                enabled = link.isNotBlank() && !virusTotalLoading,
+                leading = Icons.Rounded.Link
+            ) {
+                val rawUrl = link.trim()
+                val normalizedUrl = if (rawUrl.startsWith("www.", ignoreCase = true)) "https://$rawUrl" else rawUrl
+                lr = linkCheck(rawUrl)
+                virusTotalMessage = ""
+                if (!UrlThreatMonitor.isEnabled(c)) {
+                    virusTotalMessage = "Chưa gửi VirusTotal: hãy bật quyền chia sẻ URL trong mục Theo dõi tin nhắn."
+                } else if (Store.str(c, "token").isBlank()) {
+                    virusTotalMessage = "Bạn cần đăng nhập ScamShield để kiểm tra VirusTotal."
+                } else {
+                    virusTotalLoading = true
+                    virusTotalMessage = "Đang gửi URL tới máy chủ ScamShield để đối chiếu VirusTotal…"
+                    UrlThreatMonitor.scan(c, normalizedUrl) { code, response ->
+                        virusTotalLoading = false
+                        if (code in 200..299 && response != null) {
+                            val verdict = response.optString("verdict", "unknown").lowercase(Locale.ROOT)
+                            val malicious = response.optInt("malicious", 0).coerceAtLeast(0)
+                            val suspicious = response.optInt("suspicious", 0).coerceAtLeast(0)
+                            virusTotalMessage = when {
+                                verdict == "malicious" || malicious > 0 ->
+                                    "VirusTotal phát hiện nguy cơ: $malicious nguồn đánh dấu độc hại, $suspicious nguồn nghi ngờ. Không mở link."
+                                verdict == "suspicious" || suspicious > 0 ->
+                                    "VirusTotal đánh dấu cần thận trọng: $suspicious nguồn nghi ngờ. Hãy xác minh qua kênh chính thức."
+                                verdict == "pending" ->
+                                    "VirusTotal đã nhận yêu cầu phân tích URL. Kết quả hiện đang chờ xử lý; chưa thể kết luận an toàn."
+                                verdict == "no_detection" ->
+                                    "VirusTotal hiện chưa ghi nhận phát hiện. Điều này không chứng minh đường link an toàn."
+                                verdict == "skipped" ->
+                                    "VirusTotal bỏ qua URL này vì lý do an toàn hoặc quyền riêng tư."
+                                verdict == "rate_limited" ->
+                                    "VirusTotal đang giới hạn tần suất yêu cầu. Hãy thử lại sau."
+                                verdict == "unavailable" ->
+                                    "Dịch vụ VirusTotal hiện chưa khả dụng hoặc server chưa cấu hình API key."
+                                else ->
+                                    response.optString("message").ifBlank { "Chưa nhận được kết quả VirusTotal rõ ràng." }
+                            }
+                        } else {
+                            val detail = response?.optString("error")?.takeIf { it.isNotBlank() }
+                            virusTotalMessage = detail ?: "Không gọi được API VirusTotal (HTTP $code). Kiểm tra server và cấu hình VIRUSTOTAL_API_KEY."
+                        }
+                    }
+                }
+            }
+            if (virusTotalMessage.isNotBlank()) {
+                Text(
+                    virusTotalMessage,
+                    color = if (virusTotalMessage.contains("độc hại")) C.Bad else C.Sub,
+                    fontSize = 11.sp,
+                    lineHeight = 16.sp
+                )
+            }
         }
         lr?.let { ResultCard(it) }
         CardX {
