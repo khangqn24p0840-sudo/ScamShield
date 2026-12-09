@@ -14,13 +14,43 @@ object ScamDetector {
     fun norm(s: String) = Normalizer.normalize(s.lowercase(), Normalizer.Form.NFD)
         .replace(combiningMarks, "").replace('đ', 'd')
 
+    // Retrospective reports are not the same as a scammer's active request.
+    // These patterns are intentionally explicit: merely mentioning "OTP" or "lừa đảo"
+    // must not switch a conversation into story mode.
+    private val retrospectiveStoryPatterns = listOf(
+        Regex("""\\b(?:toi|minh|em|anh)\\s+(?:da\\s+|tung\\s+)?bi\\s+lua(?:\\s+dao)?\\b"""),
+        Regex("""\\b(?:ke\\s+lai|cau\\s+chuyen|truong\\s+hop|tinh\\s+huong)\\b.{0,100}\\b(?:toi|minh|em|anh|nguoi than)\\b.{0,40}\\b(?:bi\\s+lua|lua\\s+dao|mat tien|bi yeu cau)\\b"""),
+        Regex("""\\b(?:hom qua|truoc day|luc do|khi do|lan truoc|hoi do)\\b.{0,120}\\b(?:nguoi do|ho|ke lua dao|doi tuong|yeu cau toi|bao toi|nhan tin toi|goi toi|cung cap otp)\\b"""),
+        Regex("""\\b(?:nguoi do|ho|ke lua dao|doi tuong|nguoi goi)\\b.{0,50}\\b(?:da\\s+)?(?:bao|noi|yeu cau|huong dan|nhan tin|goi)\\b.{0,60}\\btoi\\b"""),
+        Regex("""\\btoi\\s+(?:da\\s+)?(?:chuyen|gui|cung cap|nhap)\\s+(?:tien|ma|otp|thong tin)\\b""")
+    )
+
+    // A current, reader-directed request takes precedence over the retrospective-story
+    // filter, so a story followed by "hãy gửi mã cho tôi" remains alertable.
+    private val directActionRequest = Regex(
+        """(?:\\b(?:ban|em|anh|chi|quy khach)\\b.{0,35}\\b(?:gui|doc|cung cap|nhap|chuyen|tai|cai dat|bam|quet)\\b|""" +
+            """\\b(?:hay|vui long|de nghi|can)\\s+(?:ban\\s+)?(?:gui|doc|cung cap|nhap|chuyen|tai|cai dat|bam|quet)\\b|""" +
+            """\\b(?:gui|doc|cung cap|nhap|chuyen)\\b.{0,35}\\b(?:cho toi|cho anh|cho em|cho minh|ma otp|otp|ma xac thuc|tien)\\b|""" +
+            """\\b(?:toi|minh|nguoi gui)\\s+(?:can|muon|nho|yeu cau)\\s+(?:ban|em|anh|chi)\\b.{0,50}\\b(?:gui|doc|cung cap|nhap|chuyen|tai|cai dat|bam)\\b)"""
+    )
+
+    private fun isRetrospectiveScamStory(normalized: String): Boolean {
+        val tellsPastExperience = retrospectiveStoryPatterns.any { it.containsMatchIn(normalized) }
+        return tellsPastExperience && !directActionRequest.containsMatchIn(normalized)
+    }
+
     /**
      * Conversation-level heuristics for gradual coercion/manipulation.
      * Individual messages may be ordinary; only combinations raise the extra score.
      */
     fun analyzeConversation(text: String): Result {
-        val base = analyze(text)
         val normalized = norm(text)
+        // Avoid warning on an explicit first-person retelling of a past scam.
+        // This filter affects chat/conversation analysis only; live-call analysis
+        // still uses analyze() directly and keeps its immediate safety checks.
+        if (isRetrospectiveScamStory(normalized)) return Result(0, emptyList())
+
+        val base = analyze(text)
         val trust = Regex("ban la nguoi duy nhat|chi co ban|tin tuong ban|chi tin minh|ban co the tin minh")
             .containsMatchIn(normalized)
         val secrecy = Regex("giu bi mat|dung noi voi ai|khong noi voi ai|khong ke voi ai|dung cho ai biet")
