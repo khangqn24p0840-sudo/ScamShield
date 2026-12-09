@@ -36,7 +36,7 @@ fun MessageMonitorScreen(c: Context, openSocialSettings: () -> Unit, back: () ->
     var identifier by remember { mutableStateOf("") }
     var refresh by remember { mutableIntStateOf(0) }
     var message by remember { mutableStateOf("") }
-    var autoContextEnabled by remember { mutableStateOf(ConversationAiMonitor.isEnabled(c)) }
+    var autoContextEnabled by remember { mutableStateOf(Store.flag(c, "chat_monitor_gemini_auto")) }
     var askAutoContextConsent by remember { mutableStateOf(false) }
     var importTargetId by remember { mutableStateOf("") }
     var socialAppPackage by remember { mutableStateOf("") }
@@ -270,7 +270,6 @@ fun MessageMonitorScreen(c: Context, openSocialSettings: () -> Unit, back: () ->
                     TextButton(onClick = {
                         AiOnlyExperiment.setEnabled(c, true)
                         aiOnlyEnabled = true
-                        autoContextEnabled = true
                         askAiOnlyConsent = false
                         refresh++
                         message = "Đã bật thử nghiệm AI-only. Cảnh báo tin nhắn sẽ chờ kết quả AI từ máy chủ."
