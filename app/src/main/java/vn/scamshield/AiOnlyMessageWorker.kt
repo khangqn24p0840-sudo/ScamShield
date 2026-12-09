@@ -28,6 +28,10 @@ object AiOnlyExperiment {
 
     fun setEnabled(c: Context, enabled: Boolean) {
         Store.putFlag(c, ENABLED_KEY, enabled)
+        ConversationAiMonitor.syncServerConsent(
+            c,
+            enabled || Store.flag(c, "chat_monitor_gemini_auto")
+        )
         if (!enabled) {
             WorkManager.getInstance(c.applicationContext).cancelAllWorkByTag(WORK_TAG)
         }
@@ -55,6 +59,10 @@ class AiOnlyMessageWorker(
         if (payloadText.isBlank()) return Result.failure()
 
         return try {
+            if (!ConversationAiMonitor.ensureServerConsentBlocking(c)) {
+                Log.w(TAG, "AI-only message blocked: server consent was not confirmed")
+                return Result.retry()
+            }
             val (code, response) = Api.callBlocking(
                 c, "POST", "/api/monitor/conversation", JSONObject(payloadText)
             )
