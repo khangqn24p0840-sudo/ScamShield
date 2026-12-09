@@ -46,6 +46,8 @@ fun MessageMonitorScreen(c: Context, openSocialSettings: () -> Unit, back: () ->
     var aiAnalysisLoading by remember { mutableStateOf(false) }
     var aiAnalysisMessage by remember { mutableStateOf("") }
     var pendingAppConsent by remember { mutableStateOf("") }
+    var virusTotalEnabled by remember(c) { mutableStateOf(UrlThreatMonitor.isEnabled(c)) }
+    var askVirusTotalConsent by remember { mutableStateOf(false) }
 
     val installedSocialApps = remember(c) {
         SocialListener.apps.entries.filter { it.key in AppChatMonitor.supportedPackages() }.mapNotNull { (pkg, _) ->
@@ -211,6 +213,66 @@ fun MessageMonitorScreen(c: Context, openSocialSettings: () -> Unit, back: () ->
                     }) { Text("Đồng ý và bật") }
                 },
                 dismissButton = { TextButton(onClick = { pendingAppConsent = "" }) { Text("Để sau") } }
+            )
+        }
+
+        Card(
+            colors = CardDefaults.cardColors(containerColor = Color.White),
+            shape = RoundedCornerShape(18.dp),
+            modifier = Modifier.fillMaxWidth().border(1.dp, C.Stroke, RoundedCornerShape(18.dp))
+        ) {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Kiểm tra liên kết với VirusTotal", color = C.Text, fontWeight = FontWeight.Bold)
+                Text(
+                    "Mặc định tắt. Khi bật, URL thấy trong nội dung chat sẽ được gửi qua máy chủ ScamShield tới VirusTotal để đối chiếu. Việc này độc lập với quyền Trợ năng và đồng ý gửi hội thoại cho AI.",
+                    color = C.Sub, fontSize = 11.sp, lineHeight = 16.sp
+                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text("Cho phép gửi URL tới VirusTotal", color = C.Text, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            if (virusTotalEnabled) "Đang bật kiểm tra liên kết bên ngoài."
+                            else "Chỉ kiểm tra cục bộ; không chia sẻ URL.",
+                            color = C.Sub, fontSize = 10.sp
+                        )
+                    }
+                    Switch(
+                        checked = virusTotalEnabled,
+                        onCheckedChange = { enabled ->
+                            if (!enabled) {
+                                UrlThreatMonitor.setEnabled(c, false)
+                                virusTotalEnabled = false
+                            } else if (Store.str(c, "token").isBlank()) {
+                                message = "Bạn cần đăng nhập ScamShield trước khi bật kiểm tra VirusTotal."
+                            } else {
+                                askVirusTotalConsent = true
+                            }
+                        }
+                    )
+                }
+            }
+        }
+        if (askVirusTotalConsent) {
+            AlertDialog(
+                onDismissRequest = { askVirusTotalConsent = false },
+                title = { Text("Cho phép gửi URL tới VirusTotal?") },
+                text = {
+                    Text(
+                        "Khi bật, các đường link được phát hiện trong phần chat đang hiển thị sẽ được gửi tới máy chủ ScamShield rồi tới dịch vụ VirusTotal để kiểm tra. URL có thể chứa mã theo dõi, mã đăng nhập hoặc thông tin cá nhân trong phần truy vấn. Chỉ bật khi bạn chấp nhận chia sẻ dữ liệu này. API key VirusTotal được giữ ở server, không nằm trong APK. Bạn có thể tắt bất cứ lúc nào.",
+                        color = C.Sub
+                    )
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        UrlThreatMonitor.setEnabled(c, true)
+                        virusTotalEnabled = true
+                        askVirusTotalConsent = false
+                        message = "Đã bật chia sẻ URL tới VirusTotal. Nếu server chưa có VIRUSTOTAL_API_KEY, kiểm tra sẽ báo chưa cấu hình."
+                    }) { Text("Đồng ý và bật") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { askVirusTotalConsent = false }) { Text("Để sau") }
+                }
             )
         }
         if (Build.VERSION.SDK_INT >= 33 && !notificationPermissionGranted) {
