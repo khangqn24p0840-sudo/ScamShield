@@ -321,7 +321,7 @@ fun MessageMonitorScreen(c: Context, openSocialSettings: () -> Unit, back: () ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text("ScamShield tự động hiểu ngữ cảnh", color = C.Text, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                        Text("Tự động phân tích ngữ cảnh mới cho các cuộc chat đang theo dõi; có thể tắt bất cứ lúc nào.", color = C.Sub, fontSize = 11.sp, lineHeight = 15.sp)
+                        Text("Tự động phân tích chat đang mở qua Trợ năng và các cuộc trò chuyện đã thêm thủ công; chỉ gửi khi bạn bật rõ ràng.", color = C.Sub, fontSize = 11.sp, lineHeight = 15.sp)
                     }
                     Switch(
                         checked = autoContextEnabled,
@@ -480,6 +480,59 @@ fun MessageMonitorScreen(c: Context, openSocialSettings: () -> Unit, back: () ->
                         "Chạm vào thẻ này để xem nhật ký tin nhắn và kết quả đánh giá từng tin.",
                         color = C.Sub, fontSize = 11.sp, lineHeight = 15.sp
                     )
+                }
+            }
+        }
+
+        if (accessibilityTargets.isNotEmpty()) {
+            Text("Hội thoại nhận diện tự động qua Trợ năng", color = C.Text, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
+            accessibilityTargets.forEach { target ->
+                val count = targetMessageCounts[target.id] ?: 0
+                val key = MonitorStore.latestConversationKey(c, target.id)
+                val pending = !key.isNullOrBlank() && ConversationAiMonitor.isPending(c, target.id, key)
+                Card(
+                    onClick = { journalTarget = target; aiAnalysisMessage = "" },
+                    colors = CardDefaults.cardColors(containerColor = Color.White),
+                    shape = RoundedCornerShape(17.dp),
+                    modifier = Modifier.fillMaxWidth().border(1.dp, C.Stroke, RoundedCornerShape(17.dp))
+                ) {
+                    Column(Modifier.padding(13.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(target.identifier, color = C.Text, fontWeight = FontWeight.Bold)
+                        Text("$count đoạn văn bản đã ghi nhận trên thiết bị", color = C.Sub, fontSize = 11.sp)
+                        Text(
+                            when {
+                                Store.str(c, "token").isBlank() -> "Cần đăng nhập để gửi AI"
+                                !autoContextEnabled -> "AI tự động đang tắt"
+                                pending -> "Đang chờ AI phân tích"
+                                else -> "Chạm để xem kết quả AI gần nhất"
+                            },
+                            color = if (pending) Color(0xFFB77900) else C.Blue,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(
+                                onClick = { journalTarget = target; aiAnalysisMessage = "" },
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(Icons.Rounded.AutoAwesome, null)
+                                Spacer(Modifier.width(6.dp))
+                                Text("Xem phân tích")
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    MonitorStore.removeTarget(c, target.id)
+                                    if (journalTarget?.id == target.id) journalTarget = null
+                                    refresh++
+                                    message = "Đã xóa nội dung Accessibility đã lưu cho cuộc trò chuyện này."
+                                }
+                            ) {
+                                Icon(Icons.Rounded.Delete, null)
+                                Spacer(Modifier.width(6.dp))
+                                Text("Xóa")
+                            }
+                        }
+                    }
                 }
             }
         }
