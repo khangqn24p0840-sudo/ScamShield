@@ -648,6 +648,27 @@ fun MessageMonitorScreen(c: Context, openSocialSettings: () -> Unit, back: () ->
                                     }
                                     Text("$levelText • ${journalAnalysis.riskScore}/100", color = levelColor, fontWeight = FontWeight.Bold, fontSize = 13.sp)
                                     Text(journalAnalysis.summary, color = C.Text, fontSize = 12.sp, lineHeight = 17.sp)
+                                    val intentLabel = when (journalAnalysis.intent) {
+                                        "RETROSPECTIVE" -> "Kể lại chuyện đã xảy ra"
+                                        "QUOTED" -> "Trích dẫn lời người khác"
+                                        "INFORMATIONAL" -> "Trao đổi / tìm hiểu"
+                                        "ACTIVE_REQUEST" -> "Có yêu cầu đang diễn ra"
+                                        "MIXED" -> "Trộn chuyện cũ và yêu cầu mới"
+                                        else -> "Chưa đủ dữ liệu xác định ý định"
+                                    }
+                                    val timeLabel = when (journalAnalysis.temporalContext) {
+                                        "PAST" -> "Quá khứ"
+                                        "PRESENT" -> "Hiện tại"
+                                        "MIXED" -> "Quá khứ và hiện tại"
+                                        else -> "Chưa rõ thời điểm"
+                                    }
+                                    Text("Ngữ cảnh: $intentLabel · $timeLabel", color = C.Sub, fontSize = 10.sp, lineHeight = 14.sp)
+                                    if (journalAnalysis.requestedAction.isNotBlank()) {
+                                        Text(
+                                            "Hành động được nhắc đến: ${journalAnalysis.requestedAction} · ${journalAnalysis.actor} → ${journalAnalysis.target}",
+                                            color = C.Sub, fontSize = 10.sp, lineHeight = 14.sp
+                                        )
+                                    }
                                     journalAnalysis.evidence.forEach { evidence ->
                                         Text("• $evidence", color = C.Sub, fontSize = 11.sp, lineHeight = 15.sp)
                                     }
