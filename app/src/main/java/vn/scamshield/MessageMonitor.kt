@@ -224,9 +224,9 @@ fun MessageMonitorScreen(c: Context, openSocialSettings: () -> Unit, back: () ->
             modifier = Modifier.fillMaxWidth().border(1.dp, Color(0xFFE5D8FF), RoundedCornerShape(18.dp))
         ) {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Thử nghiệm: AI-only cho cảnh báo tự động tin nhắn", color = C.Text, fontWeight = FontWeight.Bold)
+                Text("Tự động phân tích tin nhắn bằng AI (AI-only)", color = C.Text, fontWeight = FontWeight.Bold)
                 Text(
-                    "Khi bật, cảnh báo SMS và tin nhắn chat trong phạm vi được hỗ trợ sẽ dùng kết quả AI từ máy chủ; bộ quy tắc từ khóa và TFLite không chấm điểm cảnh báo tin nhắn. Cần đăng nhập và có kết nối mạng. Đây là chế độ thử nghiệm, AI vẫn có thể nhận định sai.",
+                    "Khi bật, mọi SMS đến mà Android chuyển cho ScamShield và nội dung tin nhắn mới mà ScamShield thu thập được từ thông báo/Trợ năng của ứng dụng được hỗ trợ sẽ tự động gửi lên server để AI phân tích. Cảnh báo tin nhắn chỉ dựa trên kết quả AI; quy tắc từ khóa và TFLite trên máy không chấm điểm cảnh báo. Cần đăng nhập, có mạng và cấp các quyền đọc tin nhắn tương ứng. AI vẫn có thể nhận định sai.",
                     color = C.Sub, fontSize = 11.sp, lineHeight = 16.sp
                 )
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -259,10 +259,10 @@ fun MessageMonitorScreen(c: Context, openSocialSettings: () -> Unit, back: () ->
         if (askAiOnlyConsent) {
             AlertDialog(
                 onDismissRequest = { askAiOnlyConsent = false },
-                title = { Text("Đồng ý gửi tin nhắn lên AI để thử nghiệm?") },
+                title = { Text("Đồng ý tự động gửi tin nhắn lên server để AI phân tích?") },
                 text = {
                     Text(
-                        "Khi bật, SMS đủ điều kiện và chat được ghi nhận qua thông báo/Trợ năng sẽ được gửi tới máy chủ để AI phân tích. Một số mã OTP, mật khẩu, số điện thoại và dãy số dài được lọc trước khi gửi, nhưng nội dung vẫn có thể chứa thông tin cá nhân. Mã nguồn máy chủ đang kiểm tra có lưu transcript trong cơ sở dữ liệu; chỉ nên thử bằng nội dung mẫu hoặc nội dung bạn có quyền chia sẻ. Bộ quy tắc/TFLite sẽ không tạo cảnh báo tự động cho tin nhắn; nếu mất mạng hoặc AI lỗi thì có thể không có cảnh báo. Chế độ này không thay đổi màn phân tích nhanh thủ công, cuộc gọi, link hoặc deepfake. Bạn có thể tắt bất cứ lúc nào.",
+                        "Khi bật, mọi SMS đến mà Android chuyển cho ScamShield và tin nhắn mới mà hệ thống thu thập được qua thông báo/Trợ năng sẽ tự động được gửi lên server để AI phân tích. Chat chỉ được thu thập trong các ứng dụng được hỗ trợ và theo nội dung Android cho phép đọc: thông báo có thể không chứa toàn bộ tin nhắn, còn Trợ năng chỉ đọc văn bản đang hiển thị trong cuộc trò chuyện. Tin nhắn gửi đi chỉ có thể được nhận diện khi xuất hiện trong vùng chat đang hiển thị. Một số mã OTP, mật khẩu, số điện thoại và dãy số dài được lọc trước khi gửi, nhưng nội dung vẫn có thể chứa thông tin riêng tư; server có thể lưu transcript theo cấu hình hiện tại. Chỉ bật khi bạn có quyền chia sẻ nội dung đó. Bộ quy tắc/TFLite trên máy sẽ không tạo cảnh báo tự động cho tin nhắn. Nếu mất mạng hoặc AI lỗi, ứng dụng sẽ chờ gửi lại và có thể chưa cảnh báo ngay. Chế độ này không thay đổi phân tích nhanh thủ công, cuộc gọi, link hoặc deepfake. Bạn có thể tắt bất cứ lúc nào.",
                         color = C.Sub
                     )
                 },
@@ -272,7 +272,7 @@ fun MessageMonitorScreen(c: Context, openSocialSettings: () -> Unit, back: () ->
                         aiOnlyEnabled = true
                         askAiOnlyConsent = false
                         refresh++
-                        message = "Đã bật thử nghiệm AI-only. Cảnh báo tin nhắn sẽ chờ kết quả AI từ máy chủ."
+                        message = "Đã bật AI-only. Tin nhắn mới thu thập được sẽ tự động gửi lên server; cảnh báo sẽ dựa trên kết quả AI trả về."
                     }) { Text("Đồng ý và bật") }
                 },
                 dismissButton = {
