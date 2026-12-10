@@ -160,13 +160,14 @@ class AiOnlyMessageWorker(
             text: String
         ) {
             if (!AiOnlyExperiment.isEnabled(c) || Store.str(c, "token").isBlank()) return
-            val safeText = redactSensitiveText(text).take(3_500)
+            // Keep contact identity off the server; the sender role is sufficient for risk analysis.
+            val safeText = SensitiveDataRedactor.redact(text).take(3_500)
             if (safeText.isBlank()) return
 
             val observedAt = System.currentTimeMillis()
             val threadHash = sha256("$source|$conversationKey").take(28)
             val remoteConversationKey = "ai-only-$source-$threadHash"
-            val safeSender = redactSensitiveText(sender).take(100)
+            val safeSender = if (source == "sms") "Người gửi SMS" else "Người gửi chat"
             val payload = JSONObject()
                 .put("conversation_key", remoteConversationKey)
                 .put("target_id", remoteConversationKey)
@@ -216,17 +217,6 @@ class AiOnlyMessageWorker(
                 policy,
                 request
             )
-        }
-
-        private fun redactSensitiveText(input: String): String {
-            var text = input
-            text = Regex("(?i)(otp|mã\\s*xác\\s*thực|mã\\s*bảo\\s*mật|verification\\s*code)\\s*[:=\\-]?\\s*\\d{4,8}")
-                .replace(text) { match -> match.groupValues[1] + " [đã ẩn]" }
-            text = Regex("(?i)(mật\\s*khẩu|password|passcode)\\s*[:=]\\s*[^\\s,;]+")
-                .replace(text) { match -> match.groupValues[1] + ": [đã ẩn]" }
-            text = text.replace(Regex("(?<!\\d)(?:\\+?84|0)\\d{8,10}(?!\\d)"), "[số điện thoại đã ẩn]")
-            text = text.replace(Regex("(?<!\\d)\\d{9,19}(?!\\d)"), "[dãy số đã ẩn]")
-            return text
         }
 
         private fun isRetryable(code: Int): Boolean =
