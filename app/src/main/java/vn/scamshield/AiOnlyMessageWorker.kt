@@ -203,9 +203,17 @@ class AiOnlyMessageWorker(
                 .addTag(AiOnlyExperiment.WORK_TAG)
                 .build()
 
+            // Keep every SMS event in order so a burst cannot overwrite an earlier
+            // message before the server has analyzed it. Social notifications carry a rolling
+            // recent-message context, so the newest snapshot may replace a queued older snapshot.
+            val policy = if (source == "sms") {
+                ExistingWorkPolicy.APPEND_OR_REPLACE
+            } else {
+                ExistingWorkPolicy.REPLACE
+            }
             WorkManager.getInstance(c.applicationContext).enqueueUniqueWork(
                 "ai-only-message-$threadHash",
-                ExistingWorkPolicy.REPLACE,
+                policy,
                 request
             )
         }
