@@ -1,0 +1,95 @@
+name: Audit external four-class SMS dataset
+
+on:
+  push:
+    branches: [ml/vietnamese-sms-2991]
+    paths:
+      - "ml/**"
+      - ".github/workflows/tocong-fourclass-audit.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "ml/**"
+      - ".github/workflows/tocong-fourclass-audit.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout ScamShield
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install audit dependencies
+        run: python -m pip install --upgrade numpy flatbuffers scikit-learn
+
+      - name: Check ML Python syntax
+        run: |
+          python -m py_compile \
+            ml/features.py \
+            ml/build_starter_model.py \
+            ml/train_tflite.py \
+            ml/prepare_tocong_fourclass_data.py \
+            ml/audit_tocong_fourclass.py \
+            ml/train_phobert_fourclass.py \
+            ml/infer_phobert_fourclass.py
+
+      - name: Test grouped holdout split
+        run: python ml/test_group_splits.py
+
+      - name: Download upstream processed splits
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/tocong-data
+          BASE="https://raw.githubusercontent.com/tocong282/vietnamese-fraud-detection/master/data/processed"
+          for file in train_split.csv val_split.csv test.csv test_adversarial.csv; do
+            curl --fail --location --retry 3 "$BASE/$file" -o "/tmp/tocong-data/$file"
+          done
+
+      - name: Audit original splits and current TFLite baseline
+        run: |
+          mkdir -p dist
+          python ml/audit_tocong_fourclass.py \
+            --train-csv /tmp/tocong-data/train_split.csv \
+            --val-csv /tmp/tocong-data/val_split.csv \
+            --test-csv /tmp/tocong-data/test.csv \
+            --adversarial-csv /tmp/tocong-data/test_adversarial.csv \
+            --model app/src/main/assets/scam_text.tflite \
+            --output dist/tocong-fourclass-audit.json
+
+      - name: Rebuild leakage-reduced train/validation/test splits
+        run: |
+          python ml/prepare_tocong_fourclass_data.py \
+            --train-csv /tmp/tocong-data/train_split.csv \
+            --val-csv /tmp/tocong-data/val_split.csv \
+            --test-csv /tmp/tocong-data/test.csv \
+            --adversarial-csv /tmp/tocong-data/test_adversarial.csv \
+            --output-dir /tmp/tocong-data/clean \
+            --report dist/tocong-fourclass-cleaning-report.json
+
+      - name: Evaluate TFLite baseline on leakage-reduced holdout
+        run: |
+          python ml/audit_tocong_fourclass.py \
+            --train-csv /tmp/tocong-data/clean/train_clean.csv \
+            --val-csv /tmp/tocong-data/clean/val_clean.csv \
+            --test-csv /tmp/tocong-data/clean/test_clean.csv \
+            --adversarial-csv /tmp/tocong-data/clean/test_adversarial_clean.csv \
+            --model app/src/main/assets/scam_text.tflite \
+            --output dist/tocong-fourclass-clean-baseline.json
+
+      - name: Upload audit and cleaning reports only
+        uses: actions/upload-artifact@v4
+        with:
+          name: ScamShield-tocong-fourclass-audit
+          path: dist/*.json
+          if-no-files-found: error
+          retention-days: 30
