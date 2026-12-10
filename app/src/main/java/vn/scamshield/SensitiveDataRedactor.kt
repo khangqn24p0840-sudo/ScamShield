@@ -45,7 +45,20 @@ object SensitiveDataRedactor {
         """(?i)((?:họ\s*và\s*tên|họ\s*tên|tên\s*chủ\s*tài\s*khoản|chủ\s*tài\s*khoản|người\s*thụ\s*hưởng|tên\s*người\s*nhận)\s*(?:là\s*|[:：=]\s*))[^\n,;]{2,80}"""
     )
     private val address = Regex(
-        """(?i)((?:địa\s*chỉ(?:\s*nhận\s*hàng)?|nơi\s*ở|số\s*nhà)\s*(?:là\s*|[:：=]\s*))[^\n,;]{5,120}"""
+        """(?i)((?:địa\\s*chỉ(?:\\s*nhận\\s*hàng)?|nơi\\s*ở|số\\s*nhà)\\s*(?:là\\s*|[:：=]\\s*|\\s+))[^\\n]{5,120}"""
+    )
+    private val birthDate = Regex(
+        """(?i)(ngày\\s*sinh|sinh\\s*ngày|date\\s*of\\s*birth|dob)\\s*(?:là\\s*|[:：=]\\s*)\\d{1,2}[/-]\\d{1,2}[/-]\\d{2,4}"""
+    )
+    private val passport = Regex(
+        """(?i)(hộ\\s*chiếu|passport)\\s*(?:là\\s*|[:：=]\\s*)[A-Z0-9]{6,12}"""
+    )
+    private val sensitiveUrlKeys = setOf(
+        "token", "access_token", "accesstoken", "refresh_token", "refreshtoken",
+        "auth", "authorization", "code", "otp", "session", "signature",
+        "api_key", "apikey", "secret", "phone", "mobile", "msisdn", "email",
+        "cccd", "cmnd", "citizen_id", "account_number", "accountno",
+        "card_number", "iban", "dob", "birthdate"
     )
 
     fun redact(input: String): String {
@@ -57,6 +70,8 @@ object SensitiveDataRedactor {
         text = bankAccount.replace(text) { it.groupValues[1] + ": [đã ẩn]" }
         text = accountHolder.replace(text) { it.groupValues[1] + "[đã ẩn]" }
         text = address.replace(text) { it.groupValues[1] + "[đã ẩn]" }
+        text = birthDate.replace(text) { it.groupValues[1] + ": [đã ẩn]" }
+        text = passport.replace(text) { it.groupValues[1] + ": [đã ẩn]" }
         text = credentialUrlParameter.replace(text) { it.groupValues[1] + "[đã ẩn]" }
         text = email.replace(text, "[email đã ẩn]")
         text = phone.replace(text, "[số điện thoại đã ẩn]")
@@ -64,6 +79,24 @@ object SensitiveDataRedactor {
         text = cardNumber.replace(text, "[dãy số thẻ đã ẩn]")
         text = longDigits.replace(text, "[dãy số đã ẩn]")
         return text
+    }
+
+    /**
+     * URLs carrying likely credentials or personal identifiers are skipped rather than edited:
+     * removing query parameters could change the resource being scanned.
+     */
+    fun hasSensitiveUrlParameters(url: String): Boolean {
+        val query = url.substringAfter('?', "").substringBefore('#')
+        if (query.isBlank()) return false
+        return query.split('&').any { part ->
+            val key = part.substringBefore('=').lowercase().replace("%5f", "_")
+            val value = part.substringAfter('=', "")
+            key in sensitiveUrlKeys ||
+                email.containsMatchIn(value) ||
+                phone.containsMatchIn(value) ||
+                longDigits.containsMatchIn(value) ||
+                cardNumber.containsMatchIn(value)
+        }
     }
 
     /** Scrub strings recursively so remembered AI summaries cannot re-send PII. */
