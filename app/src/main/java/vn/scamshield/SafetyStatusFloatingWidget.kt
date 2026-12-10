@@ -111,6 +111,16 @@ object FloatingSafetyStatus {
         save(c, kind, -1, title, detail, source)
     }
 
+    /** Trạng thái đang chờ/không đủ dữ liệu; chỉ hiển thị thông tin, không phải cảnh báo. */
+    fun updatePending(c: Context, detail: String, source: String) {
+        save(c, 0, -1, "ĐANG KIỂM TRA", detail, source)
+    }
+
+    /** Kết quả chưa phát hiện dấu hiệu; không đồng nghĩa URL chắc chắn an toàn. */
+    fun updateNotice(c: Context, title: String, detail: String, source: String) {
+        save(c, 1, -1, title, detail, source)
+    }
+
     fun read(c: Context): FloatingSafetySnapshot {
         val prefs = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val kind = prefs.getInt(KEY_KIND, 0).coerceIn(0, 3)
