@@ -22,7 +22,7 @@ So sánh cảnh báo tự động tin nhắn khi chỉ dùng AI phía máy chủ
 - Ứng dụng đồng bộ đồng ý lên `POST /api/monitor/consent` trước khi gửi transcript; server yêu cầu cờ đồng ý này.
 - Trong chế độ thử nghiệm, các đường cảnh báo tự động SMS/chat không dùng điểm từ quy tắc từ khóa/TFLite. Nếu AI không có kết quả, hệ thống không quay lại luật để cảnh báo.
 - Nguồn tin nhắn được gắn khóa thread riêng đã băm, tránh gộp nhiều cuộc trò chuyện vào cùng khóa mặc định trên server.
-- Phân tích URL là luồng riêng: kiểm tra cục bộ và VirusTotal sau khi người dùng bật đồng ý riêng. Màn hình dán link cũng gọi `POST /api/scan/url`.
+- Phân tích URL là luồng riêng: khi người dùng bật đồng ý VirusTotal và đã đăng nhập, ứng dụng chỉ gửi URL tới `POST /api/scan/url`. Quét URL tự động trong chat không dùng heuristic cục bộ để phát cảnh báo; chỉ verdict `suspicious` hoặc `malicious` từ VirusTotal mới tạo cảnh báo. Trạng thái `pending`, không phát hiện, bị giới hạn, bị bỏ qua hoặc lỗi dịch vụ chỉ cập nhật thông tin, không phát âm thanh/viền cảnh báo. Màn hình dán link thủ công vẫn giữ phân tích cục bộ để tham khảo và gọi `POST /api/scan/url` khi người dùng đã bật đồng ý.
 - Màn **Phân tích nhanh (trong máy)** và màn **Phân tích nội dung bằng AI** thủ công chưa được chuyển sang AI-only. Trên server hiện tại, `/api/analyze/text` còn trộn 70% điểm AI với 30% heuristic; khi AI không sẵn sàng thì trả về điểm heuristic. Đây là ngoài phạm vi thử nghiệm cảnh báo tự động.
 - Phân tích cuộc gọi, video/deepfake và các chức năng khác không thuộc thí nghiệm này.
 
