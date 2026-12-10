@@ -420,7 +420,9 @@ object ConversationAiMonitor {
         if (!response.has("risk_score") || !response.has("summary")) return null
         val evidenceJson = response.optJSONArray("evidence") ?: JSONArray()
         val evidence = (0 until evidenceJson.length()).mapNotNull { index ->
-            evidenceJson.optString(index).takeIf { it.isNotBlank() }?.take(180)
+            evidenceJson.optString(index).takeIf { it.isNotBlank() }?.let {
+                SensitiveDataRedactor.redact(it).take(180)
+            }
         }.take(5)
         val score = response.optInt("risk_score", 0).coerceIn(0, 100)
         val level = when {
@@ -433,9 +435,9 @@ object ConversationAiMonitor {
             conversationKey = conversationKey,
             riskScore = score,
             riskLevel = level,
-            summary = response.optString("summary").take(600),
+            summary = SensitiveDataRedactor.redact(response.optString("summary")).take(600),
             evidence = evidence,
-            recommendedAction = response.optString("recommended_action").take(500),
+            recommendedAction = SensitiveDataRedactor.redact(response.optString("recommended_action")).take(500),
             confidence = response.optString("confidence", "LOW").uppercase().take(12),
             analyzedAt = System.currentTimeMillis(),
             messageCount = messages.size,
@@ -444,11 +446,13 @@ object ConversationAiMonitor {
             temporalContext = response.optString("temporal_context", "UNKNOWN").uppercase().take(16),
             actor = response.optString("actor", "UNKNOWN").uppercase().take(16),
             target = response.optString("target", "UNKNOWN").uppercase().take(16),
-            requestedAction = response.optString("requested_action").take(240)
+            requestedAction = SensitiveDataRedactor.redact(response.optString("requested_action")).take(240)
         )
         response.optJSONObject("conversation_memory")?.let { memory ->
             MonitorStore.saveConversationMemory(
-                c, targetId, conversationKey, memory, result.lastMessageTimestamp
+                c, targetId, conversationKey,
+                SensitiveDataRedactor.redactJsonObject(memory),
+                result.lastMessageTimestamp
             )
         }
         val previousScore = MonitorStore.saveConversationAnalysis(c, result)
