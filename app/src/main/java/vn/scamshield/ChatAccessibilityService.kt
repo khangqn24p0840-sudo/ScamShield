@@ -297,15 +297,6 @@ class ChatAccessibilityService : AccessibilityService() {
         val appName = SocialListener.apps[packageName] ?: "ứng dụng đang mở"
         for (rawUrl in urls) {
             val url = if (rawUrl.startsWith("www.", ignoreCase = true)) "https://$rawUrl" else rawUrl
-            val cacheKey = packageName + "|" + url.lowercase(Locale.ROOT)
-            if (!markIfNew(
-                    recentlyScannedLinks,
-                    cacheKey,
-                    SystemClock.elapsedRealtime(),
-                    15 * 60 * 1000L
-                )
-            ) continue
-
             val host = url.substringAfter("://", url)
                 .substringBefore('/').substringBefore('?').substringBefore('#').take(100)
 
@@ -315,9 +306,18 @@ class ChatAccessibilityService : AccessibilityService() {
                     "Phát hiện liên kết $host nhưng chưa có kết quả VirusTotal. Hãy bật quyền kiểm tra liên kết và đăng nhập nếu muốn đối chiếu.",
                     "VirusTotal"
                 )
-                Log.i(TAG, "Visible URL not submitted: VirusTotal opt-in disabled or user signed out; host=$host")
+                Log.d(TAG, "Visible URL not submitted: VirusTotal opt-in disabled or user signed out; host=$host")
                 continue
             }
+
+            val cacheKey = packageName + "|" + url.lowercase(Locale.ROOT)
+            if (!markIfNew(
+                    recentlyScannedLinks,
+                    cacheKey,
+                    SystemClock.elapsedRealtime(),
+                    15 * 60 * 1000L
+                )
+            ) continue
 
             FloatingSafetyStatus.updatePending(
                 this,
@@ -353,7 +353,11 @@ class ChatAccessibilityService : AccessibilityService() {
                 continue
             }
 
-            val verdict = response.optString("verdict", "unknown").lowercase(Locale.ROOT)
+            // Deployed server versions may expose the same state as "status" or "verdict".
+            val verdict = response.optString(
+                "verdict",
+                response.optString("status", "unknown")
+            ).lowercase(Locale.ROOT)
             val malicious = response.optInt("malicious", 0).coerceAtLeast(0)
             val suspicious = response.optInt("suspicious", 0).coerceAtLeast(0)
 
@@ -375,6 +379,16 @@ class ChatAccessibilityService : AccessibilityService() {
                     Notifier.show(this, title, detail)
                     Alerter.fire(this, 1)
                     Log.i(TAG, "VirusTotal marked URL suspicious: host=$host suspicious=$suspicious")
+                }
+                verdict in setOf("skipped", "skipped_private", "unavailable", "rate_limited", "unknown") -> {
+                    val message = response.optString("message")
+                        .ifBlank { "VirusTotal chưa thể đưa ra kết luận cho liên kết $host." }
+                    FloatingSafetyStatus.updatePending(
+                        this,
+                        "$message Chưa thể kết luận an toàn hay độc hại.",
+                        "VirusTotal"
+                    )
+                    Log.i(TAG, "VirusTotal returned non-final verdict=$verdict host=$host")
                 }
                 verdict == "pending" -> {
                     FloatingSafetyStatus.updatePending(
