@@ -296,8 +296,8 @@ fun MessageMonitorScreen(c: Context, openSocialSettings: () -> Unit, back: () ->
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text("Cho phép gửi URL tới VirusTotal", color = C.Text, fontWeight = FontWeight.SemiBold)
                         Text(
-                            if (virusTotalEnabled) "Đang bật kiểm tra liên kết bên ngoài."
-                            else "Chỉ kiểm tra cục bộ; không chia sẻ URL.",
+                            if (virusTotalEnabled) "Đang bật kiểm tra liên kết qua VirusTotal."
+                            else "Không tự cảnh báo URL bằng heuristic cục bộ; VirusTotal chưa được bật.",
                             color = C.Sub, fontSize = 10.sp
                         )
                     }
