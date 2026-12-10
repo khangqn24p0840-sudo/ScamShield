@@ -18,6 +18,7 @@ import java.util.ArrayDeque
 import java.util.LinkedHashMap
 import java.util.Locale
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 /**
  * Reads visible message text only after explicit in-app consent and Android Accessibility approval.
@@ -72,6 +73,9 @@ class ChatAccessibilityService : AccessibilityService() {
     private val mainHandler = Handler(Looper.getMainLooper())
     private val scanner = Executors.newSingleThreadExecutor { runnable ->
         Thread(runnable, "ScamShield-ScreenChat").apply { isDaemon = true }
+    }
+    private val urlScanner = Executors.newSingleThreadScheduledExecutor { runnable ->
+        Thread(runnable, "ScamShield-UrlCheck").apply { isDaemon = true }
     }
     private val recentlyCaptured = LinkedHashMap<String, Long>()
     private val recentlyScannedLinks = LinkedHashMap<String, Long>()
@@ -280,12 +284,8 @@ class ChatAccessibilityService : AccessibilityService() {
 
 
     /**
-     * Kiểm tra URL hiển thị trong chat qua VirusTotal khi người dùng đã đồng ý.
-     *
-     * Không dùng heuristic/Logistic cục bộ để phát cảnh báo URL tự động:
-     * một URL chia sẻ tài liệu hợp lệ có thể bị chấm điểm nhầm chỉ vì hình thức.
-     * Khi VirusTotal đang chờ, không khả dụng hoặc chưa có phát hiện, chỉ cập nhật
-     * trạng thái thông tin; không phát âm thanh, viền cảnh báo hay thông báo nguy hiểm.
+     * Phát hiện URL trong chat và đưa việc kiểm tra VirusTotal sang hàng đợi riêng.
+     * Không chạy heuristic/Logistic cục bộ để phát cảnh báo URL tự động.
      */
     private fun scanVisibleLinks(packageName: String, visibleLines: List<String>) {
         val urlPattern = Regex("""(?i)\b(?:https?://|www\.)[^\s<>{}\[\]"']+""")
@@ -294,7 +294,6 @@ class ChatAccessibilityService : AccessibilityService() {
             .filter { it.length in 8..2048 }
             .distinctBy { it.lowercase(Locale.ROOT) }
 
-        val appName = SocialListener.apps[packageName] ?: "ứng dụng đang mở"
         for (rawUrl in urls) {
             val url = if (rawUrl.startsWith("www.", ignoreCase = true)) "https://$rawUrl" else rawUrl
             val host = url.substringAfter("://", url)
@@ -325,98 +324,131 @@ class ChatAccessibilityService : AccessibilityService() {
                 "VirusTotal"
             )
 
-            val scanResult = try {
-                Api.callBlocking(
-                    this,
-                    "POST",
-                    "/api/scan/url",
-                    JSONObject().put("url", url)
-                )
-            } catch (error: Exception) {
+            // This queue is separate from Accessibility transcript collection and AI upload.
+            urlScanner.execute {
+                checkVisibleUrlWithVirusTotal(packageName, url, host, retriesRemaining = 1)
+            }
+        }
+    }
+
+    /**
+     * Calls the server-side VirusTotal endpoint. A pending result is polled once after
+     * 10 seconds; non-final/error results never create a security alert.
+     */
+    private fun checkVisibleUrlWithVirusTotal(
+        packageName: String,
+        url: String,
+        host: String,
+        retriesRemaining: Int
+    ) {
+        if (!UrlThreatMonitor.isEnabled(this) || Store.str(this, "token").isBlank()) {
+            FloatingSafetyStatus.updatePending(
+                this,
+                "Chưa hoàn tất kiểm tra liên kết $host vì VirusTotal chưa được bật hoặc phiên đăng nhập đã hết.",
+                "VirusTotal"
+            )
+            return
+        }
+
+        val appName = SocialListener.apps[packageName] ?: "ứng dụng đang mở"
+        val scanResult = try {
+            Api.callBlocking(
+                this,
+                "POST",
+                "/api/scan/url",
+                JSONObject().put("url", url)
+            )
+        } catch (error: Exception) {
+            FloatingSafetyStatus.updatePending(
+                this,
+                "Chưa kiểm tra được liên kết $host do lỗi kết nối. Không thể kết luận an toàn hay độc hại.",
+                "VirusTotal"
+            )
+            Log.w(TAG, "VirusTotal URL scan request failed: host=$host", error)
+            return
+        }
+
+        val (code, response) = scanResult
+        if (code !in 200..299 || response == null) {
+            FloatingSafetyStatus.updatePending(
+                this,
+                "VirusTotal chưa trả kết quả cho liên kết $host (HTTP $code). Chưa thể kết luận an toàn hay độc hại.",
+                "VirusTotal"
+            )
+            Log.w(TAG, "VirusTotal URL scan unavailable: http=$code host=$host")
+            return
+        }
+
+        // Deployed server versions may expose the scan state as "status" or "verdict".
+        val verdict = response.optString(
+            "verdict",
+            response.optString("status", "unknown")
+        ).lowercase(Locale.ROOT)
+        val malicious = response.optInt("malicious", 0).coerceAtLeast(0)
+        val suspicious = response.optInt("suspicious", 0).coerceAtLeast(0)
+
+        when {
+            verdict == "malicious" || malicious > 0 -> {
+                val title = "Cảnh báo: VirusTotal phát hiện liên kết độc hại"
+                val detail = "$appName đang hiển thị liên kết $host. VirusTotal ghi nhận $malicious nguồn phát hiện độc hại và $suspicious nguồn nghi ngờ. Không mở liên kết.".take(700)
+                Store.log(this, 2, title, detail)
+                FloatingSafetyStatus.updateAlert(this, 2, detail, "VirusTotal")
+                Notifier.show(this, title, detail)
+                Alerter.fire(this, 2)
+                Log.i(TAG, "VirusTotal marked URL malicious: host=$host malicious=$malicious suspicious=$suspicious")
+            }
+            verdict == "suspicious" || suspicious > 0 -> {
+                val title = "VirusTotal đánh dấu liên kết cần kiểm tra"
+                val detail = "$appName đang hiển thị liên kết $host. VirusTotal ghi nhận $suspicious nguồn nghi ngờ. Hãy xác minh qua kênh chính thức.".take(700)
+                Store.log(this, 1, title, detail)
+                FloatingSafetyStatus.updateAlert(this, 1, detail, "VirusTotal")
+                Notifier.show(this, title, detail)
+                Alerter.fire(this, 1)
+                Log.i(TAG, "VirusTotal marked URL suspicious: host=$host suspicious=$suspicious")
+            }
+            verdict == "pending" && retriesRemaining > 0 -> {
                 FloatingSafetyStatus.updatePending(
                     this,
-                    "Chưa kiểm tra được liên kết $host do lỗi kết nối. Không thể kết luận an toàn hay độc hại.",
+                    "VirusTotal đang phân tích liên kết $host. ScamShield sẽ kiểm tra lại sau 10 giây; hiện chưa phát cảnh báo.",
                     "VirusTotal"
                 )
-                Log.w(TAG, "VirusTotal URL scan request failed: host=$host", error)
-                continue
+                urlScanner.schedule(
+                    {
+                        checkVisibleUrlWithVirusTotal(
+                            packageName, url, host, retriesRemaining = retriesRemaining - 1
+                        )
+                    },
+                    10,
+                    TimeUnit.SECONDS
+                )
+                Log.i(TAG, "VirusTotal scan pending; scheduled one status recheck: host=$host")
             }
-
-            val (code, response) = scanResult
-            if (code !in 200..299 || response == null) {
+            verdict == "pending" -> {
                 FloatingSafetyStatus.updatePending(
                     this,
-                    "VirusTotal chưa trả kết quả cho liên kết $host (HTTP $code). Chưa thể kết luận an toàn hay độc hại.",
+                    "VirusTotal vẫn đang phân tích liên kết $host. Chưa có kết quả cuối cùng nên ScamShield không phát cảnh báo.",
                     "VirusTotal"
                 )
-                Log.w(TAG, "VirusTotal URL scan unavailable: http=$code host=$host")
-                continue
+                Log.i(TAG, "VirusTotal scan remains pending after recheck: host=$host")
             }
-
-            // Deployed server versions may expose the same state as "status" or "verdict".
-            val verdict = response.optString(
-                "verdict",
-                response.optString("status", "unknown")
-            ).lowercase(Locale.ROOT)
-            val malicious = response.optInt("malicious", 0).coerceAtLeast(0)
-            val suspicious = response.optInt("suspicious", 0).coerceAtLeast(0)
-
-            when {
-                verdict == "malicious" || malicious > 0 -> {
-                    val title = "Cảnh báo: VirusTotal phát hiện liên kết độc hại"
-                    val detail = "$appName đang hiển thị liên kết $host. VirusTotal ghi nhận $malicious nguồn phát hiện độc hại và $suspicious nguồn nghi ngờ. Không mở liên kết.".take(700)
-                    Store.log(this, 2, title, detail)
-                    FloatingSafetyStatus.updateAlert(this, 2, detail, "VirusTotal")
-                    Notifier.show(this, title, detail)
-                    Alerter.fire(this, 2)
-                    Log.i(TAG, "VirusTotal marked URL malicious: host=$host malicious=$malicious suspicious=$suspicious")
-                }
-                verdict == "suspicious" || suspicious > 0 -> {
-                    val title = "VirusTotal đánh dấu liên kết cần kiểm tra"
-                    val detail = "$appName đang hiển thị liên kết $host. VirusTotal ghi nhận $suspicious nguồn nghi ngờ. Hãy xác minh qua kênh chính thức.".take(700)
-                    Store.log(this, 1, title, detail)
-                    FloatingSafetyStatus.updateAlert(this, 1, detail, "VirusTotal")
-                    Notifier.show(this, title, detail)
-                    Alerter.fire(this, 1)
-                    Log.i(TAG, "VirusTotal marked URL suspicious: host=$host suspicious=$suspicious")
-                }
-                verdict in setOf("skipped", "skipped_private", "unavailable", "rate_limited", "unknown") -> {
-                    val message = response.optString("message")
-                        .ifBlank { "VirusTotal chưa thể đưa ra kết luận cho liên kết $host." }
-                    FloatingSafetyStatus.updatePending(
-                        this,
-                        "$message Chưa thể kết luận an toàn hay độc hại.",
-                        "VirusTotal"
-                    )
-                    Log.i(TAG, "VirusTotal returned non-final verdict=$verdict host=$host")
-                }
-                verdict == "pending" -> {
-                    FloatingSafetyStatus.updatePending(
-                        this,
-                        "VirusTotal đã nhận liên kết $host và đang xử lý. ScamShield chưa phát cảnh báo vì chưa có kết quả cuối cùng.",
-                        "VirusTotal"
-                    )
-                    Log.i(TAG, "VirusTotal scan is pending: host=$host")
-                }
-                verdict in setOf("no_detection", "clean", "undetected", "harmless") -> {
-                    FloatingSafetyStatus.updateNotice(
-                        this,
-                        "CHƯA PHÁT HIỆN MÃ ĐỘC",
-                        "VirusTotal hiện chưa ghi nhận phát hiện trên liên kết $host. Điều này không chứng minh liên kết chắc chắn an toàn.",
-                        "VirusTotal"
-                    )
-                    Log.i(TAG, "VirusTotal reported no detections: host=$host")
-                }
-                else -> {
-                    val message = response.optString("message")
-                        .ifBlank { "VirusTotal chưa cung cấp kết quả cuối cùng cho liên kết $host." }
-                    FloatingSafetyStatus.updatePending(
-                        this,
-                        "$message Chưa thể kết luận an toàn hay độc hại.",
-                        "VirusTotal"
-                    )
-                    Log.i(TAG, "VirusTotal returned non-final verdict=$verdict host=$host")
-                }
+            verdict in setOf("no_detection", "clean", "undetected", "harmless") -> {
+                FloatingSafetyStatus.updateNotice(
+                    this,
+                    "CHƯA PHÁT HIỆN MÃ ĐỘC",
+                    "VirusTotal hiện chưa ghi nhận phát hiện trên liên kết $host. Điều này không chứng minh liên kết chắc chắn an toàn.",
+                    "VirusTotal"
+                )
+                Log.i(TAG, "VirusTotal reported no detections: host=$host")
+            }
+            else -> {
+                val message = response.optString("message")
+                    .ifBlank { "VirusTotal chưa cung cấp kết quả cuối cùng cho liên kết $host." }
+                FloatingSafetyStatus.updatePending(
+                    this,
+                    "$message Chưa thể kết luận an toàn hay độc hại.",
+                    "VirusTotal"
+                )
+                Log.i(TAG, "VirusTotal returned non-final verdict=$verdict host=$host")
             }
         }
     }
@@ -697,6 +729,7 @@ class ChatAccessibilityService : AccessibilityService() {
         floatingStatusWidget = null
         if (activeService === this) activeService = null
         scanner.shutdownNow()
+        urlScanner.shutdownNow()
         super.onDestroy()
     }
 }
