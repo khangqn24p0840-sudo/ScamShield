@@ -374,12 +374,18 @@ object ConversationAiMonitor {
     ): JSONObject? {
         val payloadMessages = JSONArray()
         messages.forEach { item ->
-            val safeText = redactSensitiveText(item.body).take(480)
+            val safeText = SensitiveDataRedactor.redact(item.body).take(480)
             if (safeText.isNotBlank()) {
+                val senderRole = item.senderRole.uppercase().takeIf { it in setOf("SELF", "OTHER", "UNKNOWN") } ?: "UNKNOWN"
+                val safeSenderLabel = when (senderRole) {
+                    "SELF" -> "Bạn"
+                    "OTHER" -> "Người gửi"
+                    else -> "Người gửi chưa xác định"
+                }
                 payloadMessages.put(
                     JSONObject()
-                        .put("sender", redactSensitiveText(item.sender).take(100))
-                        .put("sender_role", item.senderRole.uppercase().takeIf { it in setOf("SELF", "OTHER", "UNKNOWN") } ?: "UNKNOWN")
+                        .put("sender", safeSenderLabel)
+                        .put("sender_role", senderRole)
                         .put("sender_confidence", item.senderConfidence.coerceIn(0.0, 1.0))
                         .put("source", when (item.channel) {
                             "screen" -> "screen"
@@ -395,12 +401,13 @@ object ConversationAiMonitor {
         }
         if (payloadMessages.length() == 0) return null
         val previousMemory = MonitorStore.conversationMemory(c, targetId, conversationKey) ?: JSONObject()
+        val safeMemory = SensitiveDataRedactor.redactJsonObject(previousMemory)
         return JSONObject()
             // Server dùng khóa ổn định theo thread; gửi khóa băm để không lộ tên liên hệ/tiêu đề chat.
             .put("conversation_key", "thread-" + threadId(targetId, conversationKey))
             .put("target_id", targetId)
             .put("messages", payloadMessages)
-            .put("memory", previousMemory)
+            .put("memory", safeMemory)
     }
 
     private fun persistResponse(
@@ -511,17 +518,6 @@ object ConversationAiMonitor {
         Notifier.show(c, title, details, speechText = spoken)
         Alerter.fire(c, if (crossedHigh) 2 else 1)
         Store.log(c, if (crossedHigh) 2 else 1, title, result.summary)
-    }
-
-    private fun redactSensitiveText(input: String): String {
-        var text = input
-        text = Regex("(?i)(otp|mã\\s*xác\\s*thực|mã\\s*bảo\\s*mật|verification\\s*code)\\s*[:=\\-]?\\s*\\d{4,8}")
-            .replace(text) { match -> match.groupValues[1] + " [đã ẩn]" }
-        text = Regex("(?i)(mật\\s*khẩu|password|passcode)\\s*[:=]\\s*[^\\s,;]+")
-            .replace(text) { match -> match.groupValues[1] + ": [đã ẩn]" }
-        text = text.replace(Regex("(?<!\\d)(?:\\+?84|0)\\d{8,10}(?!\\d)"), "[số điện thoại đã ẩn]")
-        text = text.replace(Regex("(?<!\\d)\\d{9,19}(?!\\d)"), "[dãy số đã ẩn]")
-        return text.take(TRANSCRIPT_CHAR_LIMIT)
     }
 
     private fun threadId(targetId: String, conversationKey: String): String =
