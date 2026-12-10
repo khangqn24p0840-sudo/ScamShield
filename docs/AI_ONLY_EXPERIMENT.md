@@ -16,11 +16,11 @@ So sánh cảnh báo tự động tin nhắn khi chỉ dùng AI phía máy chủ
 
 ## Luồng xử lý
 
-- SMS của người gửi đã theo dõi đi qua hàng đợi phân tích hội thoại; SMS đủ điều kiện từ nguồn bảo vệ nhưng chưa có thread theo dõi được gửi qua worker AI-only.
-- Thông báo chat của thread đã theo dõi đi qua `ConversationAiMonitor`; thread chưa theo dõi dùng worker AI-only với phần ngữ cảnh thông báo gần đây.
-- Accessibility gom văn bản đang nhìn thấy theo thread và gửi qua `/api/monitor/conversation` sau khi nhận diện được tiêu đề chat ổn định.
+- Khi AI-only được bật, mọi SMS đến mà Android chuyển cho `SmsReceiver` đều được xếp hàng gửi lên server, kể cả khi công tắc bảo vệ SMS cục bộ đang tắt. SMS thuộc hồ sơ đã theo dõi đi qua `ConversationAiMonitor`; SMS khác đi qua `AiOnlyMessageWorker`. Các SMS riêng lẻ được nối hàng bằng `APPEND_OR_REPLACE`, tránh tin mới ghi đè tin đang chờ.
+- Thông báo chat mới từ các ứng dụng được hỗ trợ được phân luồng tự động: thread đã theo dõi đi qua `ConversationAiMonitor`; thread chưa theo dõi dùng `AiOnlyMessageWorker` với ngữ cảnh các tin gần đây của cùng cuộc trò chuyện.
+- Accessibility gom các node văn bản tin nhắn đang hiển thị, gồm cả phía gửi và phía nhận khi Android phơi bày được vai trò bong bóng, rồi gửi theo thread qua `/api/monitor/conversation` sau khi nhận diện được tiêu đề chat ổn định. Cơ chế này bổ sung cho thông báo, giúp đọc được tin gửi đi khi chúng xuất hiện trên màn hình.
 - Ứng dụng đồng bộ đồng ý lên `POST /api/monitor/consent` trước khi gửi transcript; server yêu cầu cờ đồng ý này.
-- Trong chế độ thử nghiệm, các đường cảnh báo tự động SMS/chat không dùng điểm từ quy tắc từ khóa/TFLite. Nếu AI không có kết quả, hệ thống không quay lại luật để cảnh báo.
+- Trong chế độ AI-only, tất cả đường cảnh báo tin nhắn tự động không dùng điểm từ quy tắc từ khóa/TFLite trên máy. Kết quả `risk_score`, tóm tắt và bằng chứng từ server cập nhật robot; mức 35–69 phát cảnh báo thận trọng, từ 70 phát cảnh báo cao. Nếu AI không có kết quả, hệ thống không quay lại luật để cảnh báo; WorkManager giữ và thử gửi lại khi có mạng.
 - Nguồn tin nhắn được gắn khóa thread riêng đã băm, tránh gộp nhiều cuộc trò chuyện vào cùng khóa mặc định trên server.
 - Phân tích URL là luồng riêng: khi người dùng bật đồng ý VirusTotal và đã đăng nhập, ứng dụng chỉ gửi URL tới `POST /api/scan/url`. Quét URL tự động trong chat không dùng heuristic cục bộ để phát cảnh báo; chỉ verdict `suspicious` hoặc `malicious` từ VirusTotal mới tạo cảnh báo. Trạng thái `pending`, không phát hiện, bị giới hạn, bị bỏ qua hoặc lỗi dịch vụ chỉ cập nhật thông tin, không phát âm thanh/viền cảnh báo. Màn hình dán link thủ công vẫn giữ phân tích cục bộ để tham khảo và gọi `POST /api/scan/url` khi người dùng đã bật đồng ý.
 - Màn **Phân tích nhanh (trong máy)** và màn **Phân tích nội dung bằng AI** thủ công chưa được chuyển sang AI-only. Trên server hiện tại, `/api/analyze/text` còn trộn 70% điểm AI với 30% heuristic; khi AI không sẵn sàng thì trả về điểm heuristic. Đây là ngoài phạm vi thử nghiệm cảnh báo tự động.
@@ -48,6 +48,6 @@ Với thread được theo dõi, cơ chế chống cảnh báo lặp và cảnh 
 - Mã nguồn server `scamsheildserver12/server.py` hiện được kiểm tra có lưu nội dung vào bảng `monitor_messages`, giới hạn giữ 1.000 tin mới nhất trên mỗi thread. Cần xác nhận server triển khai đang dùng đúng phiên bản này và chính sách lưu/xóa dữ liệu trước khi thử với hội thoại thật. Nên dùng nội dung giả lập hoặc nội dung đã được phép chia sẻ.
 - AI-only phụ thuộc mạng, đăng nhập, quota và nhà cung cấp AI đang cấu hình ở server. Nếu `AI_PROVIDER=rules`, thiếu khóa Gemini/Ollama hoặc AI không trả JSON hợp lệ, endpoint hội thoại trả lỗi; sẽ không có cảnh báo dự phòng bằng quy tắc.
 - Tin nhắn đơn lẻ có thể thiếu ngữ cảnh; nên kiểm thử theo chuỗi hội thoại khi có thể.
-- Accessibility chỉ thu thập text node đang hiển thị; cần tiêu đề chat nhận diện ổn định để tạo thread.
+- “Mọi tin nhắn” ở đây có nghĩa là mọi SMS đến được Android chuyển cho receiver và mọi nội dung chat mà nguồn thông báo/Trợ năng thực sự cung cấp. Đây không phải quyền đọc cơ sở dữ liệu riêng của các ứng dụng chat: thông báo có thể ẩn/bỏ bớt nội dung, còn Accessibility chỉ đọc text node đang hiển thị và cần tiêu đề chat nhận diện ổn định. Nếu ứng dụng không phát thông báo và nội dung không hiện trên màn hình, ScamShield không thể thu thập tin đó.
 - Nên ghi lại false positive, false negative, precision, recall, F1, độ trễ cảnh báo, tỷ lệ lỗi API và số lần phân tích trùng.
 - Chưa thể xem đây là bản phát hành: cần build Android và kiểm thử thiết bị thực tế trước.
