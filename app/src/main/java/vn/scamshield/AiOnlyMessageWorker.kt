@@ -94,7 +94,7 @@ class AiOnlyMessageWorker(
 
             val score = response.optInt("risk_score", 0).coerceIn(0, 100)
             val sourceLabel = inputData.getString(KEY_SOURCE_LABEL).orEmpty()
-            val summary = response.optString("summary").take(600)
+            val summary = SensitiveDataRedactor.redact(response.optString("summary")).take(600)
                 .ifBlank { "AI nhận thấy nội dung cần được kiểm tra." }
             FloatingSafetyStatus.updateAi(
                 c, score, summary, sourceLabel.ifBlank { "AI tin nhắn" }
@@ -112,6 +112,7 @@ class AiOnlyMessageWorker(
             val evidenceJson = response.optJSONArray("evidence") ?: JSONArray()
             val evidence = (0 until evidenceJson.length())
                 .mapNotNull { evidenceJson.optString(it).takeIf { item -> item.isNotBlank() } }
+                .map { SensitiveDataRedactor.redact(it) }
                 .take(4)
             val title = if (high) {
                 "🚨 ScamShield AI cảnh báo tin nhắn rủi ro cao"
@@ -123,9 +124,10 @@ class AiOnlyMessageWorker(
                 if (sender.isNotBlank()) append("Người gửi: ").append(sender).append(". ")
                 append(summary)
                 if (evidence.isNotEmpty()) append(" Bằng chứng: ").append(evidence.joinToString("; "))
-                response.optString("recommended_action").takeIf { it.isNotBlank() }?.let {
-                    append(" Khuyến nghị: ").append(it.take(350))
-                }
+                SensitiveDataRedactor.redact(response.optString("recommended_action"))
+                    .takeIf { it.isNotBlank() }?.let {
+                        append(" Khuyến nghị: ").append(it.take(350))
+                    }
             }.take(900)
 
             val spoken = if (high) {
