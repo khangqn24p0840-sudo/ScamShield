@@ -12,7 +12,7 @@ object SensitiveDataRedactor {
         """(?i)\b(otp|mã\s*(?:xác\s*thực|xác\s*minh|bảo\s*mật)|verification\s*code)\b\s*(?:là\s*)?[:：=#-]?\s*\d{4,8}\b"""
     )
     private val password = Regex(
-        """(?i)\b(mật\s*khẩu|password|passcode|mã\s*pin|pin)\b\s*(?:là\s*|[:：=]\s*)[^\s,;]{3,}"""
+        """(?i)\b(mật\s*khẩu|password|passcode|mã\s*pin|pin|cvv|cvc|security\s*code)\b\s*(?:là\s*|[:：=]\s*)[^\s,;]{3,}"""
     )
     private val bearerOrToken = Regex(
         """(?i)\b(bearer|access[_ -]?token|refresh[_ -]?token|api[_ -]?key|secret[_ -]?key|private[_ -]?key)\b\s*(?:[:=]\s*|\s+)[A-Za-z0-9._~+/=-]{8,}"""
@@ -32,6 +32,9 @@ object SensitiveDataRedactor {
     private val cardNumber = Regex(
         """(?<!\d)(?:\d[ -]?){12,18}\d(?!\d)"""
     )
+    private val spacedLongDigits = Regex(
+        """(?<!\d)\d{3,4}(?:[ -]\d{3,4}){2,4}(?!\d)"""
+    )
     private val iban = Regex(
         """(?i)\b[A-Z]{2}\d{2}(?:\s?[A-Z0-9]){11,30}\b"""
     )
@@ -42,7 +45,8 @@ object SensitiveDataRedactor {
         """(?i)([?&](?:access_?token|refresh_?token|auth|authorization|code|api_?key|token|session|signature|phone|email)=)[^&#\s]+"""
     )
     private val accountHolder = Regex(
-        """(?i)((?:họ\s*và\s*tên|họ\s*tên|tên\s*chủ\s*tài\s*khoản|chủ\s*tài\s*khoản|người\s*thụ\s*hưởng|tên\s*người\s*nhận)\s*(?:là\s*|[:：=]\s*))[^\n,;]{2,80}"""
+        """(?i)((?:họ\s*và\s*tên|họ\s*tên|tên\s*chủ\s*tài\s*khoản|chủ\s*tài\s*khoản|người\s*thụ\s*hưởng|tên\s*người\s*nhận|tên\s*tài\s*khoản|tên\s*đăng\s*nhập|account\s*holder|beneficiary|full\s*name|recipient\s*name|username)\s*(?:là\s*|[:：=]\s*))[^
+,;]{2,80}"""
     )
     private val address = Regex(
         """(?i)((?:địa\s*chỉ(?:\s*nhận\s*hàng)?|nơi\s*ở|số\s*nhà)\s*(?:là\s*|[:：=]\s*|\s+))[^\n]{5,120}"""
@@ -56,9 +60,12 @@ object SensitiveDataRedactor {
     private val sensitiveUrlKeys = setOf(
         "token", "access_token", "accesstoken", "refresh_token", "refreshtoken",
         "auth", "authorization", "code", "otp", "session", "signature",
-        "api_key", "apikey", "secret", "phone", "mobile", "msisdn", "email",
-        "cccd", "cmnd", "citizen_id", "account_number", "accountno",
-        "card_number", "iban", "dob", "birthdate"
+        "api_key", "apikey", "secret", "phone", "phone_number", "mobile",
+        "mobile_number", "msisdn", "email", "email_address", "user_email",
+        "cccd", "cmnd", "citizen_id", "citizenid", "national_id", "nationalid",
+        "government_id", "id_number", "account", "account_id", "account_number",
+        "accountno", "card", "card_number", "cardno", "iban", "dob", "birthdate",
+        "birth_date"
     )
 
     fun redact(input: String): String {
@@ -77,6 +84,7 @@ object SensitiveDataRedactor {
         text = phone.replace(text, "[số điện thoại đã ẩn]")
         text = iban.replace(text, "[IBAN đã ẩn]")
         text = cardNumber.replace(text, "[dãy số thẻ đã ẩn]")
+        text = spacedLongDigits.replace(text, "[dãy số đã ẩn]")
         text = longDigits.replace(text, "[dãy số đã ẩn]")
         return text
     }
@@ -86,16 +94,23 @@ object SensitiveDataRedactor {
      * removing query parameters could change the resource being scanned.
      */
     fun hasSensitiveUrlParameters(url: String): Boolean {
-        val query = url.substringAfter('?', "").substringBefore('#')
+        val query = listOf(
+            url.substringAfter('?', "").substringBefore('#'),
+            url.substringAfter('#', "")
+        ).filter { it.isNotBlank() }.joinToString("&")
         if (query.isBlank()) return false
         return query.split('&').any { part ->
             val key = part.substringBefore('=').lowercase().replace("%5f", "_")
             val value = part.substringAfter('=', "")
+            val decodedValue = runCatching {
+                java.net.URLDecoder.decode(value, "UTF-8")
+            }.getOrDefault(value)
             key in sensitiveUrlKeys ||
-                email.containsMatchIn(value) ||
-                phone.containsMatchIn(value) ||
-                longDigits.containsMatchIn(value) ||
-                cardNumber.containsMatchIn(value)
+                email.containsMatchIn(decodedValue) ||
+                phone.containsMatchIn(decodedValue) ||
+                longDigits.containsMatchIn(decodedValue) ||
+                spacedLongDigits.containsMatchIn(decodedValue) ||
+                cardNumber.containsMatchIn(decodedValue)
         }
     }
 
