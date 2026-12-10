@@ -509,6 +509,7 @@ object ConversationAiMonitor {
             "ScamShield cảnh báo. AI phát hiện dấu hiệu đáng ngờ trong cuộc trò chuyện. Xin bạn hãy cẩn trọng."
         }
         Notifier.show(c, title, details, speechText = spoken)
+        Alerter.fire(c, if (crossedHigh) 2 else 1)
         Store.log(c, if (crossedHigh) 2 else 1, title, result.summary)
     }
 
