@@ -14,17 +14,19 @@ class SmsReceiver : BroadcastReceiver() {
             val monitoredSender = MonitorStore.captureSms(
                 c, from, body, parts.maxOfOrNull { it.timestampMillis } ?: System.currentTimeMillis()
             )
-            if (!protectionEnabled && !monitoredSender) return@forEach
             if (AiOnlyExperiment.isEnabled(c)) {
                 if (!monitoredSender) {
                     AiOnlyMessageWorker.enqueue(
                         c, "sms", "sms|" + Store.digits(from), from, body
                     )
                 }
+                // AI-only means every incoming SMS delivered by Android is analyzed,
+                // even when the separate on-device SMS protection switch is off.
                 // Monitored senders already enter ConversationAiMonitor via captureSms().
                 // Do not run the local keyword/TFLite warning path in this experiment.
                 return@forEach
             }
+            if (!protectionEnabled && !monitoredSender) return@forEach
             if (Habit.senderBurst(c, from)) {
                 Store.log(c, 1, "Nhiều số lạ nhắn tin", "5 số lạ trong 1 giờ")
                 Notifier.show(c, "⚠️ Nhiều số lạ nhắn tin liên tiếp", "5 số lạ nhắn trong 1 giờ – dấu hiệu chiến dịch lừa đảo hàng loạt. Đừng bấm link.")
