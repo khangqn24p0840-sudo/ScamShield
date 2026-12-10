@@ -299,6 +299,16 @@ class ChatAccessibilityService : AccessibilityService() {
             val host = url.substringAfter("://", url)
                 .substringBefore('/').substringBefore('?').substringBefore('#').take(100)
 
+            if (SensitiveDataRedactor.hasSensitiveUrlParameters(url)) {
+                FloatingSafetyStatus.updatePending(
+                    this,
+                    "Không gửi liên kết $host tới VirusTotal vì URL chứa tham số có thể là mã đăng nhập hoặc dữ liệu cá nhân.",
+                    "VirusTotal · bỏ qua để bảo vệ riêng tư"
+                )
+                Log.i(TAG, "Visible URL skipped because query may contain personal data: host=$host")
+                continue
+            }
+
             if (!UrlThreatMonitor.isEnabled(this) || Store.str(this, "token").isBlank()) {
                 FloatingSafetyStatus.updatePending(
                     this,
@@ -341,6 +351,14 @@ class ChatAccessibilityService : AccessibilityService() {
         host: String,
         retriesRemaining: Int
     ) {
+        if (SensitiveDataRedactor.hasSensitiveUrlParameters(url)) {
+            FloatingSafetyStatus.updatePending(
+                this,
+                "Không gửi liên kết $host tới VirusTotal vì URL chứa tham số có thể là mã đăng nhập hoặc dữ liệu cá nhân.",
+                "VirusTotal · bỏ qua để bảo vệ riêng tư"
+            )
+            return
+        }
         if (!UrlThreatMonitor.isEnabled(this) || Store.str(this, "token").isBlank()) {
             FloatingSafetyStatus.updatePending(
                 this,
