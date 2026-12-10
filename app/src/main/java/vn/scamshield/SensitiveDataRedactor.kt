@@ -45,13 +45,13 @@ object SensitiveDataRedactor {
         """(?i)((?:họ\s*và\s*tên|họ\s*tên|tên\s*chủ\s*tài\s*khoản|chủ\s*tài\s*khoản|người\s*thụ\s*hưởng|tên\s*người\s*nhận)\s*(?:là\s*|[:：=]\s*))[^\n,;]{2,80}"""
     )
     private val address = Regex(
-        """(?i)((?:địa\\s*chỉ(?:\\s*nhận\\s*hàng)?|nơi\\s*ở|số\\s*nhà)\\s*(?:là\\s*|[:：=]\\s*|\\s+))[^\\n]{5,120}"""
+        """(?i)((?:địa\s*chỉ(?:\s*nhận\s*hàng)?|nơi\s*ở|số\s*nhà)\s*(?:là\s*|[:：=]\s*|\s+))[^\n]{5,120}"""
     )
     private val birthDate = Regex(
-        """(?i)(ngày\\s*sinh|sinh\\s*ngày|date\\s*of\\s*birth|dob)\\s*(?:là\\s*|[:：=]\\s*)\\d{1,2}[/-]\\d{1,2}[/-]\\d{2,4}"""
+        """(?i)(ngày\s*sinh|sinh\s*ngày|date\s*of\s*birth|dob)\s*(?:là\s*|[:：=]\s*)\d{1,2}[/-]\d{1,2}[/-]\d{2,4}"""
     )
     private val passport = Regex(
-        """(?i)(hộ\\s*chiếu|passport)\\s*(?:là\\s*|[:：=]\\s*)[A-Z0-9]{6,12}"""
+        """(?i)(hộ\s*chiếu|passport)\s*(?:là\s*|[:：=]\s*)[A-Z0-9]{6,12}"""
     )
     private val sensitiveUrlKeys = setOf(
         "token", "access_token", "accesstoken", "refresh_token", "refreshtoken",
