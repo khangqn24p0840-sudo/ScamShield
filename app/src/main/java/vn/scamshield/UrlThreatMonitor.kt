@@ -22,6 +22,16 @@ object UrlThreatMonitor {
         url: String,
         onResult: (Int, JSONObject?) -> Unit
     ) {
+        if (SensitiveDataRedactor.hasSensitiveUrlParameters(url)) {
+            onResult(
+                422,
+                JSONObject().put(
+                    "error",
+                    "Không gửi URL tới VirusTotal vì tham số liên kết có thể chứa token đăng nhập hoặc dữ liệu cá nhân."
+                )
+            )
+            return
+        }
         Api.call(
             context,
             "POST",
