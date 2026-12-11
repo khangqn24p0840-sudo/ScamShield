@@ -169,29 +169,19 @@ class SocialListener : NotificationListenerService() {
             current.forEach { captureStructuredIncoming(it, true) }
         }
 
-        // Older notification formats do not expose MessagingStyle sender metadata.
-        // Use EXTRA_TITLE only when it is clearly separate from the conversation/app title.
-        // If a structured payload exists but has no remote sender, do NOT fall back:
-        // it may contain only messages sent by the device owner.
+        // Non-MessagingStyle notifications do not reliably identify whether a line
+        // was sent by the device owner or received from another person. Skip them rather
+        // than guessing from the title, which can be the chat/contact name in both cases.
         if (newestIncoming == null && !hasStructuredMessages) {
-            val body = (
+            val hasText = (
                 extras.getCharSequence(Notification.EXTRA_BIG_TEXT)
                     ?: extras.getCharSequence(Notification.EXTRA_TEXT)
                     ?: extras.getCharSequenceArray(Notification.EXTRA_TEXT_LINES)
                         ?.joinToString(" ")
                     ?: ""
-                ).toString().trim()
-            val fallbackSender = title.trim()
-            val titleIdentifiesRemoteSender = fallbackSender.isNotBlank() &&
-                !fallbackSender.equals(conversationTitle.trim(), ignoreCase = true) &&
-                !fallbackSender.equals(app, ignoreCase = true) &&
-                !isSelfSenderLabel(fallbackSender)
-            if (body.isNotBlank() && titleIdentifiesRemoteSender) {
-                val fallback = IncomingMessage(fallbackSender, body, sbn.postTime)
-                captured += fallback
-                newestIncoming = fallback
-            } else if (body.isNotBlank()) {
-                Log.d(TAG, "Skipped non-MessagingStyle notification: sender could not be verified")
+                ).toString().isNotBlank()
+            if (hasText) {
+                Log.d(TAG, "Skipped non-MessagingStyle notification: sender direction unavailable")
             }
         }
 
