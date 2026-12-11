@@ -780,15 +780,21 @@ object MonitorStore {
                 }
             }
         }
-        // Imported inbox messages are incoming by Telephony.Sms.MESSAGE_TYPE_INBOX.
-        // If cloud context analysis is opted in, queue this SMS thread once after import.
-        if (imported > 0) {
-            // All rows for an SMS target originate from SMS_RECEIVED or MESSAGE_TYPE_INBOX.
-            // Normalize older rows written before sender-role metadata was available.
-            db(c).execSQL(
-                "UPDATE messages SET sender_role='OTHER', sender_confidence=1.0 WHERE target_id=? AND channel='sms'",
-                arrayOf(target.id)
-            )
+        // All rows for an SMS target originate from SMS_RECEIVED or MESSAGE_TYPE_INBOX.
+        // Normalize older rows written before sender-role metadata was available, even
+        // when this import found no new rows because the inbox was already imported.
+        val incomingRoleValues = ContentValues().apply {
+            put("sender_role", "OTHER")
+            put("sender_confidence", 1.0)
+        }
+        val normalizedOldRows = db(c).update(
+            "messages",
+            incomingRoleValues,
+            "target_id=? AND channel='sms' AND sender_role='UNKNOWN'",
+            arrayOf(target.id)
+        )
+        // If cloud context analysis is opted in, queue this SMS thread after adding or normalizing inbox rows.
+        if (imported > 0 || normalizedOldRows > 0) {
             ConversationAiMonitor.schedule(c, target.id, "sms|" + digits)
         }
         return imported
