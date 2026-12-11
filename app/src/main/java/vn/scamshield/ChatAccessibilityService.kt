@@ -29,6 +29,7 @@ class ChatAccessibilityService : AccessibilityService() {
     companion object {
         private const val EMPTY_PACKAGE_SENTINEL = "vn.scamshield.no_selected_chat_app"
         private const val TAG = "ScamShieldChatScan"
+        private const val MIN_INCOMING_SENDER_CONFIDENCE = 0.80
 
         @Volatile private var activeService: ChatAccessibilityService? = null
 
@@ -197,19 +198,30 @@ class ChatAccessibilityService : AccessibilityService() {
             .distinctBy { normalize(it.value) }
             .toList()
         if (visibleNodes.isEmpty()) return
-        val visible = visibleNodes.map { it.value.trim() }
 
-        val fingerprint = normalize(visible.joinToString("|").takeLast(2400))
-        if (!markIfNew(recentlyCaptured, packageName + "|" + fingerprint,
+        // Sender direction is only a layout estimate. Accept OTHER only when the
+        // bubble alignment is strong; SELF and UNKNOWN are never uploaded or scored.
+        val incomingNodes = visibleNodes.filter {
+            it.senderRole == "OTHER" &&
+                it.senderConfidence >= MIN_INCOMING_SENDER_CONFIDENCE
+        }
+        if (incomingNodes.isEmpty()) {
+            Log.d(TAG, "Skip chat analysis: no confidently incoming bubbles; visible=" + visibleNodes.size)
+            return
+        }
+        val visibleIncoming = incomingNodes.map { it.value.trim() }
+        val fingerprint = normalize(visibleIncoming.joinToString("|").takeLast(2400))
+        if (!markIfNew(recentlyCaptured, packageName + "|incoming|" + fingerprint,
                 SystemClock.elapsedRealtime(), 90_000L)) return
-        val transcriptMessages = visibleNodes.takeLast(8)
+        val transcriptMessages = incomingNodes.takeLast(8)
         val transcript = transcriptMessages.joinToString("\n") { it.value.trim() }
         runCatching {
             scanner.execute {
                 if (!AppChatMonitor.isEnabled(this, packageName)) return@execute
 
-                // Quét URL ngay khi xuất hiện trong vùng chat đang hiển thị; không cần người dùng mở liên kết.
-                scanVisibleLinks(packageName, visible)
+                // Chỉ quét URL trong bong bóng được xác định chắc là tin đến.
+                // Mọi cảnh báo URL đều phải chờ kết quả cuối từ VirusTotal.
+                scanVisibleLinks(packageName, visibleIncoming)
 
                 // AI cloud is separately opt-in from Android Accessibility permission.
                 // Only send when the user enabled automatic AI analysis and is signed in.
@@ -238,7 +250,16 @@ class ChatAccessibilityService : AccessibilityService() {
 
                 if (!AiOnlyExperiment.isEnabled(this)) {
                     // Normal mode: on-device rules + TFLite give immediate warnings.
-                    val risk = ScamDetector.analyzeConversation(transcript)
+                    // Danh tiếng URL do VirusTotal xử lý riêng; bỏ URL khỏi chấm điểm chat
+                    // để một đường link đơn thuần không tự tạo cảnh báo cục bộ.
+                    val chatRiskText = Regex("""(?i)\b(?:https?://|www\.)\S+""")
+                        .replace(transcript, " ")
+                        .trim()
+                    if (chatRiskText.isBlank()) {
+                        Log.d(TAG, "Skip local chat score: incoming content contains only URL(s)")
+                        return@execute
+                    }
+                    val risk = ScamDetector.analyzeConversation(chatRiskText)
                     FloatingSafetyStatus.updateLocal(
                         this,
                         risk.score,
@@ -336,14 +357,14 @@ class ChatAccessibilityService : AccessibilityService() {
 
             // This queue is separate from Accessibility transcript collection and AI upload.
             urlScanner.execute {
-                checkVisibleUrlWithVirusTotal(packageName, url, host, retriesRemaining = 1)
+                checkVisibleUrlWithVirusTotal(packageName, url, host, retriesRemaining = 3)
             }
         }
     }
 
     /**
-     * Calls the server-side VirusTotal endpoint. A pending result is polled once after
-     * 10 seconds; non-final/error results never create a security alert.
+     * Calls the server-side VirusTotal endpoint. Pending results are polled up to three
+     * more times at 10-second intervals; non-final/error results never create an alert.
      */
     private fun checkVisibleUrlWithVirusTotal(
         packageName: String,
@@ -402,10 +423,38 @@ class ChatAccessibilityService : AccessibilityService() {
             "verdict",
             response.optString("status", "unknown")
         ).lowercase(Locale.ROOT)
+        val status = response.optString("status", "").lowercase(Locale.ROOT)
         val malicious = response.optInt("malicious", 0).coerceAtLeast(0)
         val suspicious = response.optInt("suspicious", 0).coerceAtLeast(0)
+        val stillPending = verdict in setOf("pending", "queued", "in_progress", "analysing", "analyzing") ||
+            status in setOf("pending", "queued", "in_progress", "analysing", "analyzing")
 
         when {
+            stillPending && retriesRemaining > 0 -> {
+                FloatingSafetyStatus.updatePending(
+                    this,
+                    "VirusTotal đang phân tích liên kết $host. ScamShield sẽ kiểm tra lại sau 10 giây; hiện chưa phát cảnh báo.",
+                    "VirusTotal"
+                )
+                urlScanner.schedule(
+                    {
+                        checkVisibleUrlWithVirusTotal(
+                            packageName, url, host, retriesRemaining = retriesRemaining - 1
+                        )
+                    },
+                    10,
+                    TimeUnit.SECONDS
+                )
+                Log.i(TAG, "VirusTotal scan pending; scheduled recheck: host=$host remaining=$retriesRemaining")
+            }
+            stillPending -> {
+                FloatingSafetyStatus.updatePending(
+                    this,
+                    "VirusTotal vẫn chưa hoàn tất kiểm tra liên kết $host. ScamShield không phát cảnh báo khi chưa có kết quả cuối.",
+                    "VirusTotal"
+                )
+                Log.i(TAG, "VirusTotal scan remains pending after rechecks: host=$host")
+            }
             verdict == "malicious" || malicious > 0 -> {
                 val title = "Cảnh báo: VirusTotal phát hiện liên kết độc hại"
                 val detail = "$appName đang hiển thị liên kết $host. VirusTotal ghi nhận $malicious nguồn phát hiện độc hại và $suspicious nguồn nghi ngờ. Không mở liên kết.".take(700)
@@ -423,31 +472,6 @@ class ChatAccessibilityService : AccessibilityService() {
                 Notifier.show(this, title, detail)
                 Alerter.fire(this, 1)
                 Log.i(TAG, "VirusTotal marked URL suspicious: host=$host suspicious=$suspicious")
-            }
-            verdict == "pending" && retriesRemaining > 0 -> {
-                FloatingSafetyStatus.updatePending(
-                    this,
-                    "VirusTotal đang phân tích liên kết $host. ScamShield sẽ kiểm tra lại sau 10 giây; hiện chưa phát cảnh báo.",
-                    "VirusTotal"
-                )
-                urlScanner.schedule(
-                    {
-                        checkVisibleUrlWithVirusTotal(
-                            packageName, url, host, retriesRemaining = retriesRemaining - 1
-                        )
-                    },
-                    10,
-                    TimeUnit.SECONDS
-                )
-                Log.i(TAG, "VirusTotal scan pending; scheduled one status recheck: host=$host")
-            }
-            verdict == "pending" -> {
-                FloatingSafetyStatus.updatePending(
-                    this,
-                    "VirusTotal vẫn đang phân tích liên kết $host. Chưa có kết quả cuối cùng nên ScamShield không phát cảnh báo.",
-                    "VirusTotal"
-                )
-                Log.i(TAG, "VirusTotal scan remains pending after recheck: host=$host")
             }
             verdict in setOf("no_detection", "clean", "undetected", "harmless") -> {
                 FloatingSafetyStatus.updateNotice(
@@ -599,10 +623,12 @@ class ChatAccessibilityService : AccessibilityService() {
             depth++
         }
 
+        // Text-only bounds are weaker evidence than a bubble container. Keep only
+        // clearly left/right aligned text; the caller rejects low-confidence roles.
         val centerRatio = textBounds.centerX().toFloat() / safeWidth
         return when {
-            centerRatio >= 0.70f -> "SELF" to 0.62
-            centerRatio <= 0.30f -> "OTHER" to 0.62
+            centerRatio >= 0.72f -> "SELF" to 0.80
+            centerRatio <= 0.28f -> "OTHER" to 0.80
             else -> "UNKNOWN" to 0.0
         }
     }
