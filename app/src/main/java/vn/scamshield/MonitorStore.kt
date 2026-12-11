@@ -524,6 +524,17 @@ object MonitorStore {
         arrayOf(targetId, packageName, body)
     ).use { it.moveToFirst() }
 
+    private fun hasExistingConversationMessageInThread(
+        c: Context,
+        targetId: String,
+        packageName: String,
+        conversationKey: String,
+        body: String
+    ): Boolean = db(c).rawQuery(
+        "SELECT 1 FROM messages WHERE target_id=? AND app_package=? AND conversation_key=? AND body=? LIMIT 1",
+        arrayOf(targetId, packageName, conversationKey, body)
+    ).use { it.moveToFirst() }
+
     private fun hasRecentDuplicate(
         c: Context,
         targetId: String,
@@ -695,7 +706,10 @@ object MonitorStore {
         val baseTimestamp = System.currentTimeMillis()
         candidates.forEachIndexed { index, message ->
             val body = message.text
-            if (hasExistingConversationMessage(c, targetId, packageName, body)) {
+            if (hasExistingConversationMessageInThread(
+                    c, targetId, packageName, conversationKey, body
+                )
+            ) {
                 return@forEachIndexed
             }
             val role = "OTHER"
