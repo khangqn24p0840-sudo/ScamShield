@@ -3,30 +3,54 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.provider.Telephony
+import android.util.Log
 
 class SmsReceiver : BroadcastReceiver() {
+    companion object {
+        private const val TAG = "ScamShieldSmsScan"
+    }
+
     override fun onReceive(c: Context, i: Intent) {
+        if (i.action != Telephony.Sms.Intents.SMS_RECEIVED_ACTION) return
         val msgs = Telephony.Sms.Intents.getMessagesFromIntent(i) ?: return
+        if (msgs.isEmpty()) return
         val protectionEnabled = Protect.on(c)
+        Log.i(
+            TAG,
+            "Received incoming SMS broadcast: parts=" + msgs.size +
+                " aiOnly=" + AiOnlyExperiment.isEnabled(c) +
+                " protect=" + protectionEnabled
+        )
         msgs.groupBy { it.originatingAddress ?: "?" }.forEach { (from, parts) ->
             val body = parts.joinToString("") { it.messageBody ?: "" }
             Habit.onText(c, body)
+            if (body.isBlank()) return@forEach
             val monitoredSender = MonitorStore.captureSms(
                 c, from, body, parts.maxOfOrNull { it.timestampMillis } ?: System.currentTimeMillis()
+            )
+            Log.i(
+                TAG,
+                "Incoming SMS storedForWatch=" + monitoredSender +
+                    " senderKnown=" + (Store.digits(from).length >= 7) +
+                    " chars=" + body.length
             )
             if (AiOnlyExperiment.isEnabled(c)) {
                 if (!monitoredSender) {
                     AiOnlyMessageWorker.enqueue(
                         c, "sms", "sms|" + Store.digits(from), from, body
                     )
+                } else {
+                    Log.i(TAG, "Tracked incoming SMS queued for conversation AI")
                 }
-                // AI-only means every incoming SMS delivered by Android is analyzed,
-                // even when the separate on-device SMS protection switch is off.
-                // Monitored senders already enter ConversationAiMonitor via captureSms().
+                // SMS_RECEIVED is an incoming-only Android broadcast. In AI-only mode,
+                // every delivered SMS is sent to AI; monitored senders use the conversation queue.
                 // Do not run the local keyword/TFLite warning path in this experiment.
                 return@forEach
             }
-            if (!protectionEnabled && !monitoredSender) return@forEach
+            if (!protectionEnabled && !monitoredSender) {
+                Log.d(TAG, "Incoming SMS ignored: protection off and sender not tracked")
+                return@forEach
+            }
             if (Habit.senderBurst(c, from)) {
                 Store.log(c, 1, "Nhiều số lạ nhắn tin", "5 số lạ trong 1 giờ")
                 Notifier.show(c, "⚠️ Nhiều số lạ nhắn tin liên tiếp", "5 số lạ nhắn trong 1 giờ – dấu hiệu chiến dịch lừa đảo hàng loạt. Đừng bấm link.")
