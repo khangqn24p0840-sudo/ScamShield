@@ -223,11 +223,15 @@ object ConversationAiMonitor {
             return QueueResult.DONE
         }
 
-        val messages = MonitorStore.recentMessages(c, targetId, conversationKey, MESSAGE_LIMIT)
+        // Read a wider local window first: outgoing/ambiguous bubbles can be present
+        // in the journal, but they must not crowd verified incoming messages out of the
+        // 12-message AI transcript.
+        val messages = MonitorStore.recentMessages(c, targetId, conversationKey, MESSAGE_LIMIT * 4)
             .filter {
                 it.senderRole.equals("OTHER", ignoreCase = true) &&
                     it.senderConfidence >= MIN_INCOMING_SENDER_CONFIDENCE
             }
+            .takeLast(MESSAGE_LIMIT)
         if (messages.isEmpty()) {
             setPending(
                 c, targetId, conversationKey, false,
