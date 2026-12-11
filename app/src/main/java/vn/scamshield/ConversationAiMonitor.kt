@@ -25,7 +25,9 @@ object ConversationAiMonitor {
     private const val THREAD_COOLDOWN_MS = 45_000L
     private const val GLOBAL_COOLDOWN_MS = 5_000L
     private const val MESSAGE_LIMIT = 12
+    private const val MIN_INCOMING_SENDER_CONFIDENCE = 0.80
     private const val TRANSCRIPT_CHAR_LIMIT = 4_500
+    private val chatUrlPattern = Regex("""(?i)\b(?:https?://|www\.)\S+""")
     private const val WORK_TAG = "scamshield-conversation-ai"
     private const val RETRY_DELAY_SECONDS = 25L
     private const val PENDING_PREFIX = "monitor_ai_pending_"
@@ -222,8 +224,16 @@ object ConversationAiMonitor {
         }
 
         val messages = MonitorStore.recentMessages(c, targetId, conversationKey, MESSAGE_LIMIT)
+            .filter {
+                it.senderRole.equals("OTHER", ignoreCase = true) &&
+                    it.senderConfidence >= MIN_INCOMING_SENDER_CONFIDENCE
+            }
         if (messages.isEmpty()) {
-            setPending(c, targetId, conversationKey, false)
+            setPending(
+                c, targetId, conversationKey, false,
+                "Không có tin nhắn đến nào được xác định chắc người gửi; tin gửi đi/không rõ người gửi đã bị bỏ qua."
+            )
+            Log.i(TAG, "AI queue skipped: no confidently incoming messages target=$targetId")
             return QueueResult.DONE
         }
 
@@ -374,19 +384,25 @@ object ConversationAiMonitor {
     ): JSONObject? {
         val payloadMessages = JSONArray()
         messages.forEach { item ->
-            val safeText = SensitiveDataRedactor.redact(item.body).take(480)
+            val senderRole = item.senderRole.uppercase()
+            val senderConfidence = item.senderConfidence.coerceIn(0.0, 1.0)
+            if (senderRole != "OTHER" || senderConfidence < MIN_INCOMING_SENDER_CONFIDENCE) {
+                return@forEach
+            }
+            val redactedText = SensitiveDataRedactor.redact(item.body).take(480)
+            // URLs in chats have their own VirusTotal path. Remove the raw URL from
+            // the conversational transcript so a bare link is not AI text evidence.
+            val safeText = if (item.channel == "screen" || item.channel == "social") {
+                chatUrlPattern.replace(redactedText, " ").trim()
+            } else {
+                redactedText
+            }
             if (safeText.isNotBlank()) {
-                val senderRole = item.senderRole.uppercase().takeIf { it in setOf("SELF", "OTHER", "UNKNOWN") } ?: "UNKNOWN"
-                val safeSenderLabel = when (senderRole) {
-                    "SELF" -> "Bạn"
-                    "OTHER" -> "Người gửi"
-                    else -> "Người gửi chưa xác định"
-                }
                 payloadMessages.put(
                     JSONObject()
-                        .put("sender", safeSenderLabel)
-                        .put("sender_role", senderRole)
-                        .put("sender_confidence", item.senderConfidence.coerceIn(0.0, 1.0))
+                        .put("sender", "Người gửi")
+                        .put("sender_role", "OTHER")
+                        .put("sender_confidence", senderConfidence)
                         .put("source", when (item.channel) {
                             "screen" -> "screen"
                             "sms" -> "sms"
