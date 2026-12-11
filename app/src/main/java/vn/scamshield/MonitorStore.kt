@@ -769,6 +769,12 @@ object MonitorStore {
         // Imported inbox messages are incoming by Telephony.Sms.MESSAGE_TYPE_INBOX.
         // If cloud context analysis is opted in, queue this SMS thread once after import.
         if (imported > 0) {
+            // All rows for an SMS target originate from SMS_RECEIVED or MESSAGE_TYPE_INBOX.
+            // Normalize older rows written before sender-role metadata was available.
+            db(c).execSQL(
+                "UPDATE messages SET sender_role='OTHER', sender_confidence=1.0 WHERE target_id=? AND channel='sms'",
+                arrayOf(target.id)
+            )
             ConversationAiMonitor.schedule(c, target.id, "sms|" + digits)
         }
         return imported
