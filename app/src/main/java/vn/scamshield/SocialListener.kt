@@ -12,6 +12,8 @@ import java.util.LinkedHashMap
 /** Đọc phần nội dung ứng dụng nhắn tin công bố trong thông báo; không truy cập kho chat riêng của ứng dụng. */
 class SocialListener : NotificationListenerService() {
     companion object {
+        private const val TAG = "ScamShieldChatScan"
+
         val apps = mapOf(
             "com.zing.zalo" to "Zalo",
             "com.facebook.orca" to "Messenger",
