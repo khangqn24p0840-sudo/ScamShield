@@ -758,10 +758,18 @@ object MonitorStore {
                 if (Store.digits(address) == digits && body.isNotBlank()) {
                     if (saveMessage(c, MonitoredMessage(
                         "", target.id, "sms", address, body, timestamp,
-                        conversationKey = "sms|" + digits, conversationTitle = address
+                        conversationKey = "sms|" + digits,
+                        conversationTitle = address,
+                        senderRole = "OTHER",
+                        senderConfidence = 1.0
                     ), assess = imported < 500)) imported++
                 }
             }
+        }
+        // Imported inbox messages are incoming by Telephony.Sms.MESSAGE_TYPE_INBOX.
+        // If cloud context analysis is opted in, queue this SMS thread once after import.
+        if (imported > 0) {
+            ConversationAiMonitor.schedule(c, target.id, "sms|" + digits)
         }
         return imported
     }
