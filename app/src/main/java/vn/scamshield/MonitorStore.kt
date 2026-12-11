@@ -73,6 +73,12 @@ data class MonitoredTargetRisk(
 /** Lưu riêng trên thiết bị. Không tự đồng bộ nội dung tin nhắn lên máy chủ. */
 object MonitorStore {
     private const val MAX_STORED_MESSAGES = 10000
+    private const val MIN_INCOMING_SENDER_CONFIDENCE = 0.80
+    private val chatUrlPattern = Regex("""(?i)\b(?:https?://|www\.)\S+""")
+
+    private fun localAssessmentText(channel: String, text: String): String =
+        if (channel == "screen" || channel == "social") chatUrlPattern.replace(text, " ").trim()
+        else text
 
     private fun normalizeSocialIdentity(value: String): String {
         val decomposed = Normalizer.normalize(value.lowercase(), Normalizer.Form.NFD)
@@ -404,15 +410,18 @@ object MonitorStore {
     }
 
     private fun assessUnknownMessages(database: SQLiteDatabase, targetId: String, limit: Int = 500) {
-        val pending = mutableListOf<Pair<String, String>>()
+        data class PendingAssessment(val id: String, val body: String, val channel: String)
+        val pending = mutableListOf<PendingAssessment>()
         database.rawQuery(
-            "SELECT id,body FROM messages WHERE target_id=? AND risk_level='UNKNOWN' ORDER BY timestamp DESC LIMIT ?",
+            "SELECT id,body,channel FROM messages WHERE target_id=? AND risk_level='UNKNOWN' ORDER BY timestamp DESC LIMIT ?",
             arrayOf(targetId, limit.coerceIn(1, 500).toString())
         ).use { cursor ->
-            while (cursor.moveToNext()) pending += cursor.getString(0) to cursor.getString(1)
+            while (cursor.moveToNext()) {
+                pending += PendingAssessment(cursor.getString(0), cursor.getString(1), cursor.getString(2))
+            }
         }
-        pending.forEach { (id, body) ->
-            val assessment = ScamDetector.analyze(body)
+        pending.forEach { item ->
+            val assessment = ScamDetector.analyze(localAssessmentText(item.channel, item.body))
             val values = ContentValues().apply {
                 put("risk_score", assessment.score.coerceIn(0, 100))
                 put("risk_level", when (assessment.level) {
@@ -422,7 +431,7 @@ object MonitorStore {
                 })
                 put("risk_reasons", JSONArray(assessment.reasons.take(8)).toString())
             }
-            database.update("messages", values, "id=?", arrayOf(id))
+            database.update("messages", values, "id=?", arrayOf(item.id))
         }
     }
 
@@ -480,7 +489,9 @@ object MonitorStore {
             put("conversation_key", item.conversationKey.take(300))
             put("conversation_title", item.conversationTitle.take(180))
             // Đánh giá ngay trên thiết bị và lưu cùng tin nhắn; không tải nội dung lên server tại đây.
-            val assessment = if (assess && !AiOnlyExperiment.isEnabled(c)) ScamDetector.analyze(item.body) else null
+            val assessment = if (assess && !AiOnlyExperiment.isEnabled(c)) {
+                ScamDetector.analyze(localAssessmentText(item.channel, item.body))
+            } else null
             put("risk_score", assessment?.score?.coerceIn(0, 100) ?: 0)
             put("risk_level", when (assessment?.level) {
                 2 -> "DANGER"
@@ -641,8 +652,28 @@ object MonitorStore {
         val normalizedTitle = normalizeSocialIdentity(title)
         if (normalizedTitle.isBlank()) return false
 
-        val conversationKey = "accessibility|$packageName|$normalizedTitle"
+        // Version the thread so old SELF/UNKNOWN bubbles captured before this fix
+        // cannot be mixed into a new incoming-only AI transcript.
+        val conversationKey = "accessibility-incoming-v2|$packageName|$normalizedTitle"
         val targetId = "accessibility_" + sha256("$packageName|$normalizedTitle").take(24)
+        val candidates = visibleMessages
+            .map { it.copy(text = it.text.trim()) }
+            .filter {
+                it.senderRole.equals("OTHER", ignoreCase = true) &&
+                    it.senderConfidence >= MIN_INCOMING_SENDER_CONFIDENCE &&
+                    it.text.length in 3..1200 &&
+                    !isScreenUiArtifact(it.text)
+            }
+            .distinctBy { normalizeSocialIdentity(it.text) }
+            .takeLast(8)
+        if (candidates.isEmpty()) {
+            android.util.Log.d(
+                "ScamShieldChatScan",
+                "Accessibility capture skipped: no confidently incoming messages"
+            )
+            return false
+        }
+
         val database = db(c)
         val exists = database.rawQuery(
             "SELECT 1 FROM targets WHERE id=? LIMIT 1", arrayOf(targetId)
@@ -660,11 +691,6 @@ object MonitorStore {
             )
         }
 
-        val candidates = visibleMessages
-            .map { it.copy(text = it.text.trim()) }
-            .filter { it.text.length in 3..1200 && !isScreenUiArtifact(it.text) }
-            .distinctBy { normalizeSocialIdentity(it.text) }
-            .takeLast(8)
         var insertedAny = false
         val baseTimestamp = System.currentTimeMillis()
         candidates.forEachIndexed { index, message ->
@@ -672,12 +698,8 @@ object MonitorStore {
             if (hasExistingConversationMessage(c, targetId, packageName, body)) {
                 return@forEachIndexed
             }
-            val role = message.senderRole.uppercase().takeIf { it in setOf("SELF", "OTHER", "UNKNOWN") } ?: "UNKNOWN"
-            val senderLabel = when (role) {
-                "SELF" -> "Bạn"
-                "OTHER" -> "Đối phương"
-                else -> "Chưa xác định người gửi"
-            }
+            val role = "OTHER"
+            val senderLabel = "Đối phương"
             val inserted = saveMessage(
                 c,
                 MonitoredMessage(
@@ -691,7 +713,7 @@ object MonitorStore {
                     conversationKey = conversationKey,
                     conversationTitle = title,
                     senderRole = role,
-                    senderConfidence = if (role == "UNKNOWN") 0.0 else message.senderConfidence.coerceIn(0.0, 1.0)
+                    senderConfidence = message.senderConfidence.coerceIn(MIN_INCOMING_SENDER_CONFIDENCE, 1.0)
                 )
             )
             insertedAny = insertedAny || inserted
@@ -701,7 +723,7 @@ object MonitorStore {
             ConversationAiMonitor.schedule(c, targetId, conversationKey)
             android.util.Log.i(
                 "ScamShieldChatScan",
-                "Accessibility transcript queued for AI: app=$appName visibleMessages=${candidates.size}"
+                "Accessibility incoming transcript queued for AI: app=" + appName + " incomingMessages=" + candidates.size
             )
         }
         return insertedAny
