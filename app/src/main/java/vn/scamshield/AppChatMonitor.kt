@@ -26,7 +26,9 @@ object AppChatMonitor {
         "com.whatsapp",
         "com.zhiliaoapp.musically",
         "com.ss.android.ugc.trill",
-        "com.google.android.apps.messaging"
+        "com.google.android.apps.messaging",
+        "com.samsung.android.messaging",
+        "com.android.mms"
     )
 
     fun supportedPackages(): Set<String> = supported

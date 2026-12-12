@@ -199,35 +199,6 @@ import kotlinx.coroutines.delay
                 "Viền cảnh báo màn hình", "Rung + viền vàng/đỏ phủ toàn màn hình khi phát hiện", ov)
             SettingRow(Icons.Rounded.Forum, C.Blue, "Quét Zalo, Messenger…", "Đọc thông báo mạng xã hội để phát hiện lừa đảo", sc)
             AnimatedVisibilityV2(ov, sc, h)
-            Row(
-                Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                IconBadge(Icons.Rounded.SmartToy, C.Violet)
-                Column(Modifier.weight(1f)) {
-                    Text("Robot nổi – mức an toàn", color = C.Text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                    Text(
-                        "Hiện mascot trên các ứng dụng khác và cập nhật sau mỗi lượt phân tích. Cần bật quyền Trợ năng.",
-                        color = C.Dim, fontSize = 11.5.sp, lineHeight = 15.sp
-                    )
-                }
-                Switch(
-                    checked = FloatingSafetyWidget.isEnabled(c),
-                    onCheckedChange = { enabled ->
-                        FloatingSafetyWidget.setEnabled(c, enabled)
-                        if (enabled && !ChatAccessibilityService.isServiceEnabled(c)) {
-                            Toast.makeText(
-                                c,
-                                "Hãy bật dịch vụ ScamShield trong phần Trợ năng để hiện robot nổi.",
-                                Toast.LENGTH_LONG
-                            ).show()
-                            c.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
-                        }
-                        rev++
-                    }
-                )
-            }
         }
         CardX {
             Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
@@ -602,7 +573,7 @@ fun linkCheck(u: String): Result {
                 }
             }
             Text(
-                "ScamShield dùng micro để nhận dạng lời nói. Để nghe rõ người gọi, bạn cần bật loa ngoài trong ứng dụng Điện thoại.",
+                "ScamShield dùng micro để nhận dạng âm thanh mà micro nghe được. Với cuộc gọi trong ứng dụng, hãy bật loa ngoài; Android không cho ứng dụng thông thường đọc trực tiếp luồng âm thanh nội bộ của Zalo, Messenger hoặc WhatsApp.",
                 fontSize = 13.sp, color = C.Sub, lineHeight = 18.sp
             )
             Text(
@@ -635,7 +606,7 @@ fun linkCheck(u: String): Result {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Text("Tự động nghe khi có cuộc gọi", color = C.Text, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
                     Text(
-                        "Bật một lần khi ScamShield đang mở. Dịch vụ sẽ chờ cuộc gọi và chỉ mở micro khi cuộc gọi kết nối.",
+                        "Bật một lần khi ScamShield đang mở. Với cuộc gọi SIM, ScamShield bắt đầu khi bạn bắt máy. Với Zalo, Messenger, WhatsApp, Telegram và Viber, cần bật mục Quét ứng dụng chat và cấp quyền Trợ năng; app chỉ tự nghe khi nhận diện rõ giao diện đang gọi. Nếu chưa bật tự động, sẽ hiện thông báo có nút nghe.",
                         color = C.Sub, fontSize = 11.sp, lineHeight = 15.sp
                     )
                 }

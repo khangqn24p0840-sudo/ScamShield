@@ -2,9 +2,9 @@ name: Build APK
 
 on:
   push:
-    branches: [main, thu-nghiem, experiment/ai-only-message-alerts]
+    branches: [main, thu-nghiem, experiment/ai-only-message-alerts, feature/floating-trust-call-listen]
   pull_request:
-    branches: [main]
+    branches: [main, experiment/ai-only-message-alerts]
   workflow_dispatch:
 
 permissions:
