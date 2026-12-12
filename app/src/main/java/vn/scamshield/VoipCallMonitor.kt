@@ -9,7 +9,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
-import android.text.TextUtils
 import java.text.Normalizer
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
@@ -158,15 +157,22 @@ object VoipCallMonitor {
         }
     }
 
+    fun onUserStartedListening(context: Context, packageName: String) {
+        if (!isCallApp(packageName) || !AppChatMonitor.isEnabled(context, packageName)) return
+        activeCalls.add(packageName)
+        context.getSystemService(NotificationManager::class.java).cancel(notificationId(packageName))
+    }
+
     private fun endCall(context: Context, packageName: String) {
         val wasActive = activeCalls.remove(packageName)
         val notificationKey = callNotificationKeys.remove(packageName)
         context.getSystemService(NotificationManager::class.java)
             .cancel(notificationId(packageName))
-        if (wasActive) ListenService.onVoipCallEnded(context, packageName)
-        // notificationKey is intentionally discarded: removal is treated as a call end.
-        @Suppress("UNUSED_VARIABLE")
-        val removedKey = notificationKey
+        // A listener may have been started from a ringing-call notification before the
+        // Accessibility tree reports an active call, so the notification key also anchors stop.
+        if (wasActive || notificationKey != null) {
+            ListenService.onVoipCallEnded(context, packageName)
+        }
     }
 
     private fun showPrompt(context: Context, packageName: String, incoming: Boolean) {
