@@ -208,7 +208,7 @@ import kotlinx.coroutines.delay
                 Column(Modifier.weight(1f)) {
                     Text("Robot nổi – mức an toàn", color = C.Text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                     Text(
-                        "Hiện mascot trên các ứng dụng khác và cập nhật sau mỗi lượt phân tích. Cần bật quyền Trợ năng.",
+                        "Robot luôn nổi và đổi trạng thái theo phân tích. Khi mở Zalo, Messenger hoặc SMS, robot hỏi mức độ tin tưởng và có nút bật nghe cho một cuộc gọi ngay tại đó. Cần bật Theo dõi chat và quyền Trợ năng.",
                         color = C.Dim, fontSize = 11.5.sp, lineHeight = 15.sp
                     )
                 }
