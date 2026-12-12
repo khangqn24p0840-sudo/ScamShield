@@ -90,7 +90,7 @@ object CallRiskRules {
         if (callResult.live > 0) return false
         val text = normalize(rawText)
         val protectiveInstruction = Regex(
-            """\\b(?:khong|dung|tuyet doi khong|khong duoc)\\b.{0,40}\\b(?:doc(?: lai)?|gui|cung cap|nhap|chuyen(?: tien| khoan)?|dong phi|cai(?: dat)?|tai(?: ve)?|chia se|cap quyen)\\b.{0,60}\\b(?:otp|ma xac thuc|ma xac minh|ma xac nhan|mat khau|password|pin|cvv|tien|phi|anydesk|teamviewer|ultraviewer|rustdesk|supremo|man hinh)\\b"""
+            """\b(?:khong|dung|tuyet doi khong|khong duoc)\b.{0,40}\b(?:doc(?: lai)?|gui|cung cap|nhap|chuyen(?: tien| khoan)?|dong phi|cai(?: dat)?|tai(?: ve)?|chia se|cap quyen)\b.{0,60}\b(?:otp|ma xac thuc|ma xac minh|ma xac nhan|mat khau|password|pin|cvv|tien|phi|anydesk|teamviewer|ultraviewer|rustdesk|supremo|man hinh)\b"""
         )
         return protectiveInstruction.containsMatchIn(text)
     }
