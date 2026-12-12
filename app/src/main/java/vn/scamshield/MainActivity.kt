@@ -25,6 +25,7 @@ class MainActivity : ComponentActivity() {
     private var continueSetupAfterRole = false
     private var continueSetupAfterLegacyCallPerms = false
     private var pendingAutoListenStart = false
+    private var pendingVoipCallPackage: String? = null
     private val roleL = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         tick++
         if (continueSetupAfterRole) {
@@ -198,7 +199,26 @@ class MainActivity : ComponentActivity() {
                 error = C.Bad, onError = Color.White
             )) { ShieldApp(this@MainActivity, hooks) }
         }
+        handleVoipCallIntent(intent)
     }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleVoipCallIntent(intent)
+    }
+
+    private fun handleVoipCallIntent(incoming: Intent?) {
+        val packageName = incoming?.getStringExtra(VoipCallActionReceiver.EXTRA_PACKAGE)
+            ?.takeIf { VoipCallMonitor.isCallApp(it) } ?: return
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+            ListenService.startVoipCall(this, packageName)
+        } else {
+            pendingVoipCallPackage = packageName
+            recL.launch(arrayOf(Manifest.permission.RECORD_AUDIO))
+        }
+    }
+
     override fun onResume() {
         super.onResume()
         tick++
@@ -216,7 +236,19 @@ class MainActivity : ComponentActivity() {
     private val recL = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         tick++
         val audioGranted = checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
-        if (pendingAutoListenStart) {
+        val voipPackage = pendingVoipCallPackage
+        if (voipPackage != null) {
+            pendingVoipCallPackage = null
+            if (audioGranted) {
+                ListenService.startVoipCall(this, voipPackage)
+            } else {
+                android.widget.Toast.makeText(
+                    this,
+                    "Cần cấp quyền micro để ScamShield nghe cuộc gọi ứng dụng.",
+                    android.widget.Toast.LENGTH_LONG
+                ).show()
+            }
+        } else if (pendingAutoListenStart) {
             pendingAutoListenStart = false
             if (audioGranted &&
                 checkSelfPermission(Manifest.permission.READ_PHONE_STATE) == PackageManager.PERMISSION_GRANTED
