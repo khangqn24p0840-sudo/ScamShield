@@ -81,6 +81,20 @@ object CallRiskRules {
         return hasPositiveActionNear(text, codeTokens, question, 55)
     }
 
+    /**
+     * The legacy general detector is broader and can match protective phrases such as
+     * "đừng đọc mã OTP". Suppress only those legacy-only matches when the dedicated
+     * call rules found no unsafe request in the same transcript.
+     */
+    fun shouldSuppressLegacyWarning(rawText: String, callResult: CallRiskResult): Boolean {
+        if (callResult.live > 0) return false
+        val text = normalize(rawText)
+        val protectiveInstruction = Regex(
+            """\\b(?:khong|dung|tuyet doi khong|khong duoc)\\b.{0,40}\\b(?:doc(?: lai)?|gui|cung cap|nhap|chuyen(?: tien| khoan)?|dong phi|cai(?: dat)?|tai(?: ve)?|chia se|cap quyen)\\b.{0,60}\\b(?:otp|ma xac thuc|ma xac minh|ma xac nhan|mat khau|password|pin|cvv|tien|phi|anydesk|teamviewer|ultraviewer|rustdesk|supremo|man hinh)\\b"""
+        )
+        return protectiveInstruction.containsMatchIn(text)
+    }
+
     fun analyze(rawText: String): CallRiskResult {
         val text = normalize(rawText)
         if (text.isBlank()) return CallRiskResult(0, emptyList())
