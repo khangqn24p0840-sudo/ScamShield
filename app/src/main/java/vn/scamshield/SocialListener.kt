@@ -25,7 +25,9 @@ class SocialListener : NotificationListenerService() {
             "com.whatsapp" to "WhatsApp",
             "com.zhiliaoapp.musically" to "TikTok",
             "com.ss.android.ugc.trill" to "TikTok",
-            "com.google.android.apps.messaging" to "Tin nhắn Google"
+            "com.google.android.apps.messaging" to "Tin nhắn Google",
+            "com.samsung.android.messaging" to "Tin nhắn Samsung",
+            "com.android.mms" to "Tin nhắn Android"
         )
 
         fun enabled(c: Context) =
