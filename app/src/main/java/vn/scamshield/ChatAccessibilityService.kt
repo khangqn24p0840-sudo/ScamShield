@@ -161,6 +161,9 @@ class ChatAccessibilityService : AccessibilityService() {
 
         val snapshot = collectVisibleText(root)
         Log.d(TAG, "Snapshot package=$packageName nodes=${snapshot.nodes.size} composer=${snapshot.hasComposer}")
+        // Call-screen state is detected separately from message capture; call UI text is never
+        // routed through the incoming-message analyzer.
+        VoipCallMonitor.observeScreen(this, packageName, snapshot.nodes.map { it.value })
         analyzeAppVisibleSnapshot(packageName, snapshot)
     }
 
@@ -657,9 +660,11 @@ class ChatAccessibilityService : AccessibilityService() {
                         )
                     } else {
                         val description = node.contentDescription?.toString()?.trim().orEmpty()
+                        val isCallControl = VoipCallMonitor.isCallApp(
+                            root.packageName?.toString().orEmpty()
+                        ) && VoipCallMonitor.isCallControlLabel(description)
                         if (
-                            !node.isClickable &&
-                            !node.isFocusable &&
+                            ((!node.isClickable && !node.isFocusable) || isCallControl) &&
                             description.length in 2..800 &&
                             !isCommonUiText(description) &&
                             !MonitorStore.isScreenUiArtifact(description)
