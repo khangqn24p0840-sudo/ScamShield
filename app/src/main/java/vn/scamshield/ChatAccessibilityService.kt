@@ -99,8 +99,13 @@ class ChatAccessibilityService : AccessibilityService() {
 
     private fun refreshFloatingStatusWidget() {
         if (FloatingSafetyWidget.isEnabled(this)) {
-            if (floatingStatusWidget == null) floatingStatusWidget = SafetyStatusFloatingWidget(this)
-            floatingStatusWidget?.show()
+            val widget = floatingStatusWidget ?: SafetyStatusFloatingWidget(this).also {
+                floatingStatusWidget = it
+            }
+            if (!widget.show()) {
+                if (floatingStatusWidget === widget) floatingStatusWidget = null
+                FloatingSafetyWidget.disableAfterFailure(this)
+            }
         } else {
             floatingStatusWidget?.hide()
             floatingStatusWidget = null
@@ -188,7 +193,12 @@ class ChatAccessibilityService : AccessibilityService() {
         activeVisitConversationKey = visitKey
         val appName = SocialListener.apps[packageName] ?: "ứng dụng nhắn tin"
         FloatingSafetyStatus.showChatTrustPrompt(this, packageName, appName, contactLabel)
-        floatingStatusWidget?.showTrustPrompt()
+        floatingStatusWidget?.let { widget ->
+            if (!widget.showTrustPrompt()) {
+                if (floatingStatusWidget === widget) floatingStatusWidget = null
+                FloatingSafetyWidget.disableAfterFailure(this)
+            }
+        }
     }
 
     private fun scanSelectedConversation(packageName: String) {
