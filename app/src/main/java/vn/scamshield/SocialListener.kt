@@ -12,6 +12,8 @@ import java.util.LinkedHashMap
 /** Đọc phần nội dung ứng dụng nhắn tin công bố trong thông báo; không truy cập kho chat riêng của ứng dụng. */
 class SocialListener : NotificationListenerService() {
     companion object {
+        private const val TAG = "ScamShieldChatScan"
+
         val apps = mapOf(
             "com.zing.zalo" to "Zalo",
             "com.facebook.orca" to "Messenger",
@@ -35,6 +37,12 @@ class SocialListener : NotificationListenerService() {
         val body: String,
         val timestamp: Long
     )
+
+    private fun isSelfSenderLabel(value: String): Boolean =
+        value.trim().lowercase() in setOf("bạn", "you", "me", "tôi")
+
+    private fun withoutChatUrls(value: String): String =
+        Regex("""(?i)\b(?:https?://|www\.)\S+""").replace(value, " ").trim()
 
     // Một thông báo MessagingStyle có thể được đăng lại nhiều lần với cả lịch sử cũ.
     // Cache có giới hạn ngăn phân tích/cảnh báo trùng mà không giữ nội dung tin nhắn trong RAM lâu dài.
@@ -114,10 +122,13 @@ class SocialListener : NotificationListenerService() {
             conversationTitle.ifBlank { title }
         }
         if (conversationIdentity.isBlank()) return
-        val conversationKey = sbn.packageName + "|" + conversationIdentity.trim().lowercase()
+        // New thread key prevents earlier notifications, which could contain self-sent
+        // messages mislabelled as OTHER, from being mixed into the corrected transcript.
+        val conversationKey = sbn.packageName + "|incoming-v2|" + conversationIdentity.trim().lowercase()
 
         val captured = mutableListOf<IncomingMessage>()
         var newestIncoming: IncomingMessage? = null
+        var hasStructuredMessages = false
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             val current = Notification.MessagingStyle.Message.getMessagesFromBundleArray(
                 extras.getParcelableArray(Notification.EXTRA_MESSAGES)
@@ -125,48 +136,54 @@ class SocialListener : NotificationListenerService() {
             val historic = Notification.MessagingStyle.Message.getMessagesFromBundleArray(
                 extras.getParcelableArray(Notification.EXTRA_HISTORIC_MESSAGES)
             )
-            historic.forEach { item ->
+            hasStructuredMessages = current.isNotEmpty() || historic.isNotEmpty()
+
+            fun captureStructuredIncoming(
+                item: Notification.MessagingStyle.Message,
+                isCurrent: Boolean
+            ) {
                 val body = item.text?.toString()?.trim().orEmpty()
-                if (body.isNotBlank()) {
-                    captured += IncomingMessage(item.senderPerson?.name?.toString()?.takeIf { it.isNotBlank() } ?: title.ifBlank { conversationTitle }.ifBlank { "Người gửi" }, body, item.timestamp)
+                if (body.isBlank()) return
+
+                // Android MessagingStyle specifies senderPerson=null for a message
+                // sent by the device owner. Never replace null with the chat title.
+                val person = item.senderPerson
+                if (person == null) {
+                    Log.d(TAG, "Skipped MessagingStyle message from current user")
+                    return
+                }
+                val senderName = person.name?.toString()?.trim().orEmpty()
+                if (senderName.isBlank() || isSelfSenderLabel(senderName)) {
+                    Log.d(TAG, "Skipped MessagingStyle message without a verified remote sender")
+                    return
+                }
+
+                val entry = IncomingMessage(senderName, body, item.timestamp)
+                captured += entry
+                if (isCurrent &&
+                    (newestIncoming == null || entry.timestamp > newestIncoming!!.timestamp)
+                ) {
+                    newestIncoming = entry
                 }
             }
-            current.forEach { item ->
-                val body = item.text?.toString()?.trim().orEmpty()
-                if (body.isNotBlank()) {
-                    val entry = IncomingMessage(item.senderPerson?.name?.toString()?.takeIf { it.isNotBlank() } ?: title.ifBlank { conversationTitle }.ifBlank { "Người gửi" }, body, item.timestamp)
-                    captured += entry
-                    // Ưu tiên tin mới nhất từ phía đối thoại; không để tin do chính người dùng gửi
-                    // làm mất cảnh báo cho tin đến trong cùng một payload MessagingStyle.
-                    if (entry.sender != "Bạn" &&
-                        (newestIncoming == null || entry.timestamp > newestIncoming!!.timestamp)
-                    ) {
-                        newestIncoming = entry
-                    }
-                }
-            }
+
+            historic.forEach { captureStructuredIncoming(it, false) }
+            current.forEach { captureStructuredIncoming(it, true) }
         }
 
-        // Fallback cả khi ứng dụng chỉ cung cấp lịch sử MessagingStyle nhưng không có
-        // tin hiện tại. Một số phiên bản Zalo/Messenger đặt tin mới ở EXTRA_TEXT/EXTRA_BIG_TEXT.
-        if (newestIncoming == null) {
-            val body = (
+        // Non-MessagingStyle notifications do not reliably identify whether a line
+        // was sent by the device owner or received from another person. Skip them rather
+        // than guessing from the title, which can be the chat/contact name in both cases.
+        if (newestIncoming == null && !hasStructuredMessages) {
+            val hasText = (
                 extras.getCharSequence(Notification.EXTRA_BIG_TEXT)
                     ?: extras.getCharSequence(Notification.EXTRA_TEXT)
                     ?: extras.getCharSequenceArray(Notification.EXTRA_TEXT_LINES)
                         ?.joinToString(" ")
                     ?: ""
-                ).toString().trim()
-            if (body.isNotBlank()) {
-                val fallback = IncomingMessage(
-                    title.ifBlank { conversationTitle }.ifBlank { "Người gửi" },
-                    body,
-                    sbn.postTime
-                )
-                if (captured.none { it.sender == fallback.sender && it.body == fallback.body }) {
-                    captured += fallback
-                }
-                newestIncoming = fallback
+                ).toString().isNotBlank()
+            if (hasText) {
+                Log.d(TAG, "Skipped non-MessagingStyle notification: sender direction unavailable")
             }
         }
 
@@ -218,10 +235,35 @@ class SocialListener : NotificationListenerService() {
             }
         }
 
+        if (AiOnlyExperiment.isEnabled(this)) {
+            val latestIncoming = newestIncoming
+            if (newestIncomingIsNew && latestIncoming != null &&
+                latestIncoming.sender != "Bạn" && newestMonitoredTargetId == null
+            ) {
+                val latestText = withoutChatUrls(conversationContext(conversationKey, latestIncoming.body))
+                if (latestText.isNotBlank()) {
+                    AiOnlyMessageWorker.enqueue(
+                        this,
+                        "social",
+                        conversationKey,
+                        latestIncoming.sender,
+                        latestText
+                    )
+                }
+            }
+            // Tracked conversations were already queued through ConversationAiMonitor above.
+            // The local keyword/rule warning path is intentionally bypassed in this experiment.
+            return
+        }
+
         // Ghép tối đa 8 tin mới nhất trong 5 phút của đúng cuộc trò chuyện để không bỏ sót dấu hiệu chia nhỏ.
         val newest = newestIncoming
         if (newestIncomingIsNew && newest != null && newest.sender != "Bạn") {
-            val contextText = conversationContext(conversationKey, newest.body)
+            val contextText = withoutChatUrls(conversationContext(conversationKey, newest.body))
+            if (contextText.isBlank()) {
+                Log.d(TAG, "Skip local chat warning: incoming notification contains only URL(s)")
+                return
+            }
             val risk = ScamDetector.analyzeConversation(contextText)
             if (risk.level >= 1) {
                 // Old notification history is rejected by the persistent message insert above.
@@ -249,6 +291,14 @@ class SocialListener : NotificationListenerService() {
                 )
                 Alerter.fire(this, risk.level)
             }
+            FloatingSafetyStatus.updateLocal(
+                this,
+                risk.score,
+                risk.reasons.joinToString(" · ").ifBlank {
+                    "Chưa thấy dấu hiệu rủi ro nổi bật trong thông báo chat vừa nhận."
+                },
+                "$app · phân tích tại máy"
+            )
         }
     }
 }

@@ -18,6 +18,7 @@ import java.util.ArrayDeque
 import java.util.LinkedHashMap
 import java.util.Locale
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 /**
  * Reads visible message text only after explicit in-app consent and Android Accessibility approval.
@@ -28,6 +29,7 @@ class ChatAccessibilityService : AccessibilityService() {
     companion object {
         private const val EMPTY_PACKAGE_SENTINEL = "vn.scamshield.no_selected_chat_app"
         private const val TAG = "ScamShieldChatScan"
+        private const val MIN_INCOMING_SENDER_CONFIDENCE = 0.80
 
         @Volatile private var activeService: ChatAccessibilityService? = null
 
@@ -54,6 +56,10 @@ class ChatAccessibilityService : AccessibilityService() {
         fun refreshPackageFilter(c: Context) {
             activeService?.updatePackageFilter()
         }
+
+        fun refreshFloatingStatusWidget(c: Context) {
+            activeService?.refreshFloatingStatusWidget()
+        }
     }
 
     private data class VisibleText(
@@ -69,6 +75,9 @@ class ChatAccessibilityService : AccessibilityService() {
     private val scanner = Executors.newSingleThreadExecutor { runnable ->
         Thread(runnable, "ScamShield-ScreenChat").apply { isDaemon = true }
     }
+    private val urlScanner = Executors.newSingleThreadScheduledExecutor { runnable ->
+        Thread(runnable, "ScamShield-UrlCheck").apply { isDaemon = true }
+    }
     private val recentlyCaptured = LinkedHashMap<String, Long>()
     private val recentlyScannedLinks = LinkedHashMap<String, Long>()
     private val recentlyAlerted = LinkedHashMap<String, Long>()
@@ -77,11 +86,23 @@ class ChatAccessibilityService : AccessibilityService() {
     @Volatile private var activeVisitPackage: String? = null
     @Volatile private var activeVisitConversationKey: String? = null
     private var pendingScan: Runnable? = null
+    private var floatingStatusWidget: SafetyStatusFloatingWidget? = null
 
     override fun onServiceConnected() {
         super.onServiceConnected()
         activeService = this
         updatePackageFilter()
+        refreshFloatingStatusWidget()
+    }
+
+    private fun refreshFloatingStatusWidget() {
+        if (FloatingSafetyWidget.isEnabled(this)) {
+            if (floatingStatusWidget == null) floatingStatusWidget = SafetyStatusFloatingWidget(this)
+            floatingStatusWidget?.show()
+        } else {
+            floatingStatusWidget?.hide()
+            floatingStatusWidget = null
+        }
     }
 
     fun updatePackageFilter() {
@@ -177,19 +198,30 @@ class ChatAccessibilityService : AccessibilityService() {
             .distinctBy { normalize(it.value) }
             .toList()
         if (visibleNodes.isEmpty()) return
-        val visible = visibleNodes.map { it.value.trim() }
 
-        val fingerprint = normalize(visible.joinToString("|").takeLast(2400))
-        if (!markIfNew(recentlyCaptured, packageName + "|" + fingerprint,
+        // Sender direction is only a layout estimate. Accept OTHER only when the
+        // bubble alignment is strong; SELF and UNKNOWN are never uploaded or scored.
+        val incomingNodes = visibleNodes.filter {
+            it.senderRole == "OTHER" &&
+                it.senderConfidence >= MIN_INCOMING_SENDER_CONFIDENCE
+        }
+        if (incomingNodes.isEmpty()) {
+            Log.d(TAG, "Skip chat analysis: no confidently incoming bubbles; visible=" + visibleNodes.size)
+            return
+        }
+        val visibleIncoming = incomingNodes.map { it.value.trim() }
+        val fingerprint = normalize(visibleIncoming.joinToString("|").takeLast(2400))
+        if (!markIfNew(recentlyCaptured, packageName + "|incoming|" + fingerprint,
                 SystemClock.elapsedRealtime(), 90_000L)) return
-        val transcriptMessages = visibleNodes.takeLast(8)
+        val transcriptMessages = incomingNodes.takeLast(8)
         val transcript = transcriptMessages.joinToString("\n") { it.value.trim() }
         runCatching {
             scanner.execute {
                 if (!AppChatMonitor.isEnabled(this, packageName)) return@execute
 
-                // Quét URL ngay khi xuất hiện trong vùng chat đang hiển thị; không cần người dùng mở liên kết.
-                scanVisibleLinks(packageName, visible)
+                // Chỉ quét URL trong bong bóng được xác định chắc là tin đến.
+                // Mọi cảnh báo URL đều phải chờ kết quả cuối từ VirusTotal.
+                scanVisibleLinks(packageName, visibleIncoming)
 
                 // AI cloud is separately opt-in from Android Accessibility permission.
                 // Only send when the user enabled automatic AI analysis and is signed in.
@@ -216,39 +248,65 @@ class ChatAccessibilityService : AccessibilityService() {
                     }
                 }
 
-                // Keep the existing on-device rules + TFLite assessment and immediate warning.
-                val risk = ScamDetector.analyzeConversation(transcript)
-                if (risk.level < 1) return@execute
-                val eventId = AppChatMonitor.newEventId()
-                val appName = SocialListener.apps[packageName] ?: "ứng dụng nhắn tin"
-                val warning = ScamWarningCopy.fromReasons(risk.reasons)
-                val titleText = warning.title
-                val senderName = findLikelySenderName(snapshot)
-                val detail = ("Trên " + appName + ": " + warning.message).take(700)
-                Store.log(this, if (risk.level >= 2) 2 else 1, titleText, detail)
-                Store.putStr(this, "last_chat_review_event", eventId)
-                Notifier.show(
-                    this,
-                    titleText,
-                    detail,
-                    feedbackEventId = eventId,
-                    feedbackCategory = risk.reasons.take(3).joinToString("|"),
-                    feedbackConfidence = if (risk.level >= 2) "HIGH" else "MEDIUM",
-                    chatAlert = true,
-                    chatSenderName = senderName,
-                    chatRiskLevel = risk.level,
-                    chatAnnouncement = warning.message
-                )
-                Alerter.fire(this, risk.level)
+                if (!AiOnlyExperiment.isEnabled(this)) {
+                    // Normal mode: on-device rules + TFLite give immediate warnings.
+                    // Danh tiếng URL do VirusTotal xử lý riêng; bỏ URL khỏi chấm điểm chat
+                    // để một đường link đơn thuần không tự tạo cảnh báo cục bộ.
+                    val chatRiskText = Regex("""(?i)\b(?:https?://|www\.)\S+""")
+                        .replace(transcript, " ")
+                        .trim()
+                    if (chatRiskText.isBlank()) {
+                        Log.d(TAG, "Skip local chat score: incoming content contains only URL(s)")
+                        return@execute
+                    }
+                    val risk = ScamDetector.analyzeConversation(chatRiskText)
+                    FloatingSafetyStatus.updateLocal(
+                        this,
+                        risk.score,
+                        risk.reasons.joinToString(" · ").ifBlank {
+                            "Chưa thấy dấu hiệu rủi ro nổi bật trong đoạn chat vừa quét."
+                        },
+                        "Phân tích chat tại máy"
+                    )
+                    if (risk.level < 1) return@execute
+                    val eventId = AppChatMonitor.newEventId()
+                    val appName = SocialListener.apps[packageName] ?: "ứng dụng nhắn tin"
+                    val warning = ScamWarningCopy.fromReasons(risk.reasons)
+                    val titleText = warning.title
+                    val senderName = findLikelySenderName(snapshot)
+                    val detail = ("Trên " + appName + ": " + warning.message).take(700)
+                    Store.log(this, if (risk.level >= 2) 2 else 1, titleText, detail)
+                    Store.putStr(this, "last_chat_review_event", eventId)
+                    Notifier.show(
+                        this,
+                        titleText,
+                        detail,
+                        feedbackEventId = eventId,
+                        feedbackCategory = risk.reasons.take(3).joinToString("|"),
+                        feedbackConfidence = if (risk.level >= 2) "HIGH" else "MEDIUM",
+                        chatAlert = true,
+                        chatSenderName = senderName,
+                        chatRiskLevel = risk.level,
+                        chatAnnouncement = warning.message
+                    )
+                    Alerter.fire(this, risk.level)
+                    FloatingSafetyStatus.updateLocal(
+                        this,
+                        risk.score,
+                        risk.reasons.joinToString(" · "),
+                        "Phân tích chat tại máy"
+                    )
+                } else {
+                    Log.i(TAG, "AI-only experiment: local rule/TFLite chat warning path skipped")
+                }
             }
         }
     }
 
 
     /**
-     * Quét các URL đang hiển thị trong chat bằng bộ kiểm tra cục bộ.
-     * Không mở URL, không gửi query/token của URL sang bên thứ ba.
-     * Việc phân tích hội thoại lên AI server vẫn tuân theo lựa chọn đồng ý riêng.
+     * Phát hiện URL trong chat và đưa việc kiểm tra VirusTotal sang hàng đợi riêng.
+     * Không chạy heuristic/Logistic cục bộ để phát cảnh báo URL tự động.
      */
     private fun scanVisibleLinks(packageName: String, visibleLines: List<String>) {
         val urlPattern = Regex("""(?i)\b(?:https?://|www\.)[^\s<>{}\[\]"']+""")
@@ -257,9 +315,31 @@ class ChatAccessibilityService : AccessibilityService() {
             .filter { it.length in 8..2048 }
             .distinctBy { it.lowercase(Locale.ROOT) }
 
-        val appName = SocialListener.apps[packageName] ?: "ứng dụng đang mở"
         for (rawUrl in urls) {
             val url = if (rawUrl.startsWith("www.", ignoreCase = true)) "https://$rawUrl" else rawUrl
+            val host = url.substringAfter("://", url)
+                .substringBefore('/').substringBefore('?').substringBefore('#').take(100)
+
+            if (SensitiveDataRedactor.hasSensitiveUrlParameters(url)) {
+                FloatingSafetyStatus.updatePending(
+                    this,
+                    "Không gửi liên kết $host tới VirusTotal vì URL chứa tham số có thể là mã đăng nhập hoặc dữ liệu cá nhân.",
+                    "VirusTotal · bỏ qua để bảo vệ riêng tư"
+                )
+                Log.i(TAG, "Visible URL skipped because query may contain personal data: host=$host")
+                continue
+            }
+
+            if (!UrlThreatMonitor.isEnabled(this) || Store.str(this, "token").isBlank()) {
+                FloatingSafetyStatus.updatePending(
+                    this,
+                    "Phát hiện liên kết $host nhưng chưa có kết quả VirusTotal. Hãy bật quyền kiểm tra liên kết và đăng nhập nếu muốn đối chiếu.",
+                    "VirusTotal"
+                )
+                Log.d(TAG, "Visible URL not submitted: VirusTotal opt-in disabled or user signed out; host=$host")
+                continue
+            }
+
             val cacheKey = packageName + "|" + url.lowercase(Locale.ROOT)
             if (!markIfNew(
                     recentlyScannedLinks,
@@ -269,65 +349,151 @@ class ChatAccessibilityService : AccessibilityService() {
                 )
             ) continue
 
-            val host = url.substringAfter("://", url)
-                .substringBefore('/').substringBefore('?').substringBefore('#').take(100)
+            FloatingSafetyStatus.updatePending(
+                this,
+                "Đang gửi liên kết $host tới VirusTotal để kiểm tra. Chưa có kết luận về độ an toàn.",
+                "VirusTotal"
+            )
 
-            // On-device heuristics always run locally and do not upload the URL.
-            val linkRisk = runCatching { linkCheck(url) }.getOrNull()
-            if (linkRisk != null && linkRisk.score >= 45) {
-                val level = if (linkRisk.score >= 70) 2 else 1
-                val title = if (level == 2) "Cảnh báo: liên kết đáng ngờ" else "Liên kết cần thận trọng"
-                val reasons = linkRisk.reasons.take(4).joinToString(" · ")
-                    .ifBlank { "Có một số dấu hiệu bất thường về đường dẫn." }
-                val detail = (
-                    "$appName đang hiển thị liên kết $host. " +
-                        "Điểm cảnh báo cục bộ: ${linkRisk.score}/100. " +
-                        "Dấu hiệu: $reasons. Không mở liên kết hoặc nhập OTP, mật khẩu hay thông tin ngân hàng."
-                    ).take(700)
-
-                Store.log(this, level, title, detail)
-                Notifier.show(this, title, detail)
-                Alerter.fire(this, level)
-                Log.i(TAG, "Visible URL flagged locally: package=$packageName host=$host score=${linkRisk.score}")
-            }
-
-            // VirusTotal upload is a separate user opt-in, independent from Accessibility
-            // and conversation-AI consent. The API key stays on the server, never in the APK.
-            if (UrlThreatMonitor.isEnabled(this) && Store.str(this, "token").isNotBlank()) {
-                val (code, response) = Api.callBlocking(
-                    this,
-                    "POST",
-                    "/api/scan/url",
-                    JSONObject().put("url", url)
-                )
-                if (code in 200..299 && response != null) {
-                    val verdict = response.optString("verdict")
-                    val malicious = response.optInt("malicious", 0).coerceAtLeast(0)
-                    val suspicious = response.optInt("suspicious", 0).coerceAtLeast(0)
-                    if (verdict == "malicious" || malicious > 0) {
-                        val title = "Cảnh báo: VirusTotal phát hiện liên kết độc hại"
-                        val detail = "$appName đang hiển thị liên kết $host. VirusTotal ghi nhận $malicious nguồn phát hiện độc hại và $suspicious nguồn nghi ngờ. Không mở liên kết.".take(700)
-                        Store.log(this, 2, title, detail)
-                        Notifier.show(this, title, detail)
-                        Alerter.fire(this, 2)
-                    } else if (verdict == "suspicious" || suspicious > 0) {
-                        val title = "VirusTotal đánh dấu liên kết cần kiểm tra"
-                        val detail = "$appName đang hiển thị liên kết $host. VirusTotal ghi nhận $suspicious nguồn nghi ngờ. Hãy xác minh qua kênh chính thức.".take(700)
-                        Store.log(this, 1, title, detail)
-                        Notifier.show(this, title, detail)
-                        Alerter.fire(this, 1)
-                    } else if (verdict == "pending") {
-                        Log.i(TAG, "VirusTotal scan submitted: package=$packageName host=$host")
-                    } else {
-                        Log.i(TAG, "VirusTotal report returned no detections: package=$packageName host=$host")
-                    }
-                } else {
-                    Log.w(TAG, "VirusTotal URL scan unavailable: http=$code host=$host")
-                }
+            // This queue is separate from Accessibility transcript collection and AI upload.
+            urlScanner.execute {
+                checkVisibleUrlWithVirusTotal(packageName, url, host, retriesRemaining = 3)
             }
         }
     }
 
+    /**
+     * Calls the server-side VirusTotal endpoint. Pending results are polled up to three
+     * more times at 10-second intervals; non-final/error results never create an alert.
+     */
+    private fun checkVisibleUrlWithVirusTotal(
+        packageName: String,
+        url: String,
+        host: String,
+        retriesRemaining: Int
+    ) {
+        if (SensitiveDataRedactor.hasSensitiveUrlParameters(url)) {
+            FloatingSafetyStatus.updatePending(
+                this,
+                "Không gửi liên kết $host tới VirusTotal vì URL chứa tham số có thể là mã đăng nhập hoặc dữ liệu cá nhân.",
+                "VirusTotal · bỏ qua để bảo vệ riêng tư"
+            )
+            return
+        }
+        if (!UrlThreatMonitor.isEnabled(this) || Store.str(this, "token").isBlank()) {
+            FloatingSafetyStatus.updatePending(
+                this,
+                "Chưa hoàn tất kiểm tra liên kết $host vì VirusTotal chưa được bật hoặc phiên đăng nhập đã hết.",
+                "VirusTotal"
+            )
+            return
+        }
+
+        val appName = SocialListener.apps[packageName] ?: "ứng dụng đang mở"
+        val scanResult = try {
+            Api.callBlocking(
+                this,
+                "POST",
+                "/api/scan/url",
+                JSONObject().put("url", url)
+            )
+        } catch (error: Exception) {
+            FloatingSafetyStatus.updatePending(
+                this,
+                "Chưa kiểm tra được liên kết $host do lỗi kết nối. Không thể kết luận an toàn hay độc hại.",
+                "VirusTotal"
+            )
+            Log.w(TAG, "VirusTotal URL scan request failed: host=$host", error)
+            return
+        }
+
+        val (code, response) = scanResult
+        if (code !in 200..299 || response == null) {
+            FloatingSafetyStatus.updatePending(
+                this,
+                "VirusTotal chưa trả kết quả cho liên kết $host (HTTP $code). Chưa thể kết luận an toàn hay độc hại.",
+                "VirusTotal"
+            )
+            Log.w(TAG, "VirusTotal URL scan unavailable: http=$code host=$host")
+            return
+        }
+
+        // Deployed server versions may expose the scan state as "status" or "verdict".
+        val verdict = response.optString(
+            "verdict",
+            response.optString("status", "unknown")
+        ).lowercase(Locale.ROOT)
+        val status = response.optString("status", "").lowercase(Locale.ROOT)
+        val malicious = response.optInt("malicious", 0).coerceAtLeast(0)
+        val suspicious = response.optInt("suspicious", 0).coerceAtLeast(0)
+        val stillPending = verdict in setOf("pending", "queued", "in_progress", "analysing", "analyzing") ||
+            status in setOf("pending", "queued", "in_progress", "analysing", "analyzing")
+
+        when {
+            stillPending && retriesRemaining > 0 -> {
+                FloatingSafetyStatus.updatePending(
+                    this,
+                    "VirusTotal đang phân tích liên kết $host. ScamShield sẽ kiểm tra lại sau 10 giây; hiện chưa phát cảnh báo.",
+                    "VirusTotal"
+                )
+                urlScanner.schedule(
+                    {
+                        checkVisibleUrlWithVirusTotal(
+                            packageName, url, host, retriesRemaining = retriesRemaining - 1
+                        )
+                    },
+                    10,
+                    TimeUnit.SECONDS
+                )
+                Log.i(TAG, "VirusTotal scan pending; scheduled recheck: host=$host remaining=$retriesRemaining")
+            }
+            stillPending -> {
+                FloatingSafetyStatus.updatePending(
+                    this,
+                    "VirusTotal vẫn chưa hoàn tất kiểm tra liên kết $host. ScamShield không phát cảnh báo khi chưa có kết quả cuối.",
+                    "VirusTotal"
+                )
+                Log.i(TAG, "VirusTotal scan remains pending after rechecks: host=$host")
+            }
+            verdict == "malicious" || malicious > 0 -> {
+                val title = "Cảnh báo: VirusTotal phát hiện liên kết độc hại"
+                val detail = "$appName đang hiển thị liên kết $host. VirusTotal ghi nhận $malicious nguồn phát hiện độc hại và $suspicious nguồn nghi ngờ. Không mở liên kết.".take(700)
+                Store.log(this, 2, title, detail)
+                FloatingSafetyStatus.updateAlert(this, 2, detail, "VirusTotal")
+                Notifier.show(this, title, detail)
+                Alerter.fire(this, 2)
+                Log.i(TAG, "VirusTotal marked URL malicious: host=$host malicious=$malicious suspicious=$suspicious")
+            }
+            verdict == "suspicious" || suspicious > 0 -> {
+                val title = "VirusTotal đánh dấu liên kết cần kiểm tra"
+                val detail = "$appName đang hiển thị liên kết $host. VirusTotal ghi nhận $suspicious nguồn nghi ngờ. Hãy xác minh qua kênh chính thức.".take(700)
+                Store.log(this, 1, title, detail)
+                FloatingSafetyStatus.updateAlert(this, 1, detail, "VirusTotal")
+                Notifier.show(this, title, detail)
+                Alerter.fire(this, 1)
+                Log.i(TAG, "VirusTotal marked URL suspicious: host=$host suspicious=$suspicious")
+            }
+            verdict in setOf("no_detection", "clean", "undetected", "harmless") -> {
+                FloatingSafetyStatus.updateNotice(
+                    this,
+                    "CHƯA PHÁT HIỆN MÃ ĐỘC",
+                    "VirusTotal hiện chưa ghi nhận phát hiện trên liên kết $host. Điều này không chứng minh liên kết chắc chắn an toàn.",
+                    "VirusTotal"
+                )
+                Log.i(TAG, "VirusTotal reported no detections: host=$host")
+            }
+            else -> {
+                val message = response.optString("message")
+                    .ifBlank { "VirusTotal chưa cung cấp kết quả cuối cùng cho liên kết $host." }
+                FloatingSafetyStatus.updatePending(
+                    this,
+                    "$message Chưa thể kết luận an toàn hay độc hại.",
+                    "VirusTotal"
+                )
+                Log.i(TAG, "VirusTotal returned non-final verdict=$verdict host=$host")
+            }
+        }
+    }
 
     /**
      * Lấy tiêu đề cuộc trò chuyện từ vùng thanh tiêu đề, không đoán từ toàn bộ nội dung.
@@ -457,10 +623,12 @@ class ChatAccessibilityService : AccessibilityService() {
             depth++
         }
 
+        // Text-only bounds are weaker evidence than a bubble container. Keep only
+        // clearly left/right aligned text; the caller rejects low-confidence roles.
         val centerRatio = textBounds.centerX().toFloat() / safeWidth
         return when {
-            centerRatio >= 0.70f -> "SELF" to 0.62
-            centerRatio <= 0.30f -> "OTHER" to 0.62
+            centerRatio >= 0.72f -> "SELF" to 0.80
+            centerRatio <= 0.28f -> "OTHER" to 0.80
             else -> "UNKNOWN" to 0.0
         }
     }
@@ -601,8 +769,11 @@ class ChatAccessibilityService : AccessibilityService() {
 
     override fun onDestroy() {
         pendingScan?.let(mainHandler::removeCallbacks)
+        floatingStatusWidget?.hide()
+        floatingStatusWidget = null
         if (activeService === this) activeService = null
         scanner.shutdownNow()
+        urlScanner.shutdownNow()
         super.onDestroy()
     }
 }

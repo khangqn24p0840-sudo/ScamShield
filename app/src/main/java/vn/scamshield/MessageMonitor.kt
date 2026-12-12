@@ -36,7 +36,7 @@ fun MessageMonitorScreen(c: Context, openSocialSettings: () -> Unit, back: () ->
     var identifier by remember { mutableStateOf("") }
     var refresh by remember { mutableIntStateOf(0) }
     var message by remember { mutableStateOf("") }
-    var autoContextEnabled by remember { mutableStateOf(ConversationAiMonitor.isEnabled(c)) }
+    var autoContextEnabled by remember { mutableStateOf(Store.flag(c, "chat_monitor_gemini_auto")) }
     var askAutoContextConsent by remember { mutableStateOf(false) }
     var importTargetId by remember { mutableStateOf("") }
     var socialAppPackage by remember { mutableStateOf("") }
@@ -48,6 +48,8 @@ fun MessageMonitorScreen(c: Context, openSocialSettings: () -> Unit, back: () ->
     var pendingAppConsent by remember { mutableStateOf("") }
     var virusTotalEnabled by remember(c) { mutableStateOf(UrlThreatMonitor.isEnabled(c)) }
     var askVirusTotalConsent by remember { mutableStateOf(false) }
+    var aiOnlyEnabled by remember(c, Store.str(c, "token")) { mutableStateOf(AiOnlyExperiment.isEnabled(c)) }
+    var askAiOnlyConsent by remember { mutableStateOf(false) }
 
     val installedSocialApps = remember(c) {
         SocialListener.apps.entries.filter { it.key in AppChatMonitor.supportedPackages() }.mapNotNull { (pkg, _) ->
@@ -217,6 +219,69 @@ fun MessageMonitorScreen(c: Context, openSocialSettings: () -> Unit, back: () ->
         }
 
         Card(
+            colors = CardDefaults.cardColors(containerColor = Color(0xFFF6F1FF)),
+            shape = RoundedCornerShape(18.dp),
+            modifier = Modifier.fillMaxWidth().border(1.dp, Color(0xFFE5D8FF), RoundedCornerShape(18.dp))
+        ) {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Tự động phân tích tin nhắn bằng AI (AI-only)", color = C.Text, fontWeight = FontWeight.Bold)
+                Text(
+                    "Khi bật, SMS_RECEIVED chỉ gửi SMS đến mà Android chuyển cho ScamShield. Với chat, chỉ bong bóng được xác định đủ tin cậy là do đối phương gửi mới được phân tích; tin bạn gửi đi hoặc không rõ người gửi sẽ bị bỏ qua. Trợ năng ước lượng phía gửi từ bố cục bong bóng nên một số giao diện mơ hồ có thể bị bỏ qua. Cảnh báo tin nhắn chỉ dựa trên kết quả AI; quy tắc từ khóa và TFLite trên máy không chấm điểm cảnh báo. Cần đăng nhập, có mạng và cấp quyền tương ứng. AI vẫn có thể nhận định sai.",
+                    color = C.Sub, fontSize = 11.sp, lineHeight = 16.sp
+                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text("Bật cảnh báo AI-only", color = C.Text, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            if (aiOnlyEnabled) "Đang dùng AI cho cảnh báo tin nhắn."
+                            else "Đang dùng cơ chế cảnh báo hiện tại.",
+                            color = C.Sub, fontSize = 10.sp
+                        )
+                    }
+                    Switch(
+                        checked = aiOnlyEnabled,
+                        onCheckedChange = { enabled ->
+                            if (!enabled) {
+                                AiOnlyExperiment.setEnabled(c, false)
+                                aiOnlyEnabled = false
+                                refresh++
+                                message = "Đã tắt chế độ AI-only; cảnh báo cục bộ được khôi phục."
+                            } else if (Store.str(c, "token").isBlank()) {
+                                message = "Bạn cần đăng nhập ScamShield trước khi bật AI-only."
+                            } else {
+                                askAiOnlyConsent = true
+                            }
+                        }
+                    )
+                }
+            }
+        }
+        if (askAiOnlyConsent) {
+            AlertDialog(
+                onDismissRequest = { askAiOnlyConsent = false },
+                title = { Text("Đồng ý tự động gửi tin nhắn lên server để AI phân tích?") },
+                text = {
+                    Text(
+                        "Khi bật, SMS_RECEIVED chỉ gửi các SMS đến mà Android chuyển cho ScamShield. Với chat, chỉ bong bóng được xác định đủ tin cậy là do đối phương gửi mới được gửi phân tích; tin do bạn gửi đi hoặc không xác định chắc người gửi sẽ bị bỏ qua. Trợ năng ước lượng hướng gửi từ bố cục bong bóng nên các giao diện mơ hồ có thể bị bỏ qua. Chat chỉ được thu thập trong ứng dụng được hỗ trợ và theo nội dung Android cho phép đọc: thông báo có thể không chứa toàn bộ tin nhắn, còn Trợ năng chỉ đọc văn bản đang hiển thị. Trước khi gửi, ứng dụng cố gắng ẩn OTP, mật khẩu/PIN, CVV/CVC, số điện thoại, email, CCCD/CMND, hộ chiếu, ngày sinh, số tài khoản/số thẻ, IBAN, token, địa chỉ và tên chủ tài khoản/tên đăng nhập khi có nhãn rõ ràng; tên người gửi được thay bằng nhãn chung. URL trong chat được kiểm tra riêng qua VirusTotal khi bạn đã bật quyền; URL thô không được đưa vào transcript AI. Bộ lọc dữ liệu riêng tư dựa trên mẫu nên không bảo đảm phát hiện mọi thông tin trong câu văn tự do. Server có thể lưu nội dung đã lọc theo cấu hình hiện tại. Chỉ bật khi bạn có quyền chia sẻ nội dung đó. Bộ quy tắc/TFLite trên máy sẽ không tạo cảnh báo tự động trong AI-only. Nếu mất mạng hoặc AI lỗi, ứng dụng sẽ chờ gửi lại và có thể chưa cảnh báo ngay. Chế độ này không thay đổi phân tích nhanh thủ công, cuộc gọi hoặc deepfake. Bạn có thể tắt bất cứ lúc nào.",
+                        color = C.Sub
+                    )
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        AiOnlyExperiment.setEnabled(c, true)
+                        aiOnlyEnabled = true
+                        askAiOnlyConsent = false
+                        refresh++
+                        message = "Đã bật AI-only. Tin nhắn mới thu thập được sẽ tự động gửi lên server; cảnh báo sẽ dựa trên kết quả AI trả về."
+                    }) { Text("Đồng ý và bật") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { askAiOnlyConsent = false }) { Text("Hủy") }
+                }
+            )
+        }
+
+        Card(
             colors = CardDefaults.cardColors(containerColor = Color.White),
             shape = RoundedCornerShape(18.dp),
             modifier = Modifier.fillMaxWidth().border(1.dp, C.Stroke, RoundedCornerShape(18.dp))
@@ -231,8 +296,8 @@ fun MessageMonitorScreen(c: Context, openSocialSettings: () -> Unit, back: () ->
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text("Cho phép gửi URL tới VirusTotal", color = C.Text, fontWeight = FontWeight.SemiBold)
                         Text(
-                            if (virusTotalEnabled) "Đang bật kiểm tra liên kết bên ngoài."
-                            else "Chỉ kiểm tra cục bộ; không chia sẻ URL.",
+                            if (virusTotalEnabled) "Đang bật kiểm tra liên kết qua VirusTotal."
+                            else "Không tự cảnh báo URL bằng heuristic cục bộ; VirusTotal chưa được bật.",
                             color = C.Sub, fontSize = 10.sp
                         )
                     }
@@ -258,7 +323,7 @@ fun MessageMonitorScreen(c: Context, openSocialSettings: () -> Unit, back: () ->
                 title = { Text("Cho phép gửi URL tới VirusTotal?") },
                 text = {
                     Text(
-                        "Khi bật, các đường link được phát hiện trong phần chat đang hiển thị sẽ được gửi tới máy chủ ScamShield rồi tới dịch vụ VirusTotal để kiểm tra. URL có thể chứa mã theo dõi, mã đăng nhập hoặc thông tin cá nhân trong phần truy vấn. Chỉ bật khi bạn chấp nhận chia sẻ dữ liệu này. API key VirusTotal được giữ ở server, không nằm trong APK. Bạn có thể tắt bất cứ lúc nào.",
+                        "Khi bật, các đường link được phát hiện trong phần chat đang hiển thị sẽ được gửi tới máy chủ ScamShield rồi tới dịch vụ VirusTotal để kiểm tra. URL có thể chứa mã theo dõi, mã đăng nhập hoặc thông tin cá nhân trong phần truy vấn. ScamShield sẽ bỏ qua URL có tham số được nhận diện là token, mã đăng nhập, số điện thoại, email hoặc mã định danh; các trường hợp khác vẫn được gửi khi bạn đã bật quyền đồng ý. Chỉ bật khi bạn chấp nhận chia sẻ URL với dịch vụ ngoài. API key VirusTotal được giữ ở server, không nằm trong APK. Bạn có thể tắt bất cứ lúc nào.",
                         color = C.Sub
                     )
                 },
@@ -309,6 +374,26 @@ fun MessageMonitorScreen(c: Context, openSocialSettings: () -> Unit, back: () ->
                         if (!SocialListener.enabled(c)) askNotificationAccess = true
                     }, label = { Text("Mạng xã hội") },
                         leadingIcon = { Icon(Icons.Rounded.Forum, null) })
+                }
+                if (channel == "sms") {
+                    Text(
+                        "Nhận SMS đến: " + if (receiveSmsPermission) "ĐÃ CẤP QUYỀN" else "CHƯA CẤP QUYỀN",
+                        color = if (receiveSmsPermission) C.Mint else C.Warn,
+                        fontSize = 11.sp, fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        "SMS_RECEIVED chỉ nhận tin nhắn đến; không đọc tin bạn gửi đi. READ_SMS chỉ cần khi bạn chủ động nhập lịch sử SMS cũ.",
+                        color = C.Sub, fontSize = 11.sp, lineHeight = 15.sp
+                    )
+                    val smsAiState = when {
+                        !receiveSmsPermission -> "Chưa thể nhận SMS mới vì thiếu quyền Android."
+                        Store.str(c, "token").isBlank() -> "Cần đăng nhập để gửi SMS lên AI."
+                        aiOnlyEnabled -> "AI-only đang bật: SMS đến mà Android chuyển cho ScamShield sẽ được gửi phân tích."
+                        autoContextEnabled && targets.any { it.channel == "sms" } ->
+                            "AI tự động chỉ gửi SMS đến từ số đã thêm vào danh sách theo dõi."
+                        else -> "AI chưa tự gửi SMS lên server; bảo vệ tại máy vẫn phụ thuộc công tắc Bảo vệ."
+                    }
+                    Text("AI cho SMS: " + smsAiState, color = C.Sub, fontSize = 10.sp, lineHeight = 14.sp)
                 }
                 if (channel == "social") {
                     Text("Chọn ứng dụng", color = C.Text, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
@@ -783,9 +868,9 @@ fun MessageMonitorScreen(c: Context, openSocialSettings: () -> Unit, back: () ->
                 title = { Text("Bật ScamShield tự động hiểu ngữ cảnh?") },
                 text = {
                     Text(
-                        "Khi có nội dung mới trong hồ sơ theo dõi thủ công hoặc khi Accessibility nhận diện được tiêu đề của cuộc trò chuyện đang mở, ScamShield sẽ đợi khoảng 15 giây rồi gửi tối đa 12 đoạn văn bản gần nhất của đúng cuộc trò chuyện đó tới endpoint AI trên máy chủ ScamShield. Bạn không cần thêm từng người gửi để AI phân tích chat đang mở. " +
+                        "Khi có nội dung mới trong hồ sơ theo dõi thủ công hoặc khi Accessibility nhận diện được tiêu đề của cuộc trò chuyện đang mở, ScamShield sẽ đợi khoảng 15 giây rồi chỉ gửi tối đa 12 tin nhắn đến từ đối phương đã xác định đủ tin cậy của đúng cuộc trò chuyện đó tới endpoint AI trên máy chủ ScamShield. Tin gửi đi và tin không rõ người gửi sẽ bị bỏ qua. Bạn không cần thêm từng người gửi để AI phân tích chat đang mở. " +
                             "Nếu máy chủ tạm tắt hoặc mất kết nối, yêu cầu Accessibility được giữ trong hàng đợi trên thiết bị và tự gửi lại khi có mạng; " +
-                            "ScamShield không gửi toàn bộ lịch sử; một số mã OTP, mật khẩu, số điện thoại và dãy số dài sẽ được ẩn trước khi gửi. " +
+                            "ScamShield không gửi toàn bộ lịch sử; trước khi gửi, ứng dụng cố gắng ẩn OTP, mật khẩu/PIN, CVV/CVC, số điện thoại, email, CCCD/CMND, hộ chiếu, ngày sinh, số tài khoản/số thẻ, IBAN, token, địa chỉ và tên chủ tài khoản/tên đăng nhập có nhãn rõ ràng. Tên người gửi được thay bằng nhãn chung. Bộ lọc theo mẫu không thể bảo đảm che mọi dữ liệu riêng tư trong câu văn tự do. " +
                             "Nội dung có thể vẫn chứa thông tin riêng tư, và việc phân tích sẽ sử dụng hạn mức sử dụng của nhà cung cấp AI đang cấu hình. " +
                             "Bạn có thể tắt tính năng này bất cứ lúc nào; thao tác đó sẽ hủy các yêu cầu đang chờ."
                     )

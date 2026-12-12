@@ -31,6 +31,7 @@ object Store {
         for (i in 0 until minOf(old.length(), 99)) n.put(old.get(i))
         p(c).edit().putString("h", n.toString()).apply()
         inc(c, if (level == 2) "blocked" else "warned")
+        FloatingSafetyStatus.updateAlert(c, level, detail, title)
         Sync.push(c, level, title)
     }
 }

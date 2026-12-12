@@ -24,6 +24,7 @@ import android.util.Log
 import org.json.JSONArray
 import org.json.JSONObject
 import androidx.core.content.ContextCompat
+import java.security.MessageDigest
 
 /**
  * Theo dõi cuộc gọi sau khi người dùng chủ động bật chế độ tự động.
@@ -41,6 +42,7 @@ class ListenService : Service() {
         private const val PREFS = "scamshield_call_listen"
         private const val KEY_AUTO_ENABLED = "auto_call_listen_enabled"
         private const val KEY_CALL_AI_ENABLED = "call_ai_server_enabled"
+        private const val KEY_CALL_AI_SERVER_CONSENT_PREFIX = "call_ai_server_consent_"
         private const val CHANNEL_ID = "listen"
         private const val NOTIFICATION_ID = 7
 
@@ -62,9 +64,36 @@ class ListenService : Service() {
             context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
                 .getBoolean(KEY_CALL_AI_ENABLED, false)
 
+        private fun callServerConsentCacheKey(context: Context, token: String): String {
+            val digest = MessageDigest.getInstance("SHA-256")
+                .digest(token.toByteArray(Charsets.UTF_8))
+                .take(8)
+                .joinToString("") { "%02x".format(it.toInt() and 0xff) }
+            return KEY_CALL_AI_SERVER_CONSENT_PREFIX + digest
+        }
+
         fun setCloudAiEnabled(context: Context, enabled: Boolean) {
-            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            val app = context.applicationContext
+            app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
                 .edit().putBoolean(KEY_CALL_AI_ENABLED, enabled).apply()
+
+            val token = Store.str(app, "token")
+            if (token.isBlank()) return
+            val cacheKey = callServerConsentCacheKey(app, token)
+            Api.call(
+                app,
+                "POST",
+                "/api/monitor/call-consent",
+                JSONObject().put("enabled", enabled)
+            ) { code, response ->
+                val success = code in 200..299 && response?.optBoolean("ok", false) == true
+                if (Store.str(app, "token") == token && isCloudAiEnabled(app) == enabled) {
+                    Store.putFlag(app, cacheKey, enabled && success)
+                }
+                if (!success) {
+                    Log.w(TAG, "Call AI consent sync failed: http=$code")
+                }
+            }
         }
 
         /** Chỉ gọi từ thao tác trực tiếp trong Activity đang hiển thị. */
@@ -447,6 +476,15 @@ class ListenService : Service() {
         }
 
         val result = ScamDetector.analyze(fullText)
+        FloatingSafetyStatus.updateCall(
+            this,
+            result.score,
+            result.live,
+            result.reasons.joinToString(" · ").ifBlank {
+                "Chưa thấy dấu hiệu rủi ro nổi bật trong lời thoại vừa nhận dạng."
+            },
+            "Lời thoại cuộc gọi tại máy"
+        )
         if (result.live >= 1 && result.live > bestRiskLevel) {
             bestRiskLevel = result.live
             Alerter.fire(this, result.live)
@@ -466,6 +504,13 @@ class ListenService : Service() {
                 if (result.live == 2) 2 else 1,
                 "Cuộc gọi đang diễn ra",
                 result.reasons.joinToString(", ")
+            )
+            FloatingSafetyStatus.updateCall(
+                this,
+                result.score,
+                result.live,
+                result.reasons.joinToString(" · "),
+                "Lời thoại cuộc gọi tại máy"
             )
         }
     }
@@ -490,10 +535,15 @@ class ListenService : Service() {
         val fingerprint = safeText.lowercase().replace(Regex("\\s+"), " ").trim()
         if (fingerprint == aiLastSegmentFingerprint) return
         aiLastSegmentFingerprint = fingerprint
+        val observedAt = System.currentTimeMillis()
         aiCallMessages += JSONObject()
             .put("sender", "Lời thoại thu qua micro")
+            .put("sender_role", "UNKNOWN")
+            .put("sender_confidence", 0.0)
+            .put("source", "call")
             .put("text", safeText.take(480))
-            .put("timestamp", System.currentTimeMillis())
+            .put("timestamp", observedAt)
+            .put("observed_at", observedAt)
         while (aiCallMessages.size > 12) aiCallMessages.removeAt(0)
 
         aiUploadTask?.let(handler::removeCallbacks)
@@ -511,6 +561,37 @@ class ListenService : Service() {
         sendCallAiContext()
     }
 
+    private fun ensureCallServerConsent(onReady: (Boolean) -> Unit) {
+        val token = Store.str(this, "token")
+        if (token.isBlank() || !isCloudAiEnabled(this)) {
+            onReady(false)
+            return
+        }
+
+        val cacheKey = callServerConsentCacheKey(this, token)
+        if (Store.flag(this, cacheKey)) {
+            onReady(Store.str(this, "token") == token && isCloudAiEnabled(this))
+            return
+        }
+
+        Api.call(
+            this,
+            "POST",
+            "/api/monitor/call-consent",
+            JSONObject().put("enabled", true)
+        ) { code, response ->
+            val serverEnabled = code in 200..299 && response?.optBoolean("ok", false) == true
+            val stillAllowed = serverEnabled &&
+                Store.str(this, "token") == token &&
+                isCloudAiEnabled(this)
+            Store.putFlag(this, cacheKey, stillAllowed)
+            if (!serverEnabled) {
+                Log.w(TAG, "Call transcript consent was not confirmed by server: http=$code")
+            }
+            onReady(stillAllowed)
+        }
+    }
+
     private fun sendCallAiContext() {
         if (!isCloudAiEnabled(this) || Store.str(this, "token").isBlank() || aiCallMessages.isEmpty()) return
         if (aiRequestInFlight) {
@@ -518,67 +599,89 @@ class ListenService : Service() {
             if (latestTimestamp > aiSubmittedLatestTimestamp) aiUploadDirty = true
             return
         }
-        val messages = JSONArray()
-        aiCallMessages.forEach { messages.put(JSONObject(it.toString())) }
-        val payload = JSONObject()
-            .put("messages", messages)
-            .put("memory", JSONObject(aiMemory.toString()))
-        aiSubmittedLatestTimestamp = aiCallMessages.lastOrNull()?.optLong("timestamp") ?: 0L
         aiRequestInFlight = true
-        Api.call(this, "POST", "/api/monitor/conversation", payload) { code, response ->
-            aiRequestInFlight = false
-            if (code in 200..299 && response != null &&
-                response.has("risk_score") && response.has("summary")
-            ) {
-                response.optJSONObject("conversation_memory")?.let { aiMemory = JSONObject(it.toString()) }
-                val score = response.optInt("risk_score", 0).coerceIn(0, 100)
-                val level = when {
-                    score >= 70 -> 2
-                    score >= 35 -> 1
-                    else -> 0
-                }
-                if (level > aiBestRiskLevel && level > 0) {
-                    aiBestRiskLevel = level
-                    val now = System.currentTimeMillis()
-                    if (now - aiLastAlertAt >= 30_000L) {
-                        aiLastAlertAt = now
-                        val summary = response.optString("summary").take(500)
-                        val evidenceJson = response.optJSONArray("evidence") ?: JSONArray()
-                        val evidence = (0 until minOf(evidenceJson.length(), 5))
-                            .mapNotNull { evidenceJson.optString(it).takeIf(String::isNotBlank) }
-                        val action = response.optString("recommended_action").take(400)
-                        val title = if (level == 2) {
-                            "🚨 AI ScamShield phát hiện cuộc gọi rủi ro cao"
-                        } else {
-                            "⚠️ AI ScamShield phát hiện lời thoại đáng ngờ"
-                        }
-                        val detail = buildString {
-                            append(summary.ifBlank { "Nội dung cuộc gọi có dấu hiệu cần xác minh." })
-                            if (evidence.isNotEmpty()) append("\nBằng chứng: ").append(evidence.joinToString("; "))
-                            if (action.isNotBlank()) append("\nKhuyến nghị: ").append(action)
-                            append("\nKhông cung cấp mã xác thực hoặc chuyển tiền khi chưa xác minh.")
-                        }.take(900)
-                        Alerter.fire(this, level)
-                        Notifier.show(this, title, detail)
-                        Store.log(this, level, title, detail)
-                    }
-                } else {
-                    aiBestRiskLevel = maxOf(aiBestRiskLevel, level)
-                }
+
+        // Chỉ gửi transcript sau khi server xác nhận quyền đồng ý riêng cho cuộc gọi.
+        ensureCallServerConsent { consentReady ->
+            if (!consentReady || !isCloudAiEnabled(this) || Store.str(this, "token").isBlank()) {
+                aiRequestInFlight = false
                 updateForegroundNotification(
-                    if (level >= 1) "AI server đã phân tích lời thoại; có dấu hiệu cần kiểm tra."
-                    else "AI server đã phân tích ngữ cảnh lời thoại gần đây."
+                    "Chưa gửi lời thoại: chưa xác nhận được quyền đồng ý trên AI server."
                 )
-            } else {
-                val error = response?.optString("error")?.takeIf(String::isNotBlank)
-                    ?: "AI server chưa trả kết quả phân tích lời thoại (HTTP $code)."
-                Log.w(TAG, error)
-                updateForegroundNotification(error.take(110))
+                return@ensureCallServerConsent
             }
 
-            if (aiUploadDirty) {
-                aiUploadDirty = false
-                handler.postDelayed({ sendCallAiContext() }, 1200L)
+            val messages = JSONArray()
+            aiCallMessages.forEach { messages.put(JSONObject(it.toString())) }
+            val payload = JSONObject()
+                .put("source", "call")
+                .put("messages", messages)
+                .put("memory", JSONObject(aiMemory.toString()))
+            aiSubmittedLatestTimestamp = aiCallMessages.lastOrNull()?.optLong("timestamp") ?: 0L
+
+            Api.call(this, "POST", "/api/monitor/call-conversation", payload) { code, response ->
+                aiRequestInFlight = false
+                if (code in 200..299 && response != null &&
+                    response.has("risk_score") && response.has("summary")
+                ) {
+                    response.optJSONObject("conversation_memory")?.let { aiMemory = JSONObject(it.toString()) }
+                    val score = response.optInt("risk_score", 0).coerceIn(0, 100)
+                    val level = when {
+                        score >= 70 -> 2
+                        score >= 35 -> 1
+                        else -> 0
+                    }
+                    if (level > aiBestRiskLevel && level > 0) {
+                        aiBestRiskLevel = level
+                        val now = System.currentTimeMillis()
+                        if (now - aiLastAlertAt >= 30_000L) {
+                            aiLastAlertAt = now
+                            val summary = response.optString("summary").take(500)
+                            val evidenceJson = response.optJSONArray("evidence") ?: JSONArray()
+                            val evidence = (0 until minOf(evidenceJson.length(), 5))
+                                .mapNotNull { evidenceJson.optString(it).takeIf(String::isNotBlank) }
+                            val action = response.optString("recommended_action").take(400)
+                            val title = if (level == 2) {
+                                "🚨 AI ScamShield phát hiện cuộc gọi rủi ro cao"
+                            } else {
+                                "⚠️ AI ScamShield phát hiện lời thoại đáng ngờ"
+                            }
+                            val detail = buildString {
+                                append(summary.ifBlank { "Nội dung cuộc gọi có dấu hiệu cần xác minh." })
+                                if (evidence.isNotEmpty()) append("\\nBằng chứng: ").append(evidence.joinToString("; "))
+                                if (action.isNotBlank()) append("\\nKhuyến nghị: ").append(action)
+                                append("\\nKhông cung cấp mã xác thực hoặc chuyển tiền khi chưa xác minh.")
+                            }.take(900)
+                            Alerter.fire(this, level)
+                            Notifier.show(this, title, detail)
+                            Store.log(this, level, title, detail)
+                        }
+                    } else {
+                        aiBestRiskLevel = maxOf(aiBestRiskLevel, level)
+                    }
+                    FloatingSafetyStatus.updateAi(
+                        this,
+                        score,
+                        response.optString("summary").take(600).ifBlank {
+                            "AI đã phân tích lời thoại cuộc gọi."
+                        },
+                        "AI phân tích cuộc gọi"
+                    )
+                    updateForegroundNotification(
+                        if (level >= 1) "AI server đã phân tích lời thoại; có dấu hiệu cần kiểm tra."
+                        else "AI server đã phân tích ngữ cảnh lời thoại gần đây."
+                    )
+                } else {
+                    val error = response?.optString("error")?.takeIf(String::isNotBlank)
+                        ?: "AI server chưa trả kết quả phân tích lời thoại (HTTP $code)."
+                    Log.w(TAG, error)
+                    updateForegroundNotification(error.take(110))
+                }
+
+                if (aiUploadDirty) {
+                    aiUploadDirty = false
+                    handler.postDelayed({ sendCallAiContext() }, 1200L)
+                }
             }
         }
     }

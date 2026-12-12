@@ -8,6 +8,7 @@ import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
+import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -134,7 +135,18 @@ import kotlinx.coroutines.delay
         Text("Dán nội dung tin nhắn, lời thoại hoặc link nghi ngờ. Phân tích nhanh chạy ngay trong máy, không gửi đi đâu.",
             fontSize = 13.sp, color = C.Sub, lineHeight = 18.sp)
         OutlinedTextField(text, { text = it }, Modifier.fillMaxWidth(), placeholder = { Text("Dán nội dung nghi ngờ vào đây…") }, minLines = 4)
-        GoldButton("Phân tích nhanh (trong máy)", enabled = text.isNotBlank(), leading = Icons.Rounded.Bolt) { res = ScamDetector.analyze(text) }
+        GoldButton("Phân tích nhanh (trong máy)", enabled = text.isNotBlank(), leading = Icons.Rounded.Bolt) {
+            val result = ScamDetector.analyze(text)
+            res = result
+            FloatingSafetyStatus.updateLocal(
+                c,
+                result.score,
+                result.reasons.joinToString(" · ").ifBlank {
+                    "Chưa thấy dấu hiệu rủi ro nổi bật trong nội dung vừa kiểm tra."
+                },
+                "Kiểm tra tin nhắn tại máy"
+            )
+        }
         res?.let { ResultCard(it) }
         GhostButton("Phân tích sâu bằng AI (cần đăng nhập)", leading = Icons.Rounded.Psychology) { open("ai") }
     }
@@ -187,6 +199,35 @@ import kotlinx.coroutines.delay
                 "Viền cảnh báo màn hình", "Rung + viền vàng/đỏ phủ toàn màn hình khi phát hiện", ov)
             SettingRow(Icons.Rounded.Forum, C.Blue, "Quét Zalo, Messenger…", "Đọc thông báo mạng xã hội để phát hiện lừa đảo", sc)
             AnimatedVisibilityV2(ov, sc, h)
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                IconBadge(Icons.Rounded.SmartToy, C.Violet)
+                Column(Modifier.weight(1f)) {
+                    Text("Robot nổi – mức an toàn", color = C.Text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        "Hiện mascot trên các ứng dụng khác và cập nhật sau mỗi lượt phân tích. Cần bật quyền Trợ năng.",
+                        color = C.Dim, fontSize = 11.5.sp, lineHeight = 15.sp
+                    )
+                }
+                Switch(
+                    checked = FloatingSafetyWidget.isEnabled(c),
+                    onCheckedChange = { enabled ->
+                        FloatingSafetyWidget.setEnabled(c, enabled)
+                        if (enabled && !ChatAccessibilityService.isServiceEnabled(c)) {
+                            Toast.makeText(
+                                c,
+                                "Hãy bật dịch vụ ScamShield trong phần Trợ năng để hiện robot nổi.",
+                                Toast.LENGTH_LONG
+                            ).show()
+                            c.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                        }
+                        rev++
+                    }
+                )
+            }
         }
         CardX {
             Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
@@ -394,15 +435,105 @@ fun linkCheck(u: String): Result {
     var lr by remember { mutableStateOf<Result?>(null) }
     var apps by remember { mutableStateOf<List<AppRisk>?>(null) }
     var scanning by remember { mutableStateOf(false) }
+    var virusTotalLoading by remember { mutableStateOf(false) }
+    var virusTotalMessage by remember { mutableStateOf("") }
     Page("Mã độc & link", back) {
         CardX {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 IconBadge(Icons.Rounded.Link, C.Blue)
                 Text("Kiểm tra đường link", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = C.Text)
             }
-            Text("Dán link nhận được qua tin nhắn/Zalo. App chỉ xem dấu hiệu bề ngoài, không mở link.", fontSize = 12.sp, color = C.Sub)
+            Text(
+                "Dán link nhận được qua tin nhắn/Zalo. ScamShield không mở link; có thể kiểm tra dấu hiệu cục bộ và gửi VirusTotal khi bạn đã bật đồng ý trong mục Theo dõi tin nhắn.",
+                fontSize = 12.sp, color = C.Sub
+            )
             OutlinedTextField(link, { link = it }, Modifier.fillMaxWidth(), placeholder = { Text("https://…") }, singleLine = true)
-            GoldButton("Kiểm tra link", enabled = link.isNotBlank(), leading = Icons.Rounded.Link) { lr = linkCheck(link) }
+            GoldButton(
+                if (virusTotalLoading) "Đang kiểm tra…" else "Kiểm tra link",
+                enabled = link.isNotBlank() && !virusTotalLoading,
+                leading = Icons.Rounded.Link
+            ) {
+                val rawUrl = link.trim()
+                val normalizedUrl = when {
+                    rawUrl.startsWith("http://", ignoreCase = true) ||
+                        rawUrl.startsWith("https://", ignoreCase = true) -> rawUrl
+                    else -> "https://$rawUrl"
+                }
+                val parsedUrl = Uri.parse(normalizedUrl)
+                lr = linkCheck(normalizedUrl)
+                lr?.let { localResult ->
+                    FloatingSafetyStatus.updateLocal(
+                        c,
+                        localResult.score,
+                        localResult.reasons.joinToString(" · ").ifBlank {
+                            "Chưa thấy chỉ báo bất thường nổi bật trong URL vừa kiểm tra."
+                        },
+                        "Kiểm tra link tại máy"
+                    )
+                }
+                virusTotalMessage = ""
+                if (parsedUrl.scheme?.lowercase(Locale.ROOT) !in setOf("http", "https") ||
+                    parsedUrl.host.isNullOrBlank()
+                ) {
+                    virusTotalMessage = "Địa chỉ link chưa hợp lệ. Hãy nhập một tên miền hoặc URL HTTP/HTTPS."
+                } else if (!UrlThreatMonitor.isEnabled(c)) {
+                    virusTotalMessage = "Chưa gửi VirusTotal: hãy bật quyền chia sẻ URL trong mục Theo dõi tin nhắn."
+                } else if (Store.str(c, "token").isBlank()) {
+                    virusTotalMessage = "Bạn cần đăng nhập ScamShield để kiểm tra VirusTotal."
+                } else {
+                    virusTotalLoading = true
+                    virusTotalMessage = "Đang gửi URL tới máy chủ ScamShield để đối chiếu VirusTotal…"
+                    UrlThreatMonitor.scan(c, normalizedUrl) { code, response ->
+                        virusTotalLoading = false
+                        if (code in 200..299 && response != null) {
+                            val verdict = response.optString("verdict", "unknown").lowercase(Locale.ROOT)
+                            val malicious = response.optInt("malicious", 0).coerceAtLeast(0)
+                            val suspicious = response.optInt("suspicious", 0).coerceAtLeast(0)
+                            virusTotalMessage = when {
+                                verdict == "malicious" || malicious > 0 -> {
+                                    FloatingSafetyStatus.updateAlert(
+                                        c, 2,
+                                        "VirusTotal ghi nhận $malicious nguồn độc hại và $suspicious nguồn nghi ngờ trên URL vừa kiểm tra.",
+                                        "VirusTotal"
+                                    )
+                                    "VirusTotal phát hiện nguy cơ: $malicious nguồn đánh dấu độc hại, $suspicious nguồn nghi ngờ. Không mở link."
+                                }
+                                verdict == "suspicious" || suspicious > 0 -> {
+                                    FloatingSafetyStatus.updateAlert(
+                                        c, 1,
+                                        "VirusTotal ghi nhận $suspicious nguồn nghi ngờ trên URL vừa kiểm tra.",
+                                        "VirusTotal"
+                                    )
+                                    "VirusTotal đánh dấu cần thận trọng: $suspicious nguồn nghi ngờ. Hãy xác minh qua kênh chính thức."
+                                }
+                                verdict == "pending" ->
+                                    "VirusTotal đã nhận yêu cầu phân tích URL. Kết quả hiện đang chờ xử lý; chưa thể kết luận an toàn."
+                                verdict == "no_detection" ->
+                                    "VirusTotal hiện chưa ghi nhận phát hiện. Điều này không chứng minh đường link an toàn."
+                                verdict == "skipped" ->
+                                    "VirusTotal bỏ qua URL này vì lý do an toàn hoặc quyền riêng tư."
+                                verdict == "rate_limited" ->
+                                    "VirusTotal đang giới hạn tần suất yêu cầu. Hãy thử lại sau."
+                                verdict == "unavailable" ->
+                                    "Dịch vụ VirusTotal hiện chưa khả dụng hoặc server chưa cấu hình API key."
+                                else ->
+                                    response.optString("message").ifBlank { "Chưa nhận được kết quả VirusTotal rõ ràng." }
+                            }
+                        } else {
+                            val detail = response?.optString("error")?.takeIf { it.isNotBlank() }
+                            virusTotalMessage = detail ?: "Không gọi được API VirusTotal (HTTP $code). Kiểm tra server và cấu hình VIRUSTOTAL_API_KEY."
+                        }
+                    }
+                }
+            }
+            if (virusTotalMessage.isNotBlank()) {
+                Text(
+                    virusTotalMessage,
+                    color = if (virusTotalMessage.contains("độc hại")) C.Bad else C.Sub,
+                    fontSize = 11.sp,
+                    lineHeight = 16.sp
+                )
+            }
         }
         lr?.let { ResultCard(it) }
         CardX {
@@ -483,7 +614,7 @@ fun linkCheck(u: String): Result {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Text("Gửi lời thoại lên AI server", color = C.Text, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
                     Text(
-                        "Chỉ gửi bản chép lời sau khi nhận dạng, không gửi âm thanh. Nội dung OTP, mật khẩu và số điện thoại được lọc trước khi gửi.",
+                        "Chỉ gửi bản chép lời sau khi nhận dạng, không gửi âm thanh. Đây là quyền đồng ý riêng cho phân tích cuộc gọi; có thể tắt bất cứ lúc nào. OTP, mật khẩu và số điện thoại được lọc trước khi gửi.",
                         color = C.Sub, fontSize = 11.sp, lineHeight = 15.sp
                     )
                 }

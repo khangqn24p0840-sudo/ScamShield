@@ -25,7 +25,9 @@ object ConversationAiMonitor {
     private const val THREAD_COOLDOWN_MS = 45_000L
     private const val GLOBAL_COOLDOWN_MS = 5_000L
     private const val MESSAGE_LIMIT = 12
+    private const val MIN_INCOMING_SENDER_CONFIDENCE = 0.80
     private const val TRANSCRIPT_CHAR_LIMIT = 4_500
+    private val chatUrlPattern = Regex("""(?i)\b(?:https?://|www\.)\S+""")
     private const val WORK_TAG = "scamshield-conversation-ai"
     private const val RETRY_DELAY_SECONDS = 25L
     private const val PENDING_PREFIX = "monitor_ai_pending_"
@@ -34,17 +36,66 @@ object ConversationAiMonitor {
 
     enum class QueueResult { DONE, RETRY }
 
-    fun isEnabled(c: Context): Boolean = Store.flag(c, ENABLED_KEY)
+    fun isEnabled(c: Context): Boolean = Store.flag(c, ENABLED_KEY) || AiOnlyExperiment.isEnabled(c)
 
     fun setEnabled(c: Context, enabled: Boolean) {
         Store.putFlag(c, ENABLED_KEY, enabled)
-        if (!enabled) {
+        syncServerConsent(c, enabled || AiOnlyExperiment.isEnabled(c))
+        if (!enabled && !AiOnlyExperiment.isEnabled(c)) {
             WorkManager.getInstance(c.applicationContext).cancelAllWorkByTag(WORK_TAG)
             MonitorStore.targets(c).forEach { target ->
                 MonitorStore.conversationKeys(c, target.id).forEach { key ->
                     setPending(c, target.id, key, false)
                 }
             }
+        }
+    }
+
+    private fun serverConsentCacheKey(c: Context): String {
+        val tokenHash = sha256(Store.str(c, "token")).take(16)
+        return "monitor_ai_server_consent_$tokenHash"
+    }
+
+    /** Đồng bộ lựa chọn đồng ý với cờ monitor_settings mà server bắt buộc kiểm tra. */
+    fun syncServerConsent(c: Context, enabled: Boolean) {
+        if (Store.str(c, "token").isBlank()) return
+        Api.call(c, "POST", "/api/monitor/consent", JSONObject().put("enabled", enabled)) { code, response ->
+            val success = code in 200..299 && response?.optBoolean("ok", false) == true
+            Store.putFlag(c, serverConsentCacheKey(c), success && enabled)
+            if (!success) Log.w(TAG, "Server monitor consent sync failed: http=$code")
+        }
+    }
+
+    /** Gọi trước khi gửi transcript, phòng trường hợp consent async chưa kịp đồng bộ. */
+    fun ensureServerConsentBlocking(c: Context): Boolean {
+        if (Store.str(c, "token").isBlank()) return false
+        val cacheKey = serverConsentCacheKey(c)
+        if (Store.flag(c, cacheKey)) return true
+        val (code, response) = Api.callBlocking(
+            c, "POST", "/api/monitor/consent", JSONObject().put("enabled", true)
+        )
+        val success = code in 200..299 && response?.optBoolean("ok", false) == true
+        Store.putFlag(c, cacheKey, success)
+        if (!success) Log.w(TAG, "Server monitor consent check failed: http=$code")
+        return success
+    }
+
+    /** Bản async dùng cho thao tác phân tích thủ công từ giao diện. */
+    private fun ensureServerConsent(c: Context, onReady: (Boolean) -> Unit) {
+        if (Store.str(c, "token").isBlank()) {
+            onReady(false)
+            return
+        }
+        val cacheKey = serverConsentCacheKey(c)
+        if (Store.flag(c, cacheKey)) {
+            onReady(true)
+            return
+        }
+        Api.call(c, "POST", "/api/monitor/consent", JSONObject().put("enabled", true)) { code, response ->
+            val success = code in 200..299 && response?.optBoolean("ok", false) == true
+            Store.putFlag(c, cacheKey, success)
+            if (!success) Log.w(TAG, "Server monitor consent check failed: http=$code")
+            onReady(success)
         }
     }
 
@@ -172,9 +223,21 @@ object ConversationAiMonitor {
             return QueueResult.DONE
         }
 
-        val messages = MonitorStore.recentMessages(c, targetId, conversationKey, MESSAGE_LIMIT)
+        // Read a wider local window first: outgoing/ambiguous bubbles can be present
+        // in the journal, but they must not crowd verified incoming messages out of the
+        // 12-message AI transcript.
+        val messages = MonitorStore.recentMessages(c, targetId, conversationKey, MESSAGE_LIMIT * 4)
+            .filter {
+                it.senderRole.equals("OTHER", ignoreCase = true) &&
+                    it.senderConfidence >= MIN_INCOMING_SENDER_CONFIDENCE
+            }
+            .takeLast(MESSAGE_LIMIT)
         if (messages.isEmpty()) {
-            setPending(c, targetId, conversationKey, false)
+            setPending(
+                c, targetId, conversationKey, false,
+                "Không có tin nhắn đến nào được xác định chắc người gửi; tin gửi đi/không rõ người gửi đã bị bỏ qua."
+            )
+            Log.i(TAG, "AI queue skipped: no confidently incoming messages target=$targetId")
             return QueueResult.DONE
         }
 
@@ -214,6 +277,11 @@ object ConversationAiMonitor {
         }
         if (waitMs > 0L) {
             Log.d(TAG, "Auto AI rate limited: retry in ${waitMs}ms target=$targetId")
+            return QueueResult.RETRY
+        }
+
+        if (!ensureServerConsentBlocking(c)) {
+            setPending(c, targetId, conversationKey, true, "Chưa xác nhận được đồng ý phân tích AI trên máy chủ.")
             return QueueResult.RETRY
         }
 
@@ -276,7 +344,12 @@ object ConversationAiMonitor {
             return
         }
 
-        Api.call(c, "POST", "/api/monitor/conversation", payload) { code, response ->
+        ensureServerConsent(c) { consentReady ->
+            if (!consentReady) {
+                onComplete(null, "Chưa xác nhận được đồng ý phân tích AI trên máy chủ.")
+                return@ensureServerConsent
+            }
+            Api.call(c, "POST", "/api/monitor/conversation", payload) { code, response ->
             if (code !in 200..299 || response == null) {
                 val error = response?.optString("error")?.takeIf { it.isNotBlank() }
                     ?: "AI của ScamShield chưa phân tích được cuộc trò chuyện. Hãy thử lại sau."
@@ -303,6 +376,7 @@ object ConversationAiMonitor {
             Store.putStr(c, "monitor_ai_last_analyzed_$id", result.lastMessageTimestamp.toString())
             setPending(c, targetId, conversationKey, false)
             onComplete(result, null)
+            }
         }
     }
 
@@ -314,17 +388,29 @@ object ConversationAiMonitor {
     ): JSONObject? {
         val payloadMessages = JSONArray()
         messages.forEach { item ->
-            val safeText = redactSensitiveText(item.body).take(480)
+            val senderRole = item.senderRole.uppercase()
+            val senderConfidence = item.senderConfidence.coerceIn(0.0, 1.0)
+            if (senderRole != "OTHER" || senderConfidence < MIN_INCOMING_SENDER_CONFIDENCE) {
+                return@forEach
+            }
+            val redactedText = SensitiveDataRedactor.redact(item.body).take(480)
+            // URLs in chats have their own VirusTotal path. Remove the raw URL from
+            // the conversational transcript so a bare link is not AI text evidence.
+            val safeText = if (item.channel == "screen" || item.channel == "social") {
+                chatUrlPattern.replace(redactedText, " ").trim()
+            } else {
+                redactedText
+            }
             if (safeText.isNotBlank()) {
                 payloadMessages.put(
                     JSONObject()
-                        .put("sender", redactSensitiveText(item.sender).take(100))
-                        .put("sender_role", item.senderRole.uppercase().takeIf { it in setOf("SELF", "OTHER", "UNKNOWN") } ?: "UNKNOWN")
-                        .put("sender_confidence", item.senderConfidence.coerceIn(0.0, 1.0))
+                        .put("sender", "Người gửi")
+                        .put("sender_role", "OTHER")
+                        .put("sender_confidence", senderConfidence)
                         .put("source", when (item.channel) {
-                            "screen" -> "accessibility"
+                            "screen" -> "screen"
                             "sms" -> "sms"
-                            else -> "notification"
+                            else -> "social"
                         })
                         // Accessibility only exposes when a bubble was observed, not when it was sent.
                         .put("timestamp", if (item.channel == "screen") JSONObject.NULL else item.timestamp)
@@ -335,9 +421,13 @@ object ConversationAiMonitor {
         }
         if (payloadMessages.length() == 0) return null
         val previousMemory = MonitorStore.conversationMemory(c, targetId, conversationKey) ?: JSONObject()
+        val safeMemory = SensitiveDataRedactor.redactJsonObject(previousMemory)
         return JSONObject()
+            // Server dùng khóa ổn định theo thread; gửi khóa băm để không lộ tên liên hệ/tiêu đề chat.
+            .put("conversation_key", "thread-" + threadId(targetId, conversationKey))
+            .put("target_id", targetId)
             .put("messages", payloadMessages)
-            .put("memory", previousMemory)
+            .put("memory", safeMemory)
     }
 
     private fun persistResponse(
@@ -350,7 +440,9 @@ object ConversationAiMonitor {
         if (!response.has("risk_score") || !response.has("summary")) return null
         val evidenceJson = response.optJSONArray("evidence") ?: JSONArray()
         val evidence = (0 until evidenceJson.length()).mapNotNull { index ->
-            evidenceJson.optString(index).takeIf { it.isNotBlank() }?.take(180)
+            evidenceJson.optString(index).takeIf { it.isNotBlank() }?.let {
+                SensitiveDataRedactor.redact(it).take(180)
+            }
         }.take(5)
         val score = response.optInt("risk_score", 0).coerceIn(0, 100)
         val level = when {
@@ -363,9 +455,9 @@ object ConversationAiMonitor {
             conversationKey = conversationKey,
             riskScore = score,
             riskLevel = level,
-            summary = response.optString("summary").take(600),
+            summary = SensitiveDataRedactor.redact(response.optString("summary")).take(600),
             evidence = evidence,
-            recommendedAction = response.optString("recommended_action").take(500),
+            recommendedAction = SensitiveDataRedactor.redact(response.optString("recommended_action")).take(500),
             confidence = response.optString("confidence", "LOW").uppercase().take(12),
             analyzedAt = System.currentTimeMillis(),
             messageCount = messages.size,
@@ -374,15 +466,23 @@ object ConversationAiMonitor {
             temporalContext = response.optString("temporal_context", "UNKNOWN").uppercase().take(16),
             actor = response.optString("actor", "UNKNOWN").uppercase().take(16),
             target = response.optString("target", "UNKNOWN").uppercase().take(16),
-            requestedAction = response.optString("requested_action").take(240)
+            requestedAction = SensitiveDataRedactor.redact(response.optString("requested_action")).take(240)
         )
         response.optJSONObject("conversation_memory")?.let { memory ->
             MonitorStore.saveConversationMemory(
-                c, targetId, conversationKey, memory, result.lastMessageTimestamp
+                c, targetId, conversationKey,
+                SensitiveDataRedactor.redactJsonObject(memory),
+                result.lastMessageTimestamp
             )
         }
         val previousScore = MonitorStore.saveConversationAnalysis(c, result)
         notifyOnEscalation(c, result, previousScore)
+        FloatingSafetyStatus.updateAi(
+            c,
+            result.riskScore,
+            result.summary,
+            messages.lastOrNull()?.channel ?: "AI hội thoại"
+        )
         return result
     }
 
@@ -440,18 +540,8 @@ object ConversationAiMonitor {
             "ScamShield cảnh báo. AI phát hiện dấu hiệu đáng ngờ trong cuộc trò chuyện. Xin bạn hãy cẩn trọng."
         }
         Notifier.show(c, title, details, speechText = spoken)
+        Alerter.fire(c, if (crossedHigh) 2 else 1)
         Store.log(c, if (crossedHigh) 2 else 1, title, result.summary)
-    }
-
-    private fun redactSensitiveText(input: String): String {
-        var text = input
-        text = Regex("(?i)(otp|mã\\s*xác\\s*thực|mã\\s*bảo\\s*mật|verification\\s*code)\\s*[:=\\-]?\\s*\\d{4,8}")
-            .replace(text) { match -> match.groupValues[1] + " [đã ẩn]" }
-        text = Regex("(?i)(mật\\s*khẩu|password|passcode)\\s*[:=]\\s*[^\\s,;]+")
-            .replace(text) { match -> match.groupValues[1] + ": [đã ẩn]" }
-        text = text.replace(Regex("(?<!\\d)(?:\\+?84|0)\\d{8,10}(?!\\d)"), "[số điện thoại đã ẩn]")
-        text = text.replace(Regex("(?<!\\d)\\d{9,19}(?!\\d)"), "[dãy số đã ẩn]")
-        return text.take(TRANSCRIPT_CHAR_LIMIT)
     }
 
     private fun threadId(targetId: String, conversationKey: String): String =
