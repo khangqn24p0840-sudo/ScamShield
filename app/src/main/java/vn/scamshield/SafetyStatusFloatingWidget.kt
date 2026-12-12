@@ -7,6 +7,7 @@ import android.graphics.PixelFormat
 import android.graphics.drawable.GradientDrawable
 import android.os.Handler
 import android.os.Looper
+import android.util.Log
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
@@ -240,6 +241,14 @@ class SafetyStatusFloatingWidget(private val service: AccessibilityService) {
     private var renderedVisitKey = ""
     private var currentMood = ""
 
+    private val positionPrefs = service.getSharedPreferences(
+        "scamshield_floating_widget_position",
+        Context.MODE_PRIVATE
+    )
+    private val positionXKey = "floating_widget_x"
+    private val positionYKey = "floating_widget_y"
+    private val logTag = "ScamShieldFloatingWidget"
+
     private val params = WindowManager.LayoutParams(
         WindowManager.LayoutParams.WRAP_CONTENT,
         WindowManager.LayoutParams.WRAP_CONTENT,
@@ -248,8 +257,9 @@ class SafetyStatusFloatingWidget(private val service: AccessibilityService) {
         PixelFormat.TRANSLUCENT
     ).apply {
         gravity = Gravity.TOP or Gravity.END
-        x = dp(10)
-        y = dp(150)
+        // x is measured inward from the right edge because gravity is END.
+        x = positionPrefs.getInt(positionXKey, dp(10)).coerceAtLeast(0)
+        y = positionPrefs.getInt(positionYKey, dp(150)).coerceAtLeast(dp(24))
     }
 
     private val refreshTask = object : Runnable {
@@ -270,12 +280,21 @@ class SafetyStatusFloatingWidget(private val service: AccessibilityService) {
         container.setViewTreeLifecycleOwner(lifecycleOwner)
         root = container
         render()
+        clampPositionToScreen()
         try {
+            Log.i(logTag, "Đang hiển thị robot nổi bằng Accessibility overlay")
             windowManager.addView(container, params)
             handler.removeCallbacks(refreshTask)
             handler.post(refreshTask)
-        } catch (_: Exception) {
+            Log.i(logTag, "Đã thêm robot nổi vào cửa sổ hệ thống")
+        } catch (error: Exception) {
+            Log.e(
+                logTag,
+                "Không thể hiển thị robot nổi: ${error.javaClass.simpleName}: ${error.message}",
+                error
+            )
             root = null
+            lifecycleOwner.dispose()
         }
     }
 
@@ -327,6 +346,7 @@ class SafetyStatusFloatingWidget(private val service: AccessibilityService) {
             val mascot = createRobotView()
             robotView = mascot
             bubble.addView(mascot, FrameLayout.LayoutParams(dp(76), dp(76), Gravity.CENTER))
+            // Hold and drag the robot itself to move it; a short tap opens the status panel.
             attachDrag(mascot)
             host.addView(bubble, FrameLayout.LayoutParams(dp(82), dp(82)))
         } else {
@@ -355,6 +375,7 @@ class SafetyStatusFloatingWidget(private val service: AccessibilityService) {
             }
             brand.addView(label("ScamShield VN", 15f, 0xFF18365F.toInt(), true))
             brand.addView(label("TRỢ LÝ AN TOÀN", 10f, 0xFF6881A6.toInt(), true))
+            brand.addView(label("Giữ robot để kéo đến vị trí khác", 9f, 0xFF7186A7.toInt(), false))
             header.addView(brand, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
             val collapse = label("×", 25f, 0xFF647A9B.toInt(), true).apply {
                 gravity = Gravity.CENTER
@@ -563,9 +584,36 @@ class SafetyStatusFloatingWidget(private val service: AccessibilityService) {
         }
     }
 
+    private fun clampPositionToScreen() {
+        val metrics = service.resources.displayMetrics
+        val fallbackWidth = dp(if (expanded) 286 else 82)
+        val fallbackHeight = dp(if (expanded) 430 else 82)
+        val widgetWidth = root?.measuredWidth?.takeIf { it > 0 } ?: fallbackWidth
+        val widgetHeight = root?.measuredHeight?.takeIf { it > 0 } ?: fallbackHeight
+
+        // With TOP|END gravity, x is the inset from the right edge.
+        val maxX = (metrics.widthPixels - widgetWidth).coerceAtLeast(0)
+        val minY = dp(24)
+        val maxY = (metrics.heightPixels - widgetHeight - dp(24)).coerceAtLeast(minY)
+        params.x = params.x.coerceIn(0, maxX)
+        params.y = params.y.coerceIn(minY, maxY)
+    }
+
+    private fun savePosition() {
+        positionPrefs.edit()
+            .putInt(positionXKey, params.x)
+            .putInt(positionYKey, params.y)
+            .apply()
+    }
+
     private fun updateWindowSize() {
         root?.let { view ->
-            try { windowManager.updateViewLayout(view, params) } catch (_: Exception) { }
+            try {
+                clampPositionToScreen()
+                windowManager.updateViewLayout(view, params)
+            } catch (error: Exception) {
+                Log.w(logTag, "Không cập nhật được kích thước/vị trí robot nổi", error)
+            }
         }
     }
 
@@ -592,19 +640,36 @@ class SafetyStatusFloatingWidget(private val service: AccessibilityService) {
                     val dy = event.rawY - downRawY
                     if (abs(dx) > touchSlop || abs(dy) > touchSlop) moved = true
                     if (moved) {
-                        params.x = (startX - dx).toInt().coerceAtLeast(0)
-                        params.y = (startY + dy).toInt().coerceAtLeast(dp(28))
+                        // Positive finger movement to the right decreases END inset.
+                        params.x = (startX - dx).toInt()
+                        params.y = (startY + dy).toInt()
+                        clampPositionToScreen()
                         root?.let { host ->
-                            try { windowManager.updateViewLayout(host, params) } catch (_: Exception) { }
+                            try {
+                                windowManager.updateViewLayout(host, params)
+                            } catch (error: Exception) {
+                                Log.w(logTag, "Kéo robot nổi không cập nhật được cửa sổ", error)
+                            }
                         }
                     }
                     true
                 }
                 MotionEvent.ACTION_UP -> {
-                    if (!moved) touched.performClick()
+                    if (moved) {
+                        clampPositionToScreen()
+                        savePosition()
+                        root?.let { host ->
+                            runCatching { windowManager.updateViewLayout(host, params) }
+                        }
+                    } else {
+                        touched.performClick()
+                    }
                     true
                 }
-                MotionEvent.ACTION_CANCEL -> true
+                MotionEvent.ACTION_CANCEL -> {
+                    if (moved) savePosition()
+                    true
+                }
                 else -> true
             }
         }
