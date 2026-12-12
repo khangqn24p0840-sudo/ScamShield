@@ -656,11 +656,12 @@ class ListenService : Service() {
             queueCallAiSegment(recognized)
         }
 
-        val existingResult = ScamDetector.analyze(fullText)
         val callRuleResult = CallRiskRules.analyze(fullText)
+        val suppressLegacyWarning = CallRiskRules.shouldSuppressLegacyWarning(fullText, callRuleResult)
+        val existingResult = if (suppressLegacyWarning) null else ScamDetector.analyze(fullText)
         val result = CallRiskResult(
-            score = maxOf(existingResult.score, callRuleResult.score),
-            reasons = (existingResult.reasons + callRuleResult.reasons).distinct()
+            score = maxOf(existingResult?.score ?: 0, callRuleResult.score),
+            reasons = (existingResult?.reasons.orEmpty() + callRuleResult.reasons).distinct()
         )
         FloatingSafetyStatus.updateCall(
             this,
