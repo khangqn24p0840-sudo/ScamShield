@@ -614,7 +614,7 @@ fun linkCheck(u: String): Result {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Text("Gửi lời thoại lên AI server", color = C.Text, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
                     Text(
-                        "Chỉ gửi bản chép lời sau khi nhận dạng, không gửi âm thanh. Nội dung OTP, mật khẩu và số điện thoại được lọc trước khi gửi.",
+                        "Chỉ gửi bản chép lời sau khi nhận dạng, không gửi âm thanh. Đây là quyền đồng ý riêng cho phân tích cuộc gọi; có thể tắt bất cứ lúc nào. OTP, mật khẩu và số điện thoại được lọc trước khi gửi.",
                         color = C.Sub, fontSize = 11.sp, lineHeight = 15.sp
                     )
                 }
