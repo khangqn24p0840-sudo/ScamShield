@@ -53,6 +53,7 @@ data class FloatingSafetySnapshot(
 data class FloatingChatVisit(
     val packageName: String,
     val appName: String,
+    val contactLabel: String?,
     val enteredAt: Long,
     val dismissed: Boolean
 )
@@ -68,16 +69,25 @@ object FloatingSafetyStatus {
     private const val KEY_UPDATED = "updated"
     private const val KEY_CHAT_PACKAGE = "chat_package"
     private const val KEY_CHAT_APP = "chat_app"
+    private const val KEY_CHAT_TITLE = "chat_title"
     private const val KEY_CHAT_ENTERED = "chat_entered"
     private const val KEY_CHAT_DISMISSED = "chat_dismissed"
 
-    fun showChatTrustPrompt(c: Context, packageName: String, appName: String) {
+    fun showChatTrustPrompt(
+        c: Context,
+        packageName: String,
+        appName: String,
+        contactLabel: String? = null
+    ) {
         val p = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val safeTitle = contactLabel?.trim()?.take(70)?.takeIf { it.isNotBlank() }
         val oldPackage = p.getString(KEY_CHAT_PACKAGE, null)
-        if (oldPackage == packageName) return
+        val oldTitle = p.getString(KEY_CHAT_TITLE, null)
+        if (oldPackage == packageName && oldTitle == safeTitle) return
         p.edit()
             .putString(KEY_CHAT_PACKAGE, packageName.take(120))
             .putString(KEY_CHAT_APP, appName.take(48))
+            .putString(KEY_CHAT_TITLE, safeTitle)
             .putLong(KEY_CHAT_ENTERED, System.currentTimeMillis())
             .putBoolean(KEY_CHAT_DISMISSED, false)
             .apply()
@@ -87,6 +97,7 @@ object FloatingSafetyStatus {
         c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .remove(KEY_CHAT_PACKAGE)
             .remove(KEY_CHAT_APP)
+            .remove(KEY_CHAT_TITLE)
             .remove(KEY_CHAT_ENTERED)
             .remove(KEY_CHAT_DISMISSED)
             .apply()
@@ -104,6 +115,7 @@ object FloatingSafetyStatus {
         return FloatingChatVisit(
             packageName = pkg,
             appName = p.getString(KEY_CHAT_APP, null) ?: "ứng dụng nhắn tin",
+            contactLabel = p.getString(KEY_CHAT_TITLE, null)?.takeIf { it.isNotBlank() },
             enteredAt = p.getLong(KEY_CHAT_ENTERED, 0L),
             dismissed = p.getBoolean(KEY_CHAT_DISMISSED, false)
         )
@@ -396,8 +408,10 @@ class SafetyStatusFloatingWidget(private val service: AccessibilityService) {
                     "Bạn có tin tưởng người này không?",
                     13f, 0xFF18365F.toInt(), true
                 ))
+                val visitTarget = chatVisit.contactLabel?.let { "Cuộc trò chuyện: $it" }
+                    ?: "Bạn đang ở ${chatVisit.appName}"
                 promptCard.addView(label(
-                    "Bạn đang ở ${chatVisit.appName}. Nếu chưa chắc, có thể bật theo dõi cho một cuộc gọi ngay tại đây.",
+                    "$visitTarget. Nếu chưa chắc, có thể bật theo dõi cho một cuộc gọi ngay tại đây.",
                     11f, 0xFF4F6687.toInt(), false
                 ).apply {
                     setPadding(0, dp(4), 0, dp(7))
