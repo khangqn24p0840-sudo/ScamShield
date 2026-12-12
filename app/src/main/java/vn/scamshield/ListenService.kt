@@ -656,7 +656,7 @@ class ListenService : Service() {
             queueCallAiSegment(recognized)
         }
 
-        val result = ScamDetector.analyze(fullText)
+        val result = CallRiskRules.analyze(fullText)
         FloatingSafetyStatus.updateCall(
             this,
             result.score,
