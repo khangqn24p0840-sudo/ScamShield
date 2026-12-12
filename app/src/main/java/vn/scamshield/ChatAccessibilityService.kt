@@ -27,7 +27,6 @@ import java.util.concurrent.TimeUnit
  */
 class ChatAccessibilityService : AccessibilityService() {
     companion object {
-        private const val EMPTY_PACKAGE_SENTINEL = "vn.scamshield.no_selected_chat_app"
         private const val TAG = "ScamShieldChatScan"
         private const val MIN_INCOMING_SENDER_CONFIDENCE = 0.80
 
@@ -91,6 +90,9 @@ class ChatAccessibilityService : AccessibilityService() {
     override fun onServiceConnected() {
         super.onServiceConnected()
         activeService = this
+        activeVisitPackage = null
+        activeVisitConversationKey = null
+        FloatingSafetyStatus.clearChatTrustPrompt(this)
         updatePackageFilter()
         refreshFloatingStatusWidget()
     }
@@ -116,18 +118,27 @@ class ChatAccessibilityService : AccessibilityService() {
         info.notificationTimeout = 400
         info.flags = AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS or
             AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
-        // Empty packageNames can mean "all packages" on some implementations; use a non-app sentinel.
-        info.packageNames = if (packages.isEmpty()) arrayOf(EMPTY_PACKAGE_SENTINEL) else packages.toTypedArray()
+        // Listen to window transitions globally so the floating prompt can disappear
+        // when the user leaves a supported chat app. Content is still inspected only
+        // after the package whitelist and in-app monitoring consent checks below.
+        info.packageNames = null
         serviceInfo = info
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         val currentEvent = event ?: return
         val pkg = currentEvent.packageName?.toString() ?: return
+        // Accessibility overlay and Android system dialogs are not app departures.
+        // For every other non-target package we read only package metadata, never its text.
+        if (pkg == packageName || pkg == "com.android.systemui" ||
+            pkg.contains("permissioncontroller", ignoreCase = true)
+        ) return
+
         if (!AppChatMonitor.isEnabled(this, pkg)) {
             if (currentEvent.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
                 activeVisitPackage = null
                 activeVisitConversationKey = null
+                FloatingSafetyStatus.clearChatTrustPrompt(this)
             }
             return
         }
@@ -143,6 +154,9 @@ class ChatAccessibilityService : AccessibilityService() {
         if (activeVisitPackage != pkg) {
             activeVisitPackage = pkg
             activeVisitConversationKey = null
+            val appName = SocialListener.apps[pkg] ?: "ứng dụng nhắn tin"
+            FloatingSafetyStatus.showChatTrustPrompt(this, pkg, appName)
+            floatingStatusWidget?.showTrustPrompt()
         }
 
         when (currentEvent.eventType) {
