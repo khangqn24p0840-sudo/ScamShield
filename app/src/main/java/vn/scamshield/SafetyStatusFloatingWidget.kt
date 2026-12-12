@@ -50,6 +50,13 @@ data class FloatingSafetySnapshot(
     val updatedAt: Long
 )
 
+data class FloatingChatVisit(
+    val packageName: String,
+    val appName: String,
+    val enteredAt: Long,
+    val dismissed: Boolean
+)
+
 /** Chỉ phản ánh nội dung mới nhất mà ScamShield đã phân tích, không đại diện cho mọi nội dung trên điện thoại. */
 object FloatingSafetyStatus {
     private const val PREFS = "scamshield_floating_safety_status"
@@ -59,6 +66,48 @@ object FloatingSafetyStatus {
     private const val KEY_DETAIL = "detail"
     private const val KEY_SOURCE = "source"
     private const val KEY_UPDATED = "updated"
+    private const val KEY_CHAT_PACKAGE = "chat_package"
+    private const val KEY_CHAT_APP = "chat_app"
+    private const val KEY_CHAT_ENTERED = "chat_entered"
+    private const val KEY_CHAT_DISMISSED = "chat_dismissed"
+
+    fun showChatTrustPrompt(c: Context, packageName: String, appName: String) {
+        val p = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val oldPackage = p.getString(KEY_CHAT_PACKAGE, null)
+        if (oldPackage == packageName) return
+        p.edit()
+            .putString(KEY_CHAT_PACKAGE, packageName.take(120))
+            .putString(KEY_CHAT_APP, appName.take(48))
+            .putLong(KEY_CHAT_ENTERED, System.currentTimeMillis())
+            .putBoolean(KEY_CHAT_DISMISSED, false)
+            .apply()
+    }
+
+    fun clearChatTrustPrompt(c: Context) {
+        c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .remove(KEY_CHAT_PACKAGE)
+            .remove(KEY_CHAT_APP)
+            .remove(KEY_CHAT_ENTERED)
+            .remove(KEY_CHAT_DISMISSED)
+            .apply()
+    }
+
+    fun dismissChatTrustPrompt(c: Context) {
+        c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putBoolean(KEY_CHAT_DISMISSED, true)
+            .apply()
+    }
+
+    fun readChatVisit(c: Context): FloatingChatVisit? {
+        val p = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val pkg = p.getString(KEY_CHAT_PACKAGE, null)?.takeIf { it.isNotBlank() } ?: return null
+        return FloatingChatVisit(
+            packageName = pkg,
+            appName = p.getString(KEY_CHAT_APP, null) ?: "ứng dụng nhắn tin",
+            enteredAt = p.getLong(KEY_CHAT_ENTERED, 0L),
+            dismissed = p.getBoolean(KEY_CHAT_DISMISSED, false)
+        )
+    }
 
     fun updateAi(c: Context, score: Int, detail: String, source: String) {
         val bounded = score.coerceIn(0, 100)
@@ -174,6 +223,9 @@ class SafetyStatusFloatingWidget(private val service: AccessibilityService) {
     private var scoreView: TextView? = null
     private var metaView: TextView? = null
     private var progressView: ProgressBar? = null
+    private var chatPromptStatusView: TextView? = null
+    private var callActionView: TextView? = null
+    private var renderedVisitKey = ""
     private var currentMood = ""
 
     private val params = WindowManager.LayoutParams(
@@ -228,6 +280,16 @@ class SafetyStatusFloatingWidget(private val service: AccessibilityService) {
         scoreView = null
         metaView = null
         progressView = null
+        chatPromptStatusView = null
+        callActionView = null
+        renderedVisitKey = ""
+    }
+
+    fun showTrustPrompt() {
+        if (root == null) show()
+        expanded = true
+        render()
+        updateWindowSize()
     }
 
     private fun render() {
@@ -239,6 +301,8 @@ class SafetyStatusFloatingWidget(private val service: AccessibilityService) {
         scoreView = null
         metaView = null
         progressView = null
+        chatPromptStatusView = null
+        callActionView = null
 
         if (!expanded) {
             val bubble = FrameLayout(service).apply {
@@ -316,6 +380,75 @@ class SafetyStatusFloatingWidget(private val service: AccessibilityService) {
             metaView = label("", 10f, 0xFF7186A7.toInt(), false)
             panel.addView(metaView)
 
+            val chatVisit = FloatingSafetyStatus.readChatVisit(service)
+                ?.takeUnless { it.dismissed }
+            renderedVisitKey = chatVisit?.let { "${it.packageName}|${it.enteredAt}" } ?: ""
+            if (chatVisit != null) {
+                val promptCard = LinearLayout(service).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(dp(10), dp(9), dp(10), dp(9))
+                    background = roundedGradient(
+                        intArrayOf(0xFFE7F1FF.toInt(), 0xFFDDEBFF.toInt()),
+                        15f, 0xFFBDD2F2.toInt(), dp(1)
+                    )
+                }
+                promptCard.addView(label(
+                    "Bạn có tin tưởng người này không?",
+                    13f, 0xFF18365F.toInt(), true
+                ))
+                promptCard.addView(label(
+                    "Bạn đang ở ${chatVisit.appName}. Nếu chưa chắc, có thể bật theo dõi cho một cuộc gọi ngay tại đây.",
+                    11f, 0xFF4F6687.toInt(), false
+                ).apply {
+                    setPadding(0, dp(4), 0, dp(7))
+                    maxLines = 3
+                })
+                chatPromptStatusView = label(
+                    "Micro chỉ hoạt động khi cuộc gọi kết nối; ScamShield sẽ tự dừng sau cuộc gọi.",
+                    10f, 0xFF5B7190.toInt(), false
+                ).apply {
+                    setPadding(0, 0, 0, dp(7))
+                    maxLines = 2
+                }
+                promptCard.addView(chatPromptStatusView)
+                val promptActions = LinearLayout(service).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                }
+                callActionView = actionLabel(
+                    if (ListenService.isOverlayCallArmed(service) || ListenService.isAutoCallModeEnabled(service))
+                        "Dừng nghe" else "Nghe cuộc gọi",
+                    0xFF236BD1.toInt(), 0xFFFFFFFF.toInt()
+                ).apply {
+                    setOnClickListener {
+                        if (ListenService.isOverlayCallArmed(service) || ListenService.isAutoCallModeEnabled(service)) {
+                            ListenService.stopAll(service)
+                        } else {
+                            CallListenQuickStartActivity.launch(service)
+                        }
+                        refreshStatus()
+                    }
+                }
+                promptActions.addView(callActionView, LinearLayout.LayoutParams(0, dp(38), 1f))
+                val trust = actionLabel(
+                    "Tôi tin tưởng", 0xFFFFFFFF.toInt(), 0xFF315C91.toInt()
+                ).apply {
+                    background = roundedGradient(intArrayOf(0xFFFFFFFF.toInt(), 0xFFFFFFFF.toInt()), 12f, 0xFFB9CBE5.toInt(), dp(1))
+                    setOnClickListener {
+                        FloatingSafetyStatus.dismissChatTrustPrompt(service)
+                        render()
+                        updateWindowSize()
+                    }
+                }
+                promptActions.addView(trust, LinearLayout.LayoutParams(dp(104), dp(38)).apply {
+                    leftMargin = dp(7)
+                })
+                promptCard.addView(promptActions)
+                panel.addView(promptCard, LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = dp(9) })
+            }
+
             val actions = LinearLayout(service).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
@@ -360,6 +493,25 @@ class SafetyStatusFloatingWidget(private val service: AccessibilityService) {
     }
 
     private fun refreshStatus() {
+        val visit = FloatingSafetyStatus.readChatVisit(service)?.takeUnless { it.dismissed }
+        val visitKey = visit?.let { "${it.packageName}|${it.enteredAt}" } ?: ""
+        if (expanded && visitKey != renderedVisitKey) {
+            render()
+            updateWindowSize()
+        }
+
+        val callArmed = ListenService.isOverlayCallArmed(service) ||
+            ListenService.isAutoCallModeEnabled(service)
+        callActionView?.text = if (callArmed) "Dừng nghe" else "Nghe cuộc gọi"
+        chatPromptStatusView?.text = when {
+            callArmed && ListenService.running ->
+                "Đang nghe lời thoại qua micro và chuyển sang luồng phân tích cuộc gọi."
+            callArmed ->
+                "Đang chờ một cuộc gọi. Micro chưa bật; sau cuộc gọi này ScamShield sẽ tự dừng."
+            else ->
+                "Micro chỉ hoạt động khi cuộc gọi kết nối; ScamShield sẽ tự dừng sau cuộc gọi."
+        }
+
         val snapshot = FloatingSafetyStatus.read(service)
         val (color, mood) = when (snapshot.kind) {
             3 -> 0xFFD93645.toInt() to "Warning"
