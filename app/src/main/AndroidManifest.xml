@@ -22,6 +22,9 @@
     </queries>
     <application android:name=".ScamApp" android:label="ScamShield VN" android:icon="@mipmap/ic_launcher"
         android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
+        <activity android:name=".CallListenQuickStartActivity" android:exported="false"
+            android:excludeFromRecents="true"
+            android:theme="@android:style/Theme.DeviceDefault.Dialog.Alert" />
         <activity android:name=".MainActivity" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
