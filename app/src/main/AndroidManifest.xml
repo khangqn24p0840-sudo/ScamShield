@@ -22,7 +22,7 @@
     </queries>
     <application android:name=".ScamApp" android:label="ScamShield VN" android:icon="@mipmap/ic_launcher"
         android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
-        <activity android:name=".MainActivity" android:exported="true">
+        <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTop">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
@@ -52,5 +52,6 @@
         </service>
         <service android:name=".ScreenFaceService" android:exported="false" android:foregroundServiceType="mediaProjection"/>
         <receiver android:name=".ActionReceiver" android:exported="false"/>
+        <receiver android:name=".VoipCallActionReceiver" android:exported="false"/>
     </application>
 </manifest>
