@@ -163,7 +163,12 @@ class ChatAccessibilityService : AccessibilityService() {
         Log.d(TAG, "Snapshot package=$packageName nodes=${snapshot.nodes.size} composer=${snapshot.hasComposer}")
         // Call-screen state is detected separately from message capture; call UI text is never
         // routed through the incoming-message analyzer.
-        VoipCallMonitor.observeScreen(this, packageName, snapshot.nodes.map { it.value })
+        VoipCallMonitor.observeScreen(
+            this,
+            packageName,
+            snapshot.nodes.map { it.value },
+            snapshot.hasComposer
+        )
         analyzeAppVisibleSnapshot(packageName, snapshot)
     }
 
