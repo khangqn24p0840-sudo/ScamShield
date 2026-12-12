@@ -573,7 +573,7 @@ fun linkCheck(u: String): Result {
                 }
             }
             Text(
-                "ScamShield dùng micro để nhận dạng lời nói. Để nghe rõ người gọi, bạn cần bật loa ngoài trong ứng dụng Điện thoại.",
+                "ScamShield dùng micro để nhận dạng âm thanh mà micro nghe được. Với cuộc gọi trong ứng dụng, hãy bật loa ngoài; Android không cho ứng dụng thông thường đọc trực tiếp luồng âm thanh nội bộ của Zalo, Messenger hoặc WhatsApp.",
                 fontSize = 13.sp, color = C.Sub, lineHeight = 18.sp
             )
             Text(
@@ -606,7 +606,7 @@ fun linkCheck(u: String): Result {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Text("Tự động nghe khi có cuộc gọi", color = C.Text, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
                     Text(
-                        "Bật một lần khi ScamShield đang mở. Dịch vụ sẽ chờ cuộc gọi và chỉ mở micro khi cuộc gọi kết nối.",
+                        "Bật một lần khi ScamShield đang mở. Với cuộc gọi SIM, ScamShield bắt đầu khi bạn bắt máy. Với Zalo, Messenger, WhatsApp, Telegram và Viber, app chỉ tự nghe khi nhận diện rõ giao diện đang gọi; nếu chưa bật tự động, sẽ hiện thông báo có nút nghe.",
                         color = C.Sub, fontSize = 11.sp, lineHeight = 15.sp
                     )
                 }
