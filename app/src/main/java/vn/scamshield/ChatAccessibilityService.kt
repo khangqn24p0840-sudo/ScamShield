@@ -130,8 +130,18 @@ class ChatAccessibilityService : AccessibilityService() {
         val pkg = currentEvent.packageName?.toString() ?: return
         // Accessibility overlay and Android system dialogs are not app departures.
         // For every other non-target package we read only package metadata, never its text.
-        if (pkg == packageName || pkg == "com.android.systemui" ||
-            pkg.contains("permissioncontroller", ignoreCase = true)
+        val defaultImePackage = Settings.Secure.getString(
+            contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD
+        )?.substringBefore('/')
+        if (pkg == packageName ||
+            pkg == "com.android.systemui" ||
+            pkg.contains("permissioncontroller", ignoreCase = true) ||
+            pkg == defaultImePackage ||
+            pkg in setOf(
+                "com.google.android.inputmethod.latin",
+                "com.samsung.android.honeyboard",
+                "com.touchtype.swiftkey"
+            )
         ) return
 
         if (!AppChatMonitor.isEnabled(this, pkg)) {
@@ -143,20 +153,16 @@ class ChatAccessibilityService : AccessibilityService() {
             return
         }
         if (pkg !in allowedPackages) {
-            // Leaving a monitored chat app ends the current visit. The short reminder
-            // cooldown below prevents system-window transitions from speaking repeatedly.
             if (currentEvent.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
                 activeVisitPackage = null
                 activeVisitConversationKey = null
+                FloatingSafetyStatus.clearChatTrustPrompt(this)
             }
             return
         }
         if (activeVisitPackage != pkg) {
             activeVisitPackage = pkg
             activeVisitConversationKey = null
-            val appName = SocialListener.apps[pkg] ?: "ứng dụng nhắn tin"
-            FloatingSafetyStatus.showChatTrustPrompt(this, pkg, appName)
-            floatingStatusWidget?.showTrustPrompt()
         }
 
         when (currentEvent.eventType) {
@@ -175,10 +181,21 @@ class ChatAccessibilityService : AccessibilityService() {
         mainHandler.postDelayed(task, 350L)
     }
 
+    private fun updateChatTrustPrompt(packageName: String, contactLabel: String?) {
+        val normalizedTitle = contactLabel?.let(::normalize).orEmpty()
+        val visitKey = packageName + "|" + normalizedTitle
+        if (activeVisitConversationKey == visitKey) return
+        activeVisitConversationKey = visitKey
+        val appName = SocialListener.apps[packageName] ?: "ứng dụng nhắn tin"
+        FloatingSafetyStatus.showChatTrustPrompt(this, packageName, appName, contactLabel)
+        floatingStatusWidget?.showTrustPrompt()
+    }
+
     private fun scanSelectedConversation(packageName: String) {
         if (!AppChatMonitor.isEnabled(this, packageName)) return
         val root = findAppWindowRoot(packageName)
         if (root == null) {
+            updateChatTrustPrompt(packageName, null)
             Log.w(TAG, "No accessibility root for package=$packageName")
             return
         }
@@ -189,6 +206,7 @@ class ChatAccessibilityService : AccessibilityService() {
         }
 
         val snapshot = collectVisibleText(root)
+        updateChatTrustPrompt(packageName, findConversationTitle(snapshot, packageName))
         Log.d(TAG, "Snapshot package=$packageName nodes=${snapshot.nodes.size} composer=${snapshot.hasComposer}")
         analyzeAppVisibleSnapshot(packageName, snapshot)
     }
