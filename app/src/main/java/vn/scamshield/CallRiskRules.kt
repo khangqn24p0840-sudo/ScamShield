@@ -12,8 +12,8 @@ data class CallRiskResult(val score: Int, val reasons: List<String>) {
     /** 0 = no strong call-risk cue, 1 = caution, 2 = urgent warning. */
     val live: Int
         get() = when {
-            score >= 60 -> 2
-            score >= 25 -> 1
+            score >= 40 -> 2
+            score >= 15 -> 1
             else -> 0
         }
 }
@@ -30,7 +30,7 @@ object CallRiskRules {
             .trim()
 
     private val codeTokens = Regex(
-        """\b(?:otp|smart otp|ma xac thuc|ma xac minh|ma xac nhan|ma bao mat|ma sms|ma giao dich)\b"""
+        """\b(?:otp|smart otp|ma xac thuc|ma xac minh|ma xac nhan|ma sms|ma giao dich)\b"""
     )
     private val credentialTokens = Regex(
         """\b(?:mat khau|password|passcode|ma pin|pin|cvv|cvc|so the|ma bao mat)\b"""
@@ -45,7 +45,7 @@ object CallRiskRules {
         """\b(?:chuyen(?: khoan)?|gui|nap|nop|dong|thanh toan|dat coc|ung tien|xac nhan chuyen)\b"""
     )
     private val remoteActions = Regex(
-        """\b(?:cai dat|tai ve|mo ung dung|chia se|bat chia se|cap quyen|cho phep truy cap|ket noi tu xa| dieu khien)\b"""
+        """\b(?:cai(?: dat)?|tai(?: ve)?|mo ung dung|chia se|bat chia se|cap quyen|cho phep truy cap|ket noi tu xa|dieu khien)\b"""
     )
     private val negationBeforeAction = Regex(
         """\b(?:khong|dung|chua)\b(?:\s+\w+){0,2}\s*$"""
