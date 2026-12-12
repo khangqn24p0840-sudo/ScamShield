@@ -40,6 +40,11 @@ object FloatingSafetyWidget {
         Store.putFlag(c, ENABLED_KEY, enabled)
         ChatAccessibilityService.refreshFloatingStatusWidget(c)
     }
+
+    /** Chỉ tắt robot khi giao diện overlay lỗi; không tắt chức năng đọc tin nhắn. */
+    internal fun disableAfterFailure(c: Context) {
+        Store.putFlag(c, ENABLED_KEY, false)
+    }
 }
 
 data class FloatingSafetySnapshot(
@@ -253,7 +258,9 @@ class SafetyStatusFloatingWidget(private val service: AccessibilityService) {
         WindowManager.LayoutParams.WRAP_CONTENT,
         WindowManager.LayoutParams.WRAP_CONTENT,
         WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-        WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+        WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+            WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
         PixelFormat.TRANSLUCENT
     ).apply {
         gravity = Gravity.TOP or Gravity.END
@@ -265,37 +272,57 @@ class SafetyStatusFloatingWidget(private val service: AccessibilityService) {
     private val refreshTask = object : Runnable {
         override fun run() {
             if (root == null) return
-            refreshStatus()
-            handler.postDelayed(this, 2200L)
+            try {
+                refreshStatus()
+                if (root != null) handler.postDelayed(this, 2200L)
+            } catch (error: Exception) {
+                failOverlay("cập nhật trạng thái định kỳ", error)
+            }
         }
     }
 
-    fun show() {
+    fun show(): Boolean {
         if (root != null) {
-            refreshStatus()
-            return
+            return try {
+                refreshStatus()
+                true
+            } catch (error: Exception) {
+                failOverlay("refresh khi hiển thị", error)
+                false
+            }
         }
-        lifecycleOwner.start()
-        val container = FrameLayout(service)
-        container.setViewTreeLifecycleOwner(lifecycleOwner)
-        root = container
-        render()
-        clampPositionToScreen()
-        try {
+        return try {
+            lifecycleOwner.start()
+            val container = FrameLayout(service)
+            container.setViewTreeLifecycleOwner(lifecycleOwner)
+            root = container
+            // Bao cả bước dựng Compose/UI, không chỉ addView, để lỗi robot không làm chết
+            // AccessibilityService đang đảm nhiệm việc đọc tin nhắn.
+            render()
+            clampPositionToScreen()
             Log.i(logTag, "Đang hiển thị robot nổi bằng Accessibility overlay")
             windowManager.addView(container, params)
             handler.removeCallbacks(refreshTask)
             handler.post(refreshTask)
             Log.i(logTag, "Đã thêm robot nổi vào cửa sổ hệ thống")
+            true
         } catch (error: Exception) {
-            Log.e(
-                logTag,
-                "Không thể hiển thị robot nổi: ${error.javaClass.simpleName}: ${error.message}",
-                error
-            )
-            root = null
-            lifecycleOwner.dispose()
+            failOverlay("khởi tạo overlay", error)
+            false
         }
+    }
+
+    private fun failOverlay(operation: String, error: Exception) {
+        Log.e(
+            logTag,
+            "Robot nổi gặp lỗi ở bước $operation: ${error.javaClass.simpleName}: ${error.message}",
+            error
+        )
+        hide()
+        FloatingSafetyWidget.disableAfterFailure(service)
+        // Đồng bộ lại tham chiếu trong AccessibilityService, tránh giữ LifecycleOwner
+        // đã DESTROYED rồi cố dùng lại khi người dùng bật robot lần nữa.
+        ChatAccessibilityService.refreshFloatingStatusWidget(service)
     }
 
     fun hide() {
@@ -316,11 +343,17 @@ class SafetyStatusFloatingWidget(private val service: AccessibilityService) {
         renderedVisitKey = ""
     }
 
-    fun showTrustPrompt() {
-        if (root == null) show()
-        expanded = true
-        render()
-        updateWindowSize()
+    fun showTrustPrompt(): Boolean {
+        return try {
+            if (root == null && !show()) return false
+            expanded = true
+            render()
+            updateWindowSize()
+            true
+        } catch (error: Exception) {
+            failOverlay("hiển thị lời nhắc cuộc trò chuyện", error)
+            false
+        }
     }
 
     private fun render() {
