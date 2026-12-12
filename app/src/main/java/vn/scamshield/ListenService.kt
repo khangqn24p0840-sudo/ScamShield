@@ -41,7 +41,6 @@ class ListenService : Service() {
         private const val TAG = "ScamShieldCallListen"
         private const val PREFS = "scamshield_call_listen"
         private const val KEY_AUTO_ENABLED = "auto_call_listen_enabled"
-        private const val KEY_OVERLAY_ONE_SHOT = "overlay_one_call_listen_armed"
         private const val KEY_CALL_AI_ENABLED = "call_ai_server_enabled"
         private const val KEY_CALL_AI_SERVER_CONSENT_PREFIX = "call_ai_server_consent_"
         private const val CHANNEL_ID = "listen"
@@ -49,7 +48,6 @@ class ListenService : Service() {
 
         private const val ACTION_MANUAL_START = "vn.scamshield.action.MANUAL_LISTEN_START"
         private const val ACTION_AUTO_ARM = "vn.scamshield.action.AUTO_LISTEN_ARM"
-        private const val ACTION_OVERLAY_ARM_ONCE = "vn.scamshield.action.OVERLAY_LISTEN_ONE_CALL"
         private const val ACTION_STOP_ALL = "vn.scamshield.action.LISTEN_STOP_ALL"
         private const val ACTION_PHONE_STATE = "android.intent.action.PHONE_STATE"
 
@@ -61,10 +59,6 @@ class ListenService : Service() {
         fun isAutoCallModeEnabled(context: Context): Boolean =
             context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
                 .getBoolean(KEY_AUTO_ENABLED, false)
-
-        fun isOverlayCallArmed(context: Context): Boolean =
-            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-                .getBoolean(KEY_OVERLAY_ONE_SHOT, false)
 
         fun isCloudAiEnabled(context: Context): Boolean =
             context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -110,29 +104,16 @@ class ListenService : Service() {
 
         /** Bật chế độ tự động liên tục từ màn hình chính. */
         fun armAutoCallMonitor(context: Context) {
-            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-                .edit().putBoolean(KEY_OVERLAY_ONE_SHOT, false).apply()
             val intent = Intent(context, ListenService::class.java).setAction(ACTION_AUTO_ARM)
             ContextCompat.startForegroundService(context.applicationContext, intent)
         }
 
         /** Bật cho đúng một cuộc gọi; chỉ gọi từ Activity hiển thị do người dùng bấm nút nổi. */
-        fun armOneCallFromOverlay(context: Context) {
-            val app = context.applicationContext
-            app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-                .edit()
-                .putBoolean(KEY_AUTO_ENABLED, false)
-                .putBoolean(KEY_OVERLAY_ONE_SHOT, true)
-                .apply()
-            val intent = Intent(app, ListenService::class.java).setAction(ACTION_OVERLAY_ARM_ONCE)
-            ContextCompat.startForegroundService(app, intent)
-        }
 
         fun stopAll(context: Context) {
             context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
                 .edit()
                 .putBoolean(KEY_AUTO_ENABLED, false)
-                .putBoolean(KEY_OVERLAY_ONE_SHOT, false)
                 .apply()
             context.stopService(Intent(context, ListenService::class.java))
         }
@@ -142,10 +123,8 @@ class ListenService : Service() {
     private var recognizer: SpeechRecognizer? = null
     private var usingOnDeviceRecognizer = false
     private var autoCallMode = false
-    private var oneShotCallMode = false
     private var manualMode = false
     private var callWasActive = false
-    private var callWasRinging = false
     private var receiverRegistered = false
     private var transcriptBuffer = ""
     private var bestRiskLevel = 0
@@ -183,12 +162,9 @@ class ListenService : Service() {
             ACTION_AUTO_ARM -> {
                 autoCallMode = true
                 manualMode = false
-                oneShotCallMode = false
-                callWasRinging = false
                 getSharedPreferences(PREFS, Context.MODE_PRIVATE)
                     .edit()
                     .putBoolean(KEY_AUTO_ENABLED, true)
-                    .putBoolean(KEY_OVERLAY_ONE_SHOT, false)
                     .apply()
                 startAsForeground("Đang chờ cuộc gọi. Micro chỉ hoạt động khi cuộc gọi kết nối.")
                 if (currentCallState() == TelephonyManager.CALL_STATE_OFFHOOK) {
@@ -200,24 +176,7 @@ class ListenService : Service() {
                 return START_STICKY
             }
 
-            ACTION_OVERLAY_ARM_ONCE -> {
-                autoCallMode = true
-                oneShotCallMode = true
-                manualMode = false
-                callWasActive = false
-                callWasRinging = false
-                resetCallAiState()
-                transcriptBuffer = ""
-                bestRiskLevel = 0
-                getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-                    .edit()
-                    .putBoolean(KEY_AUTO_ENABLED, false)
-                    .putBoolean(KEY_OVERLAY_ONE_SHOT, true)
-                    .apply()
-                startAsForeground("Đang chờ một cuộc gọi. Micro chưa mở; sẽ tự dừng sau cuộc gọi đó.")
-                if (currentCallState() == TelephonyManager.CALL_STATE_OFFHOOK) {
-                    handlePhoneState(TelephonyManager.EXTRA_STATE_OFFHOOK)
-                } else if (currentCallState() == TelephonyManager.CALL_STATE_RINGING) {
+ else if (currentCallState() == TelephonyManager.CALL_STATE_RINGING) {
                     handlePhoneState(TelephonyManager.EXTRA_STATE_RINGING)
                 } else {
                     stopRecognition()
@@ -228,12 +187,10 @@ class ListenService : Service() {
 
             ACTION_MANUAL_START -> {
                 autoCallMode = false
-                oneShotCallMode = false
                 manualMode = true
                 getSharedPreferences(PREFS, Context.MODE_PRIVATE)
                     .edit()
                     .putBoolean(KEY_AUTO_ENABLED, false)
-                    .putBoolean(KEY_OVERLAY_ONE_SHOT, false)
                     .apply()
                 callWasActive = currentCallState() == TelephonyManager.CALL_STATE_OFFHOOK
                 resetCallAiState()
@@ -244,13 +201,9 @@ class ListenService : Service() {
 
             ACTION_STOP_ALL -> {
                 autoCallMode = false
-                oneShotCallMode = false
-                manualMode = false
-                callWasRinging = false
                 getSharedPreferences(PREFS, Context.MODE_PRIVATE)
                     .edit()
                     .putBoolean(KEY_AUTO_ENABLED, false)
-                    .putBoolean(KEY_OVERLAY_ONE_SHOT, false)
                     .apply()
                 flushCallAiContext()
                 stopRecognition()
@@ -266,14 +219,10 @@ class ListenService : Service() {
 
             null -> {
                 // START_STICKY có thể khôi phục dịch vụ sau khi tiến trình bị hệ thống thu hồi.
-                if (isOverlayCallArmed(this) || isAutoCallModeEnabled(this)) {
-                    oneShotCallMode = isOverlayCallArmed(this)
+                if (isAutoCallModeEnabled(this)) {
                     autoCallMode = true
                     manualMode = false
-                    startAsForeground(
-                        if (oneShotCallMode) "Đang chờ một cuộc gọi. Micro chưa được mở."
-                        else "Đang chờ cuộc gọi. Micro chưa được mở."
-                    )
+                    startAsForeground("Đang chờ cuộc gọi. Micro chưa được mở.")
                     if (currentCallState() == TelephonyManager.CALL_STATE_OFFHOOK) {
                         handlePhoneState(TelephonyManager.EXTRA_STATE_OFFHOOK)
                     }
@@ -331,7 +280,6 @@ class ListenService : Service() {
         when (state) {
             TelephonyManager.EXTRA_STATE_RINGING -> {
                 if (actualState != TelephonyManager.CALL_STATE_RINGING) return
-                callWasRinging = true
                 if (autoCallMode) {
                     updateForegroundNotification("Có cuộc gọi đến. ScamShield sẽ bắt đầu khi bạn bắt máy.")
                 }
@@ -341,7 +289,6 @@ class ListenService : Service() {
                 if (actualState != TelephonyManager.CALL_STATE_OFFHOOK) return
                 val isNewCall = !callWasActive
                 callWasActive = true
-                callWasRinging = false
                 if (autoCallMode || manualMode) {
                     if (isNewCall) {
                         transcriptBuffer = ""
@@ -354,27 +301,14 @@ class ListenService : Service() {
 
             TelephonyManager.EXTRA_STATE_IDLE -> {
                 if (actualState != TelephonyManager.CALL_STATE_IDLE) return
-                val justFinished = callWasActive || (oneShotCallMode && callWasRinging)
+                val justFinished = callWasActive
                 if (justFinished) {
                     callWasActive = false
-                    callWasRinging = false
                     flushCallAiContext()
                     stopRecognition()
                     transcriptBuffer = ""
                     bestRiskLevel = 0
-                    if (oneShotCallMode) {
-                        // Bản chọn từ robot chỉ giám sát một cuộc gọi rồi tự dừng.
-                        oneShotCallMode = false
-                        autoCallMode = false
-                        manualMode = false
-                        getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-                            .edit()
-                            .putBoolean(KEY_AUTO_ENABLED, false)
-                            .putBoolean(KEY_OVERLAY_ONE_SHOT, false)
-                            .apply()
-                        stopForeground(true)
-                        stopSelf()
-                    } else if (autoCallMode) {
+                    if (autoCallMode) {
                         updateForegroundNotification("Cuộc gọi đã kết thúc. Chế độ tự động vẫn đang chờ cuộc gọi tiếp theo.")
                     } else {
                         manualMode = false
@@ -599,7 +533,6 @@ class ListenService : Service() {
             )
         }
     }
-
 
     private fun resetCallAiState() {
         aiUploadTask?.let(handler::removeCallbacks)

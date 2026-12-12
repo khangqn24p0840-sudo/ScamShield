@@ -29,6 +29,7 @@ class ChatAccessibilityService : AccessibilityService() {
     companion object {
         private const val TAG = "ScamShieldChatScan"
         private const val MIN_INCOMING_SENDER_CONFIDENCE = 0.80
+        private const val EMPTY_PACKAGE_SENTINEL = "vn.scamshield.no_selected_chat_app"
 
         @Volatile private var activeService: ChatAccessibilityService? = null
 
@@ -56,9 +57,6 @@ class ChatAccessibilityService : AccessibilityService() {
             activeService?.updatePackageFilter()
         }
 
-        fun refreshFloatingStatusWidget(c: Context) {
-            activeService?.refreshFloatingStatusWidget()
-        }
     }
 
     private data class VisibleText(
@@ -82,34 +80,12 @@ class ChatAccessibilityService : AccessibilityService() {
     private val recentlyAlerted = LinkedHashMap<String, Long>()
     private val recentlyReminded = LinkedHashMap<String, Long>()
     @Volatile private var allowedPackages: Set<String> = emptySet()
-    @Volatile private var activeVisitPackage: String? = null
-    @Volatile private var activeVisitConversationKey: String? = null
     private var pendingScan: Runnable? = null
-    private var floatingStatusWidget: SafetyStatusFloatingWidget? = null
 
     override fun onServiceConnected() {
         super.onServiceConnected()
         activeService = this
-        activeVisitPackage = null
-        activeVisitConversationKey = null
-        FloatingSafetyStatus.clearChatTrustPrompt(this)
         updatePackageFilter()
-        refreshFloatingStatusWidget()
-    }
-
-    private fun refreshFloatingStatusWidget() {
-        if (FloatingSafetyWidget.isEnabled(this)) {
-            val widget = floatingStatusWidget ?: SafetyStatusFloatingWidget(this).also {
-                floatingStatusWidget = it
-            }
-            if (!widget.show()) {
-                if (floatingStatusWidget === widget) floatingStatusWidget = null
-                FloatingSafetyWidget.disableAfterFailure(this)
-            }
-        } else {
-            floatingStatusWidget?.hide()
-            floatingStatusWidget = null
-        }
     }
 
     fun updatePackageFilter() {
@@ -123,10 +99,13 @@ class ChatAccessibilityService : AccessibilityService() {
         info.notificationTimeout = 400
         info.flags = AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS or
             AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
-        // Listen to window transitions globally so the floating prompt can disappear
-        // when the user leaves a supported chat app. Content is still inspected only
-        // after the package whitelist and in-app monitoring consent checks below.
-        info.packageNames = null
+        // Only receive Accessibility events from chat apps enabled by the user.
+        // An empty list uses a private sentinel so the service does not observe all apps.
+        info.packageNames = if (packages.isEmpty()) {
+            arrayOf(EMPTY_PACKAGE_SENTINEL)
+        } else {
+            packages.toTypedArray()
+        }
         serviceInfo = info
     }
 
@@ -149,26 +128,7 @@ class ChatAccessibilityService : AccessibilityService() {
             )
         ) return
 
-        if (!AppChatMonitor.isEnabled(this, pkg)) {
-            if (currentEvent.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
-                activeVisitPackage = null
-                activeVisitConversationKey = null
-                FloatingSafetyStatus.clearChatTrustPrompt(this)
-            }
-            return
-        }
-        if (pkg !in allowedPackages) {
-            if (currentEvent.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
-                activeVisitPackage = null
-                activeVisitConversationKey = null
-                FloatingSafetyStatus.clearChatTrustPrompt(this)
-            }
-            return
-        }
-        if (activeVisitPackage != pkg) {
-            activeVisitPackage = pkg
-            activeVisitConversationKey = null
-        }
+        if (!AppChatMonitor.isEnabled(this, pkg) || pkg !in allowedPackages) return
 
         when (currentEvent.eventType) {
             AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED,
@@ -186,26 +146,10 @@ class ChatAccessibilityService : AccessibilityService() {
         mainHandler.postDelayed(task, 350L)
     }
 
-    private fun updateChatTrustPrompt(packageName: String, contactLabel: String?) {
-        val normalizedTitle = contactLabel?.let(::normalize).orEmpty()
-        val visitKey = packageName + "|" + normalizedTitle
-        if (activeVisitConversationKey == visitKey) return
-        activeVisitConversationKey = visitKey
-        val appName = SocialListener.apps[packageName] ?: "ứng dụng nhắn tin"
-        FloatingSafetyStatus.showChatTrustPrompt(this, packageName, appName, contactLabel)
-        floatingStatusWidget?.let { widget ->
-            if (!widget.showTrustPrompt()) {
-                if (floatingStatusWidget === widget) floatingStatusWidget = null
-                FloatingSafetyWidget.disableAfterFailure(this)
-            }
-        }
-    }
-
     private fun scanSelectedConversation(packageName: String) {
         if (!AppChatMonitor.isEnabled(this, packageName)) return
         val root = findAppWindowRoot(packageName)
         if (root == null) {
-            updateChatTrustPrompt(packageName, null)
             Log.w(TAG, "No accessibility root for package=$packageName")
             return
         }
@@ -216,7 +160,6 @@ class ChatAccessibilityService : AccessibilityService() {
         }
 
         val snapshot = collectVisibleText(root)
-        updateChatTrustPrompt(packageName, findConversationTitle(snapshot, packageName))
         Log.d(TAG, "Snapshot package=$packageName nodes=${snapshot.nodes.size} composer=${snapshot.hasComposer}")
         analyzeAppVisibleSnapshot(packageName, snapshot)
     }
@@ -344,7 +287,6 @@ class ChatAccessibilityService : AccessibilityService() {
             }
         }
     }
-
 
     /**
      * Phát hiện URL trong chat và đưa việc kiểm tra VirusTotal sang hàng đợi riêng.
@@ -811,8 +753,6 @@ class ChatAccessibilityService : AccessibilityService() {
 
     override fun onDestroy() {
         pendingScan?.let(mainHandler::removeCallbacks)
-        floatingStatusWidget?.hide()
-        floatingStatusWidget = null
         if (activeService === this) activeService = null
         scanner.shutdownNow()
         urlScanner.shutdownNow()

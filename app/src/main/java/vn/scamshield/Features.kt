@@ -199,35 +199,6 @@ import kotlinx.coroutines.delay
                 "Viền cảnh báo màn hình", "Rung + viền vàng/đỏ phủ toàn màn hình khi phát hiện", ov)
             SettingRow(Icons.Rounded.Forum, C.Blue, "Quét Zalo, Messenger…", "Đọc thông báo mạng xã hội để phát hiện lừa đảo", sc)
             AnimatedVisibilityV2(ov, sc, h)
-            Row(
-                Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                IconBadge(Icons.Rounded.SmartToy, C.Violet)
-                Column(Modifier.weight(1f)) {
-                    Text("Robot nổi – mức an toàn", color = C.Text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                    Text(
-                        "Robot luôn nổi và đổi trạng thái theo phân tích. Khi mở Zalo, Messenger hoặc SMS, robot hỏi mức độ tin tưởng và có nút bật nghe cho một cuộc gọi ngay tại đó. Cần bật Theo dõi chat và quyền Trợ năng.",
-                        color = C.Dim, fontSize = 11.5.sp, lineHeight = 15.sp
-                    )
-                }
-                Switch(
-                    checked = FloatingSafetyWidget.isEnabled(c),
-                    onCheckedChange = { enabled ->
-                        FloatingSafetyWidget.setEnabled(c, enabled)
-                        if (enabled && !ChatAccessibilityService.isServiceEnabled(c)) {
-                            Toast.makeText(
-                                c,
-                                "Hãy bật dịch vụ ScamShield trong phần Trợ năng để hiện robot nổi.",
-                                Toast.LENGTH_LONG
-                            ).show()
-                            c.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
-                        }
-                        rev++
-                    }
-                )
-            }
         }
         CardX {
             Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
