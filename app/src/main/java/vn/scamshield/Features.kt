@@ -606,7 +606,7 @@ fun linkCheck(u: String): Result {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Text("Tự động nghe khi có cuộc gọi", color = C.Text, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
                     Text(
-                        "Bật một lần khi ScamShield đang mở. Với cuộc gọi SIM, ScamShield bắt đầu khi bạn bắt máy. Với Zalo, Messenger, WhatsApp, Telegram và Viber, app chỉ tự nghe khi nhận diện rõ giao diện đang gọi; nếu chưa bật tự động, sẽ hiện thông báo có nút nghe.",
+                        "Bật một lần khi ScamShield đang mở. Với cuộc gọi SIM, ScamShield bắt đầu khi bạn bắt máy. Với Zalo, Messenger, WhatsApp, Telegram và Viber, cần bật mục Quét ứng dụng chat và cấp quyền Trợ năng; app chỉ tự nghe khi nhận diện rõ giao diện đang gọi. Nếu chưa bật tự động, sẽ hiện thông báo có nút nghe.",
                         color = C.Sub, fontSize = 11.sp, lineHeight = 15.sp
                     )
                 }
