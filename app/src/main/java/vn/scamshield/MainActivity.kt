@@ -204,12 +204,24 @@ class MainActivity : ComponentActivity() {
         tick++
         // Nếu Android đã thu hồi tiến trình nhưng vẫn còn lựa chọn tự động,
         // khôi phục dịch vụ từ Activity đang hiển thị (không tự khởi động micro từ nền).
-        if (ListenService.isAutoCallModeEnabled(this) &&
+        if ((ListenService.isAutoCallModeEnabled(this) || ListenService.isOverlayCallArmed(this)) &&
             !ListenService.serviceAlive &&
             checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED &&
             checkSelfPermission(Manifest.permission.READ_PHONE_STATE) == PackageManager.PERMISSION_GRANTED
         ) {
-            startAutoCallListen()
+            if (ListenService.isOverlayCallArmed(this)) {
+                runCatching { ListenService.armOneCallFromOverlay(this) }
+                    .onFailure {
+                        ListenService.stopAll(this)
+                        android.widget.Toast.makeText(
+                            this,
+                            "Không thể khôi phục chế độ nghe một cuộc gọi: ${it.localizedMessage ?: "lỗi Android"}",
+                            android.widget.Toast.LENGTH_LONG
+                        ).show()
+                    }
+            } else {
+                startAutoCallListen()
+            }
         }
     }
 
