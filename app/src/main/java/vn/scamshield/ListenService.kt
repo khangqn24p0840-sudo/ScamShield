@@ -51,6 +51,10 @@ class ListenService : Service() {
         private const val ACTION_AUTO_ARM = "vn.scamshield.action.AUTO_LISTEN_ARM"
         private const val ACTION_OVERLAY_ARM_ONCE = "vn.scamshield.action.OVERLAY_LISTEN_ONE_CALL"
         private const val ACTION_STOP_ALL = "vn.scamshield.action.LISTEN_STOP_ALL"
+        private const val ACTION_VOIP_START = "vn.scamshield.action.VOIP_LISTEN_START"
+        private const val ACTION_VOIP_DETECTED = "vn.scamshield.action.VOIP_CALL_DETECTED"
+        private const val ACTION_VOIP_END = "vn.scamshield.action.VOIP_CALL_ENDED"
+        private const val EXTRA_VOIP_PACKAGE = "voip_call_package"
         private const val ACTION_PHONE_STATE = "android.intent.action.PHONE_STATE"
 
         @Volatile var running = false
@@ -128,6 +132,31 @@ class ListenService : Service() {
             ContextCompat.startForegroundService(app, intent)
         }
 
+        /** Chỉ gọi sau khi người dùng bấm nút nghe trên thông báo cuộc gọi ứng dụng. */
+        fun startVoipCall(context: Context, packageName: String) {
+            val intent = Intent(context.applicationContext, ListenService::class.java)
+                .setAction(ACTION_VOIP_START)
+                .putExtra(EXTRA_VOIP_PACKAGE, packageName)
+            ContextCompat.startForegroundService(context.applicationContext, intent)
+        }
+
+        /** Giao diện Trợ năng chỉ chuyển trạng thái sang dịch vụ đã được người dùng bật sẵn. */
+        fun onVoipCallDetected(context: Context, packageName: String) {
+            if (!serviceAlive || !isAutoCallModeEnabled(context)) return
+            val intent = Intent(context.applicationContext, ListenService::class.java)
+                .setAction(ACTION_VOIP_DETECTED)
+                .putExtra(EXTRA_VOIP_PACKAGE, packageName)
+            runCatching { context.applicationContext.startService(intent) }
+        }
+
+        fun onVoipCallEnded(context: Context, packageName: String) {
+            if (!serviceAlive) return
+            val intent = Intent(context.applicationContext, ListenService::class.java)
+                .setAction(ACTION_VOIP_END)
+                .putExtra(EXTRA_VOIP_PACKAGE, packageName)
+            runCatching { context.applicationContext.startService(intent) }
+        }
+
         fun stopAll(context: Context) {
             context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
                 .edit()
@@ -144,6 +173,8 @@ class ListenService : Service() {
     private var autoCallMode = false
     private var oneShotCallMode = false
     private var manualMode = false
+    private var voipCallMode = false
+    private var voipCallPackage = ""
     private var callWasActive = false
     private var callWasRinging = false
     private var receiverRegistered = false
@@ -184,6 +215,8 @@ class ListenService : Service() {
                 autoCallMode = true
                 manualMode = false
                 oneShotCallMode = false
+                voipCallMode = false
+                voipCallPackage = ""
                 callWasRinging = false
                 getSharedPreferences(PREFS, Context.MODE_PRIVATE)
                     .edit()
@@ -204,6 +237,8 @@ class ListenService : Service() {
                 autoCallMode = true
                 oneShotCallMode = true
                 manualMode = false
+                voipCallMode = false
+                voipCallPackage = ""
                 callWasActive = false
                 callWasRinging = false
                 resetCallAiState()
@@ -230,6 +265,8 @@ class ListenService : Service() {
                 autoCallMode = false
                 oneShotCallMode = false
                 manualMode = true
+                voipCallMode = false
+                voipCallPackage = ""
                 getSharedPreferences(PREFS, Context.MODE_PRIVATE)
                     .edit()
                     .putBoolean(KEY_AUTO_ENABLED, false)
@@ -246,6 +283,8 @@ class ListenService : Service() {
                 autoCallMode = false
                 oneShotCallMode = false
                 manualMode = false
+                voipCallMode = false
+                voipCallPackage = ""
                 callWasRinging = false
                 getSharedPreferences(PREFS, Context.MODE_PRIVATE)
                     .edit()
@@ -256,6 +295,63 @@ class ListenService : Service() {
                 stopRecognition()
                 stopSelf()
                 return START_NOT_STICKY
+            }
+
+            ACTION_VOIP_START -> {
+                autoCallMode = false
+                oneShotCallMode = false
+                manualMode = false
+                voipCallMode = true
+                voipCallPackage = intent.getStringExtra(EXTRA_VOIP_PACKAGE).orEmpty()
+                resetCallAiState()
+                transcriptBuffer = ""
+                bestRiskLevel = 0
+                startAsForeground(
+                    "Đang nghe cuộc gọi trong ${VoipCallMonitor.appName(voipCallPackage)}. Hãy bật loa ngoài."
+                )
+                startRecognition()
+                return START_NOT_STICKY
+            }
+
+            ACTION_VOIP_DETECTED -> {
+                if (!isAutoCallModeEnabled(this) || !serviceAlive) {
+                    return if (autoCallMode) START_STICKY else START_NOT_STICKY
+                }
+                autoCallMode = true
+                oneShotCallMode = false
+                manualMode = false
+                voipCallMode = true
+                voipCallPackage = intent.getStringExtra(EXTRA_VOIP_PACKAGE).orEmpty()
+                resetCallAiState()
+                transcriptBuffer = ""
+                bestRiskLevel = 0
+                startAsForeground(
+                    "Đã phát hiện cuộc gọi trong ${VoipCallMonitor.appName(voipCallPackage)}. Đang nhận dạng lời thoại."
+                )
+                startRecognition()
+                return START_STICKY
+            }
+
+            ACTION_VOIP_END -> {
+                val endedPackage = intent.getStringExtra(EXTRA_VOIP_PACKAGE).orEmpty()
+                if (voipCallMode && (endedPackage.isBlank() || endedPackage == voipCallPackage)) {
+                    voipCallMode = false
+                    voipCallPackage = ""
+                    flushCallAiContext()
+                    stopRecognition()
+                    transcriptBuffer = ""
+                    bestRiskLevel = 0
+                    if (autoCallMode && isAutoCallModeEnabled(this)) {
+                        updateForegroundNotification(
+                            "Cuộc gọi ứng dụng đã kết thúc. ScamShield tiếp tục chờ cuộc gọi khác."
+                        )
+                        return START_STICKY
+                    }
+                    stopForeground(true)
+                    stopSelf()
+                    return START_NOT_STICKY
+                }
+                return if (autoCallMode) START_STICKY else START_NOT_STICKY
             }
 
             ACTION_PHONE_STATE -> {
@@ -622,7 +718,7 @@ class ListenService : Service() {
         aiLastSegmentFingerprint = fingerprint
         val observedAt = System.currentTimeMillis()
         aiCallMessages += JSONObject()
-            .put("sender", "Lời thoại thu qua micro")
+            .put("sender", "Lời thoại thu qua micro" + voipCallPackage.takeIf { it.isNotBlank() }?.let { " · " + VoipCallMonitor.appName(it) }.orEmpty())
             .put("sender_role", "UNKNOWN")
             .put("sender_confidence", 0.0)
             .put("source", "call")
@@ -700,6 +796,7 @@ class ListenService : Service() {
             aiCallMessages.forEach { messages.put(JSONObject(it.toString())) }
             val payload = JSONObject()
                 .put("source", "call")
+                .put("call_app", VoipCallMonitor.appName(voipCallPackage))
                 .put("messages", messages)
                 .put("memory", JSONObject(aiMemory.toString()))
             aiSubmittedLatestTimestamp = aiCallMessages.lastOrNull()?.optLong("timestamp") ?: 0L
