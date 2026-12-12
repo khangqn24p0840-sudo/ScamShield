@@ -9,6 +9,8 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import java.text.Normalizer
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
@@ -32,6 +34,9 @@ object VoipCallMonitor {
 
     private val activeCalls = ConcurrentHashMap.newKeySet<String>()
     private val callNotificationKeys = ConcurrentHashMap<String, String>()
+    private val noCallUiStreak = ConcurrentHashMap<String, Int>()
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val removalChecks = ConcurrentHashMap<String, Runnable>()
 
     fun isCallApp(packageName: String): Boolean = callApps.containsKey(packageName)
 
@@ -85,7 +90,12 @@ object VoipCallMonitor {
      * Screen text is inspected only inside a supported app that the user enabled
      * for Accessibility monitoring. Strong combinations reduce false call detections.
      */
-    fun observeScreen(context: Context, packageName: String, visibleText: List<String>) {
+    fun observeScreen(
+        context: Context,
+        packageName: String,
+        visibleText: List<String>,
+        hasComposer: Boolean
+    ) {
         if (!isCallApp(packageName) || !AppChatMonitor.isEnabled(context, packageName)) return
         val joined = normalize(visibleText.joinToString(" ").take(12000))
         if (containsAny(joined, endedPhrases)) {
@@ -97,11 +107,24 @@ object VoipCallMonitor {
         val hasAudioControl = containsAny(joined, audioControlLabels)
         val hasActivePhrase = containsAny(joined, activePhrases)
         val hasTimer = Regex("(?<![0-9])[0-9]{1,2}:[0-5][0-9](?![0-9])").containsMatchIn(joined)
+        val activeUi = (hasHangup && (hasTimer || hasAudioControl || hasActivePhrase)) ||
+            (hasActivePhrase && hasAudioControl)
 
-        if (hasHangup && (hasTimer || hasAudioControl || hasActivePhrase) ||
-            hasActivePhrase && hasAudioControl
-        ) {
+        if (activeUi) {
+            noCallUiStreak.remove(packageName)
             activateCall(context, packageName)
+            return
+        }
+
+        // VoIP call notifications may disappear when the user answers. Do not treat
+        // notification removal as call termination; instead wait until the app returns
+        // to a chat screen with its message composer visible on several consecutive events.
+        if (activeCalls.contains(packageName) && hasComposer) {
+            val streak = (noCallUiStreak[packageName] ?: 0) + 1
+            noCallUiStreak[packageName] = streak
+            if (streak >= 3) endCall(context, packageName)
+        } else if (activeCalls.contains(packageName)) {
+            noCallUiStreak.remove(packageName)
         }
     }
 
@@ -137,15 +160,31 @@ object VoipCallMonitor {
     }
 
     fun onNotificationRemoved(context: Context, packageName: String, notificationKey: String) {
-        if (!isCallApp(packageName)) return
-        if (callNotificationKeys[packageName] != notificationKey) return
-        callNotificationKeys.remove(packageName, notificationKey)
-        endCall(context, packageName)
+        if (!isCallApp(packageName) || callNotificationKeys[packageName] != notificationKey) return
+
+        // Android commonly removes an incoming-call notification immediately after
+        // answering. Give Accessibility time to observe the active call UI before
+        // concluding that the incoming call was declined.
+        removalChecks.remove(packageName)?.let(mainHandler::removeCallbacks)
+        val check = Runnable {
+            removalChecks.remove(packageName)
+            if (!activeCalls.contains(packageName) &&
+                callNotificationKeys.remove(packageName, notificationKey)
+            ) {
+                context.getSystemService(NotificationManager::class.java)
+                    .cancel(notificationId(packageName))
+            }
+        }
+        removalChecks[packageName] = check
+        mainHandler.postDelayed(check, 15000L)
     }
 
     private fun activateCall(context: Context, packageName: String) {
         val firstDetection = activeCalls.add(packageName)
         if (!firstDetection) return
+        removalChecks.remove(packageName)?.let(mainHandler::removeCallbacks)
+        context.getSystemService(NotificationManager::class.java)
+            .cancel(notificationId(packageName))
 
         if (ListenService.isAutoCallModeEnabled(context) &&
             ListenService.serviceAlive &&
@@ -160,11 +199,14 @@ object VoipCallMonitor {
     fun onUserStartedListening(context: Context, packageName: String) {
         if (!isCallApp(packageName) || !AppChatMonitor.isEnabled(context, packageName)) return
         activeCalls.add(packageName)
+        removalChecks.remove(packageName)?.let(mainHandler::removeCallbacks)
         context.getSystemService(NotificationManager::class.java).cancel(notificationId(packageName))
     }
 
     private fun endCall(context: Context, packageName: String) {
         val wasActive = activeCalls.remove(packageName)
+        removalChecks.remove(packageName)?.let(mainHandler::removeCallbacks)
+        noCallUiStreak.remove(packageName)
         val notificationKey = callNotificationKeys.remove(packageName)
         context.getSystemService(NotificationManager::class.java)
             .cancel(notificationId(packageName))
