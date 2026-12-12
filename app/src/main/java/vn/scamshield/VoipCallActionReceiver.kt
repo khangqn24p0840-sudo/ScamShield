@@ -29,6 +29,7 @@ class VoipCallActionReceiver : BroadcastReceiver() {
             return
         }
 
+        VoipCallMonitor.onUserStartedListening(context, packageName)
         ListenService.startVoipCall(context, packageName)
         context.getSystemService(android.app.NotificationManager::class.java)
             .cancel(VoipCallMonitor.notificationId(packageName))
