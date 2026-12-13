@@ -27,9 +27,9 @@ import java.util.concurrent.TimeUnit
  */
 class ChatAccessibilityService : AccessibilityService() {
     companion object {
-        private const val EMPTY_PACKAGE_SENTINEL = "vn.scamshield.no_selected_chat_app"
         private const val TAG = "ScamShieldChatScan"
         private const val MIN_INCOMING_SENDER_CONFIDENCE = 0.80
+        private const val EMPTY_PACKAGE_SENTINEL = "vn.scamshield.no_selected_chat_app"
 
         @Volatile private var activeService: ChatAccessibilityService? = null
 
@@ -57,9 +57,6 @@ class ChatAccessibilityService : AccessibilityService() {
             activeService?.updatePackageFilter()
         }
 
-        fun refreshFloatingStatusWidget(c: Context) {
-            activeService?.refreshFloatingStatusWidget()
-        }
     }
 
     private data class VisibleText(
@@ -83,26 +80,12 @@ class ChatAccessibilityService : AccessibilityService() {
     private val recentlyAlerted = LinkedHashMap<String, Long>()
     private val recentlyReminded = LinkedHashMap<String, Long>()
     @Volatile private var allowedPackages: Set<String> = emptySet()
-    @Volatile private var activeVisitPackage: String? = null
-    @Volatile private var activeVisitConversationKey: String? = null
     private var pendingScan: Runnable? = null
-    private var floatingStatusWidget: SafetyStatusFloatingWidget? = null
 
     override fun onServiceConnected() {
         super.onServiceConnected()
         activeService = this
         updatePackageFilter()
-        refreshFloatingStatusWidget()
-    }
-
-    private fun refreshFloatingStatusWidget() {
-        if (FloatingSafetyWidget.isEnabled(this)) {
-            if (floatingStatusWidget == null) floatingStatusWidget = SafetyStatusFloatingWidget(this)
-            floatingStatusWidget?.show()
-        } else {
-            floatingStatusWidget?.hide()
-            floatingStatusWidget = null
-        }
     }
 
     fun updatePackageFilter() {
@@ -116,34 +99,36 @@ class ChatAccessibilityService : AccessibilityService() {
         info.notificationTimeout = 400
         info.flags = AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS or
             AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
-        // Empty packageNames can mean "all packages" on some implementations; use a non-app sentinel.
-        info.packageNames = if (packages.isEmpty()) arrayOf(EMPTY_PACKAGE_SENTINEL) else packages.toTypedArray()
+        // Only receive Accessibility events from chat apps enabled by the user.
+        // An empty list uses a private sentinel so the service does not observe all apps.
+        info.packageNames = if (packages.isEmpty()) {
+            arrayOf(EMPTY_PACKAGE_SENTINEL)
+        } else {
+            packages.toTypedArray()
+        }
         serviceInfo = info
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         val currentEvent = event ?: return
         val pkg = currentEvent.packageName?.toString() ?: return
-        if (!AppChatMonitor.isEnabled(this, pkg)) {
-            if (currentEvent.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
-                activeVisitPackage = null
-                activeVisitConversationKey = null
-            }
-            return
-        }
-        if (pkg !in allowedPackages) {
-            // Leaving a monitored chat app ends the current visit. The short reminder
-            // cooldown below prevents system-window transitions from speaking repeatedly.
-            if (currentEvent.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
-                activeVisitPackage = null
-                activeVisitConversationKey = null
-            }
-            return
-        }
-        if (activeVisitPackage != pkg) {
-            activeVisitPackage = pkg
-            activeVisitConversationKey = null
-        }
+        // Accessibility overlay and Android system dialogs are not app departures.
+        // For every other non-target package we read only package metadata, never its text.
+        val defaultImePackage = Settings.Secure.getString(
+            contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD
+        )?.substringBefore('/')
+        if (pkg == packageName ||
+            pkg == "com.android.systemui" ||
+            pkg.contains("permissioncontroller", ignoreCase = true) ||
+            pkg == defaultImePackage ||
+            pkg in setOf(
+                "com.google.android.inputmethod.latin",
+                "com.samsung.android.honeyboard",
+                "com.touchtype.swiftkey"
+            )
+        ) return
+
+        if (!AppChatMonitor.isEnabled(this, pkg) || pkg !in allowedPackages) return
 
         when (currentEvent.eventType) {
             AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED,
@@ -176,6 +161,14 @@ class ChatAccessibilityService : AccessibilityService() {
 
         val snapshot = collectVisibleText(root)
         Log.d(TAG, "Snapshot package=$packageName nodes=${snapshot.nodes.size} composer=${snapshot.hasComposer}")
+        // Call-screen state is detected separately from message capture; call UI text is never
+        // routed through the incoming-message analyzer.
+        VoipCallMonitor.observeScreen(
+            this,
+            packageName,
+            snapshot.nodes.map { it.value },
+            snapshot.hasComposer
+        )
         analyzeAppVisibleSnapshot(packageName, snapshot)
     }
 
@@ -205,15 +198,21 @@ class ChatAccessibilityService : AccessibilityService() {
             it.senderRole == "OTHER" &&
                 it.senderConfidence >= MIN_INCOMING_SENDER_CONFIDENCE
         }
+        val otherCount = visibleNodes.count { it.senderRole == "OTHER" && it.senderConfidence >= MIN_INCOMING_SENDER_CONFIDENCE }
+        val selfCount = visibleNodes.count { it.senderRole == "SELF" && it.senderConfidence >= MIN_INCOMING_SENDER_CONFIDENCE }
+        val unknownCount = visibleNodes.size - otherCount - selfCount
+        Log.d(
+            TAG,
+            "Bubble direction package=$packageName other=$otherCount self=$selfCount unknown=$unknownCount " +
+                "composer=${snapshot.hasComposer} aiEnabled=${ConversationAiMonitor.isEnabled(this)} signedIn=${Store.str(this, "token").isNotBlank()}"
+        )
         if (incomingNodes.isEmpty()) {
             Log.d(TAG, "Skip chat analysis: no confidently incoming bubbles; visible=" + visibleNodes.size)
             return
         }
         val visibleIncoming = incomingNodes.map { it.value.trim() }
         val fingerprint = normalize(visibleIncoming.joinToString("|").takeLast(2400))
-        if (!markIfNew(recentlyCaptured, packageName + "|incoming|" + fingerprint,
-                SystemClock.elapsedRealtime(), 90_000L)) return
-        val transcriptMessages = incomingNodes.takeLast(8)
+        val transcriptMessages = incomingNodes.takeLast(12)
         val transcript = transcriptMessages.joinToString("\n") { it.value.trim() }
         runCatching {
             scanner.execute {
@@ -221,11 +220,20 @@ class ChatAccessibilityService : AccessibilityService() {
 
                 // Chỉ quét URL trong bong bóng được xác định chắc là tin đến.
                 // Mọi cảnh báo URL đều phải chờ kết quả cuối từ VirusTotal.
+                // URL checks have their own fingerprint cache. This can run on every
+                // Accessibility refresh without resubmitting the same URL.
                 scanVisibleLinks(packageName, visibleIncoming)
 
+                // AI capture must run before the local UI-scan debounce. On first entry
+                // Messenger can expose bubbles before its title/header is ready; if we mark
+                // that snapshot as handled first, the later stable snapshot used to be
+                // suppressed for 90 seconds and no transcript reached the server.
+                // captureAccessibilitySnapshot performs persistent per-thread deduplication.
                 // AI cloud is separately opt-in from Android Accessibility permission.
                 // Only send when the user enabled automatic AI analysis and is signed in.
-                if (ConversationAiMonitor.isEnabled(this) && Store.str(this, "token").isNotBlank()) {
+                val aiEnabled = ConversationAiMonitor.isEnabled(this)
+                val signedIn = Store.str(this, "token").isNotBlank()
+                if (aiEnabled && signedIn) {
                     val conversationTitle = findConversationTitle(snapshot, packageName)
                     if (!conversationTitle.isNullOrBlank()) {
                         val aiMessages = transcriptMessages
@@ -237,18 +245,35 @@ class ChatAccessibilityService : AccessibilityService() {
                                     senderConfidence = node.senderConfidence
                                 )
                             }
-                        MonitorStore.captureAccessibilitySnapshot(
+                        val queued = MonitorStore.captureAccessibilitySnapshot(
                             this,
                             packageName,
                             conversationTitle,
                             aiMessages
                         )
+                        Log.i(
+                            TAG,
+                            "Accessibility AI capture package=$packageName incoming=${aiMessages.size} " +
+                                "insertedOrQueued=$queued"
+                        )
                     } else {
-                        Log.d(TAG, "Skip Accessibility AI: no stable chat title detected for package=$packageName")
+                        Log.w(
+                            TAG,
+                            "Accessibility AI not queued: could not infer a stable conversation title; package=$packageName " +
+                                "composer=${snapshot.hasComposer} visibleNodes=${snapshot.nodes.size} incoming=${transcriptMessages.size}"
+                        )
                     }
+                } else {
+                    Log.i(TAG, "Accessibility AI not queued: aiEnabled=$aiEnabled signedIn=$signedIn package=$packageName")
                 }
 
-                if (!AiOnlyExperiment.isEnabled(this)) {
+                val localSnapshotIsNew = markIfNew(
+                    recentlyCaptured,
+                    packageName + "|incoming|" + fingerprint,
+                    SystemClock.elapsedRealtime(),
+                    90_000L
+                )
+                if (!AiOnlyExperiment.isEnabled(this) && localSnapshotIsNew) {
                     // Normal mode: on-device rules + TFLite give immediate warnings.
                     // Danh tiếng URL do VirusTotal xử lý riêng; bỏ URL khỏi chấm điểm chat
                     // để một đường link đơn thuần không tự tạo cảnh báo cục bộ.
@@ -302,7 +327,6 @@ class ChatAccessibilityService : AccessibilityService() {
             }
         }
     }
-
 
     /**
      * Phát hiện URL trong chat và đưa việc kiểm tra VirusTotal sang hàng đợi riêng.
@@ -500,7 +524,9 @@ class ChatAccessibilityService : AccessibilityService() {
      * Nếu không nhận diện được tiêu đề ổn định, luồng AI sẽ bỏ qua để tránh trộn hai chat.
      */
     private fun findConversationTitle(snapshot: ScreenSnapshot, packageName: String): String? {
-        if (!snapshot.hasComposer) return null
+        // Some Messenger builds expose the composer as a custom view rather than EditText.
+        // Requiring hasComposer here incorrectly drops otherwise readable active chats.
+        // This function is only used after visible incoming message bubbles were found.
         val appLabel = normalize(SocialListener.apps[packageName].orEmpty())
         val knownAppLabels = setOf(
             "zalo", "messenger", "messenger lite", "facebook", "telegram",
@@ -601,18 +627,21 @@ class ChatAccessibilityService : AccessibilityService() {
         val safeWidth = screenWidth.coerceAtLeast(1)
         var ancestor = runCatching { node.parent }.getOrNull()
         var depth = 0
-        while (ancestor != null && depth < 3) {
+        while (ancestor != null && depth < 5) {
             val parentNode = ancestor
             val parentBounds = Rect()
             try {
                 parentNode.getBoundsInScreen(parentBounds)
                 val parentWidth = parentBounds.width()
-                val leftRatio = parentBounds.left.toFloat() / safeWidth
-                val rightRatio = parentBounds.right.toFloat() / safeWidth
                 val centerRatio = parentBounds.centerX().toFloat() / safeWidth
-                if (!parentBounds.isEmpty && parentWidth in 48..(safeWidth * 0.92f).toInt()) {
-                    if (leftRatio >= 0.32f && centerRatio >= 0.60f) return "SELF" to 0.82
-                    if (rightRatio <= 0.68f && centerRatio <= 0.40f) return "OTHER" to 0.82
+                if (
+                    !parentBounds.isEmpty &&
+                    parentWidth in (safeWidth * 0.18f).toInt().coerceAtLeast(48)..(safeWidth * 0.92f).toInt()
+                ) {
+                    // Messenger/Zalo bubbles are often wider than short text. Their
+                    // container centre is more useful than the text node's centre.
+                    if (centerRatio >= 0.54f) return "SELF" to 0.82
+                    if (centerRatio <= 0.46f) return "OTHER" to 0.82
                 }
                 ancestor = runCatching { parentNode.parent }.getOrNull()
             } catch (_: Exception) {
@@ -627,8 +656,8 @@ class ChatAccessibilityService : AccessibilityService() {
         // clearly left/right aligned text; the caller rejects low-confidence roles.
         val centerRatio = textBounds.centerX().toFloat() / safeWidth
         return when {
-            centerRatio >= 0.72f -> "SELF" to 0.80
-            centerRatio <= 0.28f -> "OTHER" to 0.80
+            centerRatio >= 0.54f -> "SELF" to 0.80
+            centerRatio <= 0.46f -> "OTHER" to 0.80
             else -> "UNKNOWN" to 0.0
         }
     }
@@ -673,9 +702,11 @@ class ChatAccessibilityService : AccessibilityService() {
                         )
                     } else {
                         val description = node.contentDescription?.toString()?.trim().orEmpty()
+                        val isCallControl = VoipCallMonitor.isCallApp(
+                            root.packageName?.toString().orEmpty()
+                        ) && VoipCallMonitor.isCallControlLabel(description)
                         if (
-                            !node.isClickable &&
-                            !node.isFocusable &&
+                            ((!node.isClickable && !node.isFocusable) || isCallControl) &&
                             description.length in 2..800 &&
                             !isCommonUiText(description) &&
                             !MonitorStore.isScreenUiArtifact(description)
@@ -769,8 +800,6 @@ class ChatAccessibilityService : AccessibilityService() {
 
     override fun onDestroy() {
         pendingScan?.let(mainHandler::removeCallbacks)
-        floatingStatusWidget?.hide()
-        floatingStatusWidget = null
         if (activeService === this) activeService = null
         scanner.shutdownNow()
         urlScanner.shutdownNow()

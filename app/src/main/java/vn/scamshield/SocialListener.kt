@@ -25,7 +25,9 @@ class SocialListener : NotificationListenerService() {
             "com.whatsapp" to "WhatsApp",
             "com.zhiliaoapp.musically" to "TikTok",
             "com.ss.android.ugc.trill" to "TikTok",
-            "com.google.android.apps.messaging" to "Tin nhắn Google"
+            "com.google.android.apps.messaging" to "Tin nhắn Google",
+            "com.samsung.android.messaging" to "Tin nhắn Samsung",
+            "com.android.mms" to "Tin nhắn Android"
         )
 
         fun enabled(c: Context) =
@@ -96,8 +98,30 @@ class SocialListener : NotificationListenerService() {
         return true
     }
 
+    override fun onNotificationRemoved(sbn: StatusBarNotification) {
+        VoipCallMonitor.onNotificationRemoved(this, sbn.packageName, sbn.key)
+        super.onNotificationRemoved(sbn)
+    }
+
     override fun onNotificationPosted(sbn: StatusBarNotification) {
-        val extras = sbn.notification.extras ?: return
+        val notification = sbn.notification
+        val callText = listOf(
+            notification.extras?.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty(),
+            notification.extras?.getCharSequence(Notification.EXTRA_TEXT)?.toString().orEmpty(),
+            notification.extras?.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString().orEmpty()
+        ).filter { it.isNotBlank() }.joinToString(" ")
+        val callActions = notification.actions?.mapNotNull { it.title?.toString() }.orEmpty()
+        VoipCallMonitor.observeNotification(
+            this,
+            sbn.packageName,
+            sbn.key,
+            notification.category,
+            notification.flags and Notification.FLAG_ONGOING_EVENT != 0,
+            callText,
+            callActions
+        )
+
+        val extras = notification.extras ?: return
 
         if (sbn.packageName in Habit.bankApps) {
             val text = (extras.getCharSequence(Notification.EXTRA_TEXT)

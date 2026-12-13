@@ -2,9 +2,9 @@ name: Build APK
 
 on:
   push:
-    branches: [main, thu-nghiem, experiment/ai-only-message-alerts]
+    branches: [main, thu-nghiem, experiment/ai-only-message-alerts, feature/floating-trust-call-listen]
   pull_request:
-    branches: [main]
+    branches: [main, experiment/ai-only-message-alerts, feature/floating-trust-call-listen]
   workflow_dispatch:
 
 permissions:
@@ -63,6 +63,9 @@ jobs:
           test -f design/rive/scamshield_robot/scene.rml
           grep -q "lightColorScheme" app/src/main/java/vn/scamshield/MainActivity.kt
           grep -q "beginProtectionSetup" app/src/main/java/vn/scamshield/MainActivity.kt
+
+      - name: Run Android unit tests
+        run: gradle testDebugUnitTest --no-daemon
 
       - name: Build APK from repository source
         run: gradle assembleDebug --no-daemon
