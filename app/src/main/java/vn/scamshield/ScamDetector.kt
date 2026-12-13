@@ -40,6 +40,12 @@ object ScamDetector {
             """\b(?:gui|doc|cung cap|nhap|chuyen)\b.{0,40}\b(?:toi|anh|em|minh|cho toi|cho anh|cho em|cho minh)\b|""" +
             """\b(?:toi|minh|nguoi gui)\s+(?:can|muon|nho|yeu cau)\s+(?:ban|em|anh|chi)\b.{0,50}\b(?:gui|doc|cung cap|nhap|chuyen|tai|cai dat|bam)\b)"""
     )
+    // Vietnamese chat shorthand often places the recipient after the verb: "đọc dùm t", "gửi t", "nhờ anh đọc".
+    // This only prevents retrospective-story suppression; it does not add risk points by itself.
+    private val colloquialReaderDirectedRequest = Regex(
+        """\b(?:gui|doc|cung cap|nhap|chuyen|bam|quet)\s+(?:(?:dum|gium|giup|ho|lai)\s+)?(?:t|tao|toi|minh|mik|mk|m|mi|anh|em|chi|ban)\b|\b(?:yeu cau|nho|xin|bao|keu|noi)\s+(?:ban|em|anh|chi|t|tao|toi|minh|mik|mk|m|mi)\s+(?:gui|doc|cung cap|nhap|chuyen|bam|quet)\b"""
+    )
+
     private val negatedAdvice = Regex(
         """\b(?:khong|ko|k|dung|tuyet doi khong|khong duoc|khong bao gio)\b.{0,45}\b(?:gui|doc|cung cap|nhap|chuyen|bam|truy cap|tai|cai dat|chia se)\b"""
     )
@@ -71,7 +77,8 @@ object ScamDetector {
     private fun hasCurrentActionRequest(normalized: String): Boolean {
         val withoutReportedSpeech = reportedSpeech.replace(normalized, " ")
         val withoutNegativeAdvice = negatedAdvice.replace(withoutReportedSpeech, " ")
-        return directActionRequest.containsMatchIn(withoutNegativeAdvice)
+        return directActionRequest.containsMatchIn(withoutNegativeAdvice) ||
+            colloquialReaderDirectedRequest.containsMatchIn(withoutNegativeAdvice)
     }
 
     /**
