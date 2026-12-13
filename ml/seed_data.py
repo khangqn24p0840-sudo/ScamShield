@@ -68,6 +68,31 @@ BENIGN = [
     "Tin nhắn từ thư viện: sách bạn mượn sẽ đến hạn trả vào {t}, bạn có thể gia hạn trực tuyến trên trang chính thức của trường",
     "Anh ơi em gửi anh báo giá lắp điều hòa rồi nhé, nếu ổn anh nhắn em hẹn lịch qua lắp {t}",
 ]
+,
+
+    # Retrospective near-scam stories: same risk vocabulary, but no current request.
+    "Ê mi, hồi trước t xém bị lừa chuyển tiền. T đăng ký việc làm, họ gửi link tạo tài khoản, rồi kêu nộp phí trước. May t không gửi tiền.",
+    "Hồi trước mình suýt bị lừa khi tìm việc online. Họ gửi đường link, yêu cầu đóng tiền thuế và bảo hiểm trước, mình đã dừng lại.",
+    "T mới kể cho bạn nghe vụ bị dụ làm cộng tác viên. Người ta bảo chuyển trước một triệu rồi mới nhận việc, nhưng t không làm theo.",
+    "Từng có người nhắn bảo gửi mã OTP vừa nhận. Tôi đã bỏ qua và liên hệ tổng đài chính thức để kiểm tra.",
+    "Ê, bạn t suýt mất tiền vì một trang giả mạo. Họ kêu nhập mã xác thực nhưng bạn ấy không cung cấp.",
+    "T kể lại chuyện cũ thôi: có người gửi link tuyển việc, yêu cầu nộp phí. T không bấm link và không chuyển tiền.",
+    "Người thân mình từng nhận cuộc gọi giả danh công an, họ dọa liên quan vụ án. Gia đình đã gọi số chính thức để xác minh.",
+    "Hôm trước t gặp tin tuyển dụng yêu cầu gửi dãy số điện thoại mới nhận. T không gửi, sau đó phát hiện dấu hiệu lừa đảo.",
+    "Bạn mình kể rằng họ từng bị dụ cài ứng dụng lạ để nhận việc. Bạn ấy không cài và đã báo cho người thân.",
+    "Tôi đang thuật lại tin nhắn đáng ngờ đã nhận hôm qua, không yêu cầu ai gửi tiền hay cung cấp mã.",
+    "Bộ Công an khuyến cáo người dân không cung cấp mã OTP, mật khẩu hoặc thông tin ngân hàng cho người lạ.",
+    "Công an cảnh báo: không chuyển tiền vào tài khoản được gọi là tài khoản an toàn theo hướng dẫn qua điện thoại.",
+    "Cơ quan chức năng khuyến nghị người dân không bấm đường link lạ và không cài ứng dụng từ nguồn không xác minh.",
+    "Thông tin tuyên truyền phòng chống lừa đảo: tuyệt đối không đọc mã xác thực cho người gọi đến.",
+    "Cảnh báo an toàn: không chia sẻ màn hình hoặc cấp quyền điều khiển điện thoại cho người tự xưng là nhân viên hỗ trợ.",
+    "Công an khuyến cáo nếu nhận cuộc gọi đe dọa, hãy bình tĩnh và xác minh qua số điện thoại công khai của đơn vị.",
+    "Ngân hàng nhắc khách hàng không cung cấp OTP qua tin nhắn, cuộc gọi hoặc mạng xã hội.",
+    "Bài viết này tổng hợp dấu hiệu tuyển dụng giả: yêu cầu đóng phí trước, gửi link lạ và xin mã xác thực.",
+    "Mình gửi bài cảnh báo để mọi người biết cách phòng tránh, không làm theo hướng dẫn chuyển tiền trong nội dung được trích dẫn.",
+    "Câu chuyện trên là ví dụ về thủ đoạn lừa đảo; người đọc không nên cung cấp thông tin hay chuyển tiền theo yêu cầu đó.",
+    "Thông báo cảnh giác: cán bộ thật không yêu cầu người dân chuyển tiền để chứng minh trong sạch.",
+    "Cơ quan công an khuyến cáo người dân kiểm tra thông tin tại cổng thông tin chính thức, không làm theo tài khoản mạng xã hội lạ.",
 
 VERB_PAD = ["", " ", " Cảm ơn.", " Trân trọng.", " Xin cảm ơn quý khách."]
 
