@@ -231,7 +231,9 @@ class ChatAccessibilityService : AccessibilityService() {
                 // captureAccessibilitySnapshot performs persistent per-thread deduplication.
                 // AI cloud is separately opt-in from Android Accessibility permission.
                 // Only send when the user enabled automatic AI analysis and is signed in.
-                if (ConversationAiMonitor.isEnabled(this) && Store.str(this, "token").isNotBlank()) {
+                val aiEnabled = ConversationAiMonitor.isEnabled(this)
+                val signedIn = Store.str(this, "token").isNotBlank()
+                if (aiEnabled && signedIn) {
                     val conversationTitle = findConversationTitle(snapshot, packageName)
                     if (!conversationTitle.isNullOrBlank()) {
                         val aiMessages = transcriptMessages
@@ -243,11 +245,16 @@ class ChatAccessibilityService : AccessibilityService() {
                                     senderConfidence = node.senderConfidence
                                 )
                             }
-                        MonitorStore.captureAccessibilitySnapshot(
+                        val queued = MonitorStore.captureAccessibilitySnapshot(
                             this,
                             packageName,
                             conversationTitle,
                             aiMessages
+                        )
+                        Log.i(
+                            TAG,
+                            "Accessibility AI capture package=$packageName incoming=${aiMessages.size} " +
+                                "insertedOrQueued=$queued"
                         )
                     } else {
                         Log.w(
@@ -256,6 +263,8 @@ class ChatAccessibilityService : AccessibilityService() {
                                 "composer=${snapshot.hasComposer} visibleNodes=${snapshot.nodes.size} incoming=${transcriptMessages.size}"
                         )
                     }
+                } else {
+                    Log.i(TAG, "Accessibility AI not queued: aiEnabled=$aiEnabled signedIn=$signedIn package=$packageName")
                 }
 
                 val localSnapshotIsNew = markIfNew(
