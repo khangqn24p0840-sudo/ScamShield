@@ -67,8 +67,6 @@ BENIGN = [
     "Xe buýt tuyến 01 sẽ đổi lộ trình từ ngày mai do sửa đường, quý khách xem chi tiết trên bảng tin của bến xe",
     "Tin nhắn từ thư viện: sách bạn mượn sẽ đến hạn trả vào {t}, bạn có thể gia hạn trực tuyến trên trang chính thức của trường",
     "Anh ơi em gửi anh báo giá lắp điều hòa rồi nhé, nếu ổn anh nhắn em hẹn lịch qua lắp {t}",
-]
-,
 
     # Retrospective near-scam stories: same risk vocabulary, but no current request.
     "Ê mi, hồi trước t xém bị lừa chuyển tiền. T đăng ký việc làm, họ gửi link tạo tài khoản, rồi kêu nộp phí trước. May t không gửi tiền.",
@@ -93,6 +91,7 @@ BENIGN = [
     "Câu chuyện trên là ví dụ về thủ đoạn lừa đảo; người đọc không nên cung cấp thông tin hay chuyển tiền theo yêu cầu đó.",
     "Thông báo cảnh giác: cán bộ thật không yêu cầu người dân chuyển tiền để chứng minh trong sạch.",
     "Cơ quan công an khuyến cáo người dân kiểm tra thông tin tại cổng thông tin chính thức, không làm theo tài khoản mạng xã hội lạ.",
+]
 
 VERB_PAD = ["", " ", " Cảm ơn.", " Trân trọng.", " Xin cảm ơn quý khách."]
 
