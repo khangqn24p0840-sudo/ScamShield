@@ -267,13 +267,17 @@ class ChatAccessibilityService : AccessibilityService() {
                     Log.i(TAG, "Accessibility AI not queued: aiEnabled=$aiEnabled signedIn=$signedIn package=$packageName")
                 }
 
-                val localSnapshotIsNew = markIfNew(
+                // Do not mark the snapshot as locally processed while AI-only is enabled.
+                // Otherwise, switching AI-only off leaves the same visible transcript suppressed
+                // by the 90-second duplicate cache until another message changes the fingerprint.
+                val aiOnlyExperiment = AiOnlyExperiment.isEnabled(this)
+                val localSnapshotIsNew = !aiOnlyExperiment && markIfNew(
                     recentlyCaptured,
                     packageName + "|incoming|" + fingerprint,
                     SystemClock.elapsedRealtime(),
                     90_000L
                 )
-                if (!AiOnlyExperiment.isEnabled(this) && localSnapshotIsNew) {
+                if (!aiOnlyExperiment && localSnapshotIsNew) {
                     // Normal mode: on-device rules + TFLite give immediate warnings.
                     // Danh tiếng URL do VirusTotal xử lý riêng; bỏ URL khỏi chấm điểm chat
                     // để một đường link đơn thuần không tự tạo cảnh báo cục bộ.
@@ -321,7 +325,7 @@ class ChatAccessibilityService : AccessibilityService() {
                         risk.reasons.joinToString(" · "),
                         "Phân tích chat tại máy"
                     )
-                } else {
+                } else if (aiOnlyExperiment) {
                     Log.i(TAG, "AI-only experiment: local rule/TFLite chat warning path skipped")
                 }
             }
