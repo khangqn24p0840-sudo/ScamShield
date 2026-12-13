@@ -33,7 +33,7 @@ object ScamDetector {
         """\b(?:ho|nguoi do|ben kia|ke lua dao|doi tuong|nguoi goi|so dien thoai do|nhan vien do)\b.{0,80}\b(?:bao|noi|keu|yeu cau|huong dan|nhan|nhan tin|goi|gui)\b.{0,160}?(?=[.!?;,\n]|$)"""
     )
 
-    // A current reader-directed demand outside a quoted/reported/past phrase wins.
+    // A current reader-directed demand outside a quoted/reported phrase wins; keep separate current requests alertable.
     private val directActionRequest = Regex(
         """(?:\b(?:ban|em|anh|chi|quy khach|m|mi)\s+(?:(?:oi|hay|vui long|can|nho|giup|phai)\s+)?(?:gui|doc|cung cap|nhap|chuyen|tai|cai dat|bam|quet)\b|""" +
             """\b(?:hay|vui long|de nghi|can|nho)\s+(?:ban|em|anh|chi|m|mi)?\s*(?:gui|doc|cung cap|nhap|chuyen|tai|cai dat|bam|quet)\b|""" +
