@@ -212,7 +212,7 @@ class ChatAccessibilityService : AccessibilityService() {
         }
         val visibleIncoming = incomingNodes.map { it.value.trim() }
         val fingerprint = normalize(visibleIncoming.joinToString("|").takeLast(2400))
-        val transcriptMessages = incomingNodes.takeLast(8)
+        val transcriptMessages = incomingNodes.takeLast(12)
         val transcript = transcriptMessages.joinToString("\n") { it.value.trim() }
         runCatching {
             scanner.execute {
