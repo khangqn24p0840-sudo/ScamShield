@@ -198,14 +198,20 @@ class ChatAccessibilityService : AccessibilityService() {
             it.senderRole == "OTHER" &&
                 it.senderConfidence >= MIN_INCOMING_SENDER_CONFIDENCE
         }
+        val otherCount = visibleNodes.count { it.senderRole == "OTHER" && it.senderConfidence >= MIN_INCOMING_SENDER_CONFIDENCE }
+        val selfCount = visibleNodes.count { it.senderRole == "SELF" && it.senderConfidence >= MIN_INCOMING_SENDER_CONFIDENCE }
+        val unknownCount = visibleNodes.size - otherCount - selfCount
+        Log.d(
+            TAG,
+            "Bubble direction package=$packageName other=$otherCount self=$selfCount unknown=$unknownCount " +
+                "composer=${snapshot.hasComposer} aiEnabled=${ConversationAiMonitor.isEnabled(this)} signedIn=${Store.str(this, "token").isNotBlank()}"
+        )
         if (incomingNodes.isEmpty()) {
             Log.d(TAG, "Skip chat analysis: no confidently incoming bubbles; visible=" + visibleNodes.size)
             return
         }
         val visibleIncoming = incomingNodes.map { it.value.trim() }
         val fingerprint = normalize(visibleIncoming.joinToString("|").takeLast(2400))
-        if (!markIfNew(recentlyCaptured, packageName + "|incoming|" + fingerprint,
-                SystemClock.elapsedRealtime(), 90_000L)) return
         val transcriptMessages = incomingNodes.takeLast(8)
         val transcript = transcriptMessages.joinToString("\n") { it.value.trim() }
         runCatching {
@@ -214,8 +220,15 @@ class ChatAccessibilityService : AccessibilityService() {
 
                 // Chỉ quét URL trong bong bóng được xác định chắc là tin đến.
                 // Mọi cảnh báo URL đều phải chờ kết quả cuối từ VirusTotal.
+                // URL checks have their own fingerprint cache. This can run on every
+                // Accessibility refresh without resubmitting the same URL.
                 scanVisibleLinks(packageName, visibleIncoming)
 
+                // AI capture must run before the local UI-scan debounce. On first entry
+                // Messenger can expose bubbles before its title/header is ready; if we mark
+                // that snapshot as handled first, the later stable snapshot used to be
+                // suppressed for 90 seconds and no transcript reached the server.
+                // captureAccessibilitySnapshot performs persistent per-thread deduplication.
                 // AI cloud is separately opt-in from Android Accessibility permission.
                 // Only send when the user enabled automatic AI analysis and is signed in.
                 if (ConversationAiMonitor.isEnabled(this) && Store.str(this, "token").isNotBlank()) {
@@ -237,11 +250,21 @@ class ChatAccessibilityService : AccessibilityService() {
                             aiMessages
                         )
                     } else {
-                        Log.d(TAG, "Skip Accessibility AI: no stable chat title detected for package=$packageName")
+                        Log.w(
+                            TAG,
+                            "Accessibility AI not queued: could not infer a stable conversation title; package=$packageName " +
+                                "composer=${snapshot.hasComposer} visibleNodes=${snapshot.nodes.size} incoming=${transcriptMessages.size}"
+                        )
                     }
                 }
 
-                if (!AiOnlyExperiment.isEnabled(this)) {
+                val localSnapshotIsNew = markIfNew(
+                    recentlyCaptured,
+                    packageName + "|incoming|" + fingerprint,
+                    SystemClock.elapsedRealtime(),
+                    90_000L
+                )
+                if (!AiOnlyExperiment.isEnabled(this) && localSnapshotIsNew) {
                     // Normal mode: on-device rules + TFLite give immediate warnings.
                     // Danh tiếng URL do VirusTotal xử lý riêng; bỏ URL khỏi chấm điểm chat
                     // để một đường link đơn thuần không tự tạo cảnh báo cục bộ.
@@ -492,7 +515,9 @@ class ChatAccessibilityService : AccessibilityService() {
      * Nếu không nhận diện được tiêu đề ổn định, luồng AI sẽ bỏ qua để tránh trộn hai chat.
      */
     private fun findConversationTitle(snapshot: ScreenSnapshot, packageName: String): String? {
-        if (!snapshot.hasComposer) return null
+        // Some Messenger builds expose the composer as a custom view rather than EditText.
+        // Requiring hasComposer here incorrectly drops otherwise readable active chats.
+        // This function is only used after visible incoming message bubbles were found.
         val appLabel = normalize(SocialListener.apps[packageName].orEmpty())
         val knownAppLabels = setOf(
             "zalo", "messenger", "messenger lite", "facebook", "telegram",
@@ -593,18 +618,21 @@ class ChatAccessibilityService : AccessibilityService() {
         val safeWidth = screenWidth.coerceAtLeast(1)
         var ancestor = runCatching { node.parent }.getOrNull()
         var depth = 0
-        while (ancestor != null && depth < 3) {
+        while (ancestor != null && depth < 5) {
             val parentNode = ancestor
             val parentBounds = Rect()
             try {
                 parentNode.getBoundsInScreen(parentBounds)
                 val parentWidth = parentBounds.width()
-                val leftRatio = parentBounds.left.toFloat() / safeWidth
-                val rightRatio = parentBounds.right.toFloat() / safeWidth
                 val centerRatio = parentBounds.centerX().toFloat() / safeWidth
-                if (!parentBounds.isEmpty && parentWidth in 48..(safeWidth * 0.92f).toInt()) {
-                    if (leftRatio >= 0.32f && centerRatio >= 0.60f) return "SELF" to 0.82
-                    if (rightRatio <= 0.68f && centerRatio <= 0.40f) return "OTHER" to 0.82
+                if (
+                    !parentBounds.isEmpty &&
+                    parentWidth in (safeWidth * 0.18f).toInt().coerceAtLeast(48)..(safeWidth * 0.92f).toInt()
+                ) {
+                    // Messenger/Zalo bubbles are often wider than short text. Their
+                    // container centre is more useful than the text node's centre.
+                    if (centerRatio >= 0.54f) return "SELF" to 0.82
+                    if (centerRatio <= 0.46f) return "OTHER" to 0.82
                 }
                 ancestor = runCatching { parentNode.parent }.getOrNull()
             } catch (_: Exception) {
@@ -619,8 +647,8 @@ class ChatAccessibilityService : AccessibilityService() {
         // clearly left/right aligned text; the caller rejects low-confidence roles.
         val centerRatio = textBounds.centerX().toFloat() / safeWidth
         return when {
-            centerRatio >= 0.72f -> "SELF" to 0.80
-            centerRatio <= 0.28f -> "OTHER" to 0.80
+            centerRatio >= 0.54f -> "SELF" to 0.80
+            centerRatio <= 0.46f -> "OTHER" to 0.80
             else -> "UNKNOWN" to 0.0
         }
     }
