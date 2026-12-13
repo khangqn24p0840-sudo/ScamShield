@@ -413,7 +413,7 @@ object MonitorStore {
         data class PendingAssessment(val id: String, val body: String, val channel: String)
         val pending = mutableListOf<PendingAssessment>()
         database.rawQuery(
-            "SELECT id,body,channel FROM messages WHERE target_id=? AND risk_level='UNKNOWN' ORDER BY timestamp DESC LIMIT ?",
+            "SELECT id,body,channel FROM messages WHERE target_id=? AND risk_level='UNKNOWN' AND sender_role='OTHER' AND sender_confidence>=0.80 ORDER BY timestamp DESC LIMIT ?",
             arrayOf(targetId, limit.coerceIn(1, 500).toString())
         ).use { cursor ->
             while (cursor.moveToNext()) {
@@ -489,7 +489,10 @@ object MonitorStore {
             put("conversation_key", item.conversationKey.take(300))
             put("conversation_title", item.conversationTitle.take(180))
             // Đánh giá ngay trên thiết bị và lưu cùng tin nhắn; không tải nội dung lên server tại đây.
-            val assessment = if (assess && !AiOnlyExperiment.isEnabled(c)) {
+            val assessment = if (
+                assess && !AiOnlyExperiment.isEnabled(c) &&
+                item.senderRole.equals("OTHER", ignoreCase = true) && item.senderConfidence >= 0.80
+            ) {
                 ScamDetector.analyze(localAssessmentText(item.channel, item.body))
             } else null
             put("risk_score", assessment?.score?.coerceIn(0, 100) ?: 0)
