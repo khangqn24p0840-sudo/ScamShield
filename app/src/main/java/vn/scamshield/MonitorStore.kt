@@ -676,7 +676,7 @@ object MonitorStore {
                     !isScreenUiArtifact(it.text)
             }
             .distinctBy { normalizeSocialIdentity(it.text) }
-            .takeLast(8)
+            .takeLast(12)
         if (candidates.isEmpty()) {
             android.util.Log.d(
                 "ScamShieldChatScan",
