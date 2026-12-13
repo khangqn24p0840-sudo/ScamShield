@@ -514,7 +514,18 @@ object ConversationAiMonitor {
     ) {
         val crossedHigh = result.riskScore >= 70 && (previousScore == null || previousScore < 70)
         val crossedMedium = result.riskScore in 35..69 && (previousScore == null || previousScore < 35)
-        if (!crossedHigh && !crossedMedium) return
+        if (!crossedHigh && !crossedMedium) {
+            Log.i(
+                TAG,
+                "AI analysis stored without a new notification: score=${result.riskScore} " +
+                    "previous=${previousScore ?: -1} thresholds=35/70 lastMessage=${result.lastMessageTimestamp}"
+            )
+            return
+        }
+        Log.i(
+            TAG,
+            "AI warning threshold crossed: score=${result.riskScore} previous=${previousScore ?: -1}"
+        )
 
         MonitorStore.markTargetRisk(
             c,
