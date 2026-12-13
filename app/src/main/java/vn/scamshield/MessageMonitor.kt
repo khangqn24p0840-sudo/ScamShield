@@ -49,6 +49,7 @@ fun MessageMonitorScreen(c: Context, openSocialSettings: () -> Unit, back: () ->
     var virusTotalEnabled by remember(c) { mutableStateOf(UrlThreatMonitor.isEnabled(c)) }
     var askVirusTotalConsent by remember { mutableStateOf(false) }
     var aiOnlyEnabled by remember(c, Store.str(c, "token")) { mutableStateOf(AiOnlyExperiment.isEnabled(c)) }
+    val autoAiEnabled = autoContextEnabled || aiOnlyEnabled
     var askAiOnlyConsent by remember { mutableStateOf(false) }
 
     val installedSocialApps = remember(c) {
@@ -468,7 +469,7 @@ fun MessageMonitorScreen(c: Context, openSocialSettings: () -> Unit, back: () ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text("ScamShield tự động hiểu ngữ cảnh", color = C.Text, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                        Text("Tự động phân tích chat đang mở qua Trợ năng và các cuộc trò chuyện đã thêm thủ công; chỉ gửi khi bạn bật rõ ràng.", color = C.Sub, fontSize = 11.sp, lineHeight = 15.sp)
+                        Text("Tự động phân tích các tin đến đang hiển thị trong chat qua Trợ năng. Không cần thêm từng người hoặc từng cuộc trò chuyện; chỉ gửi lên server sau khi bạn bật đồng ý.", color = C.Sub, fontSize = 11.sp, lineHeight = 15.sp)
                     }
                     Switch(
                         checked = autoContextEnabled,
@@ -530,10 +531,10 @@ fun MessageMonitorScreen(c: Context, openSocialSettings: () -> Unit, back: () ->
                     Text(
                         "AI tự động phân tích: " + when {
                             Store.str(c, "token").isBlank() -> "CẦN ĐĂNG NHẬP"
-                            !autoContextEnabled -> "ĐANG TẮT"
+                            !autoAiEnabled -> "ĐANG TẮT"
                             else -> "ĐÃ BẬT"
                         },
-                        color = if (Store.str(c, "token").isNotBlank() && autoContextEnabled) C.Mint else C.Warn,
+                        color = if (Store.str(c, "token").isNotBlank() && autoAiEnabled) C.Mint else C.Warn,
                         fontSize = 11.sp, fontWeight = FontWeight.SemiBold
                     )
                     Text(
@@ -553,9 +554,9 @@ fun MessageMonitorScreen(c: Context, openSocialSettings: () -> Unit, back: () ->
                             color = C.Sub, fontSize = 10.sp, lineHeight = 14.sp
                         )
                     }
-                    if (Store.str(c, "token").isBlank() || !autoContextEnabled) {
+                    if (Store.str(c, "token").isBlank() || !autoAiEnabled) {
                         Text(
-                            "Muốn AI phân tích nội dung chat đang hiển thị qua Trợ năng: đăng nhập ScamShield rồi bật “ScamShield tự động hiểu ngữ cảnh”.",
+                            "Muốn AI phân tích nội dung chat đang hiển thị qua Trợ năng: đăng nhập ScamShield rồi bật một trong hai lựa chọn đồng ý phân tích tự động ở phía trên.",
                             color = C.Sub, fontSize = 10.sp, lineHeight = 14.sp
                         )
                     }
