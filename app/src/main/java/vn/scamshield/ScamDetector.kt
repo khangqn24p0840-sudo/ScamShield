@@ -18,13 +18,13 @@ object ScamDetector {
     // A casual opener ("ê mi") alone is never enough; require a past-experience cue
     // and scam-related context, or a reported instruction plus a clear refusal/outcome.
     private val retrospectiveStoryPatterns = listOf(
-        Regex("""\b(?:t|tao|toi|minh|em|anh|chi|tui|mik|mk)\b.{0,55}\b(?:xem|suýt|tung|moi|vua|hoi truoc|hom truoc|lan truoc)\b.{0,80}\b(?:bi lua|lua dao|lua tien|mat tien|chuyen tien|bi yeu cau)\b"""),
-        Regex("""\b(?:hoi truoc|hom truoc|hom bua|truoc day|luc truoc|lan truoc|hoi do)\b.{0,100}\b(?:t|tao|toi|minh|em|anh|chi|tui|mik|mk)\b.{0,100}\b(?:xem|bi lua|lua dao|mat tien|suýt)\b"""),
+        Regex("""\b(?:t|tao|toi|minh|em|anh|chi|tui|mik|mk)\b.{0,55}\b(?:xem|suyt|tung|moi|vua|hoi truoc|hom truoc|lan truoc)\b.{0,80}\b(?:bi lua|lua dao|lua tien|mat tien|chuyen tien|bi yeu cau)\b"""),
+        Regex("""\b(?:hoi truoc|hom truoc|hom bua|truoc day|luc truoc|lan truoc|hoi do)\b.{0,100}\b(?:t|tao|toi|minh|em|anh|chi|tui|mik|mk)\b.{0,100}\b(?:xem|bi lua|lua dao|mat tien|suyt)\b"""),
         Regex("""\b(?:t|tao|toi|minh|em|anh|chi|tui|mik|mk)\b.{0,35}\b(?:moi|vua|hoi truoc|hom truoc)\b.{0,55}\bbi\b.{0,35}\b(?:cai vu|vu|chuyen|lua dao|lua)\b"""),
         Regex("""\b(?:t|tao|toi|minh|em|anh|chi|tui|mik|mk)\b.{0,45}\b(?:ke lai|ke nghe|noi that|chia se|bao la)\b.{0,100}\b(?:lua dao|bi lua|lua tien|mat tien|nhan ma|otp)\b"""),
         Regex("""\b(?:may|hen|hien|hien la|may la)\b.{0,30}\b(?:t|tao|toi|minh|em|anh|chi|tui|mik|mk)\b.{0,35}\b(?:khong|ko|k|chua)\b.{0,35}\b(?:gui|doc|chuyen|nhap)\b"""),
         Regex("""\b(?:nghe|biet|canh bao|luu y)\b.{0,70}\b(?:ho|nguoi do|ben kia|ke lua dao)\b.{0,80}\b(?:keu|bao|noi|yeu cau|gui)\b"""),
-        Regex("""\b(?:toi|minh|em|anh|tui|mik|mk|t)\b.{0,50}\b(?:da|tung|xem|suýt|may la)\b.{0,65}\b(?:bi lua|lua dao|mat tien|khong gui|khong chuyen)\b""")
+        Regex("""\b(?:toi|minh|em|anh|tui|mik|mk|t)\b.{0,50}\b(?:da|tung|xem|suyt|may la)\b.{0,65}\b(?:bi lua|lua dao|mat tien|khong gui|khong chuyen)\b""")
     )
 
     // Reported instructions, including colloquial "họ kêu gửi...", are not
@@ -33,7 +33,7 @@ object ScamDetector {
         """\b(?:ho|nguoi do|ben kia|ke lua dao|doi tuong|nguoi goi|so dien thoai do|nhan vien do)\b.{0,100}\b(?:bao|noi|keu|yeu cau|huong dan|nhan|nhan tin|goi|gui)\b.{0,220}(?=[.!?;,\n]|$)"""
     )
     private val reportedPastCause = Regex(
-        """(?:\b(?:t|tao|toi|minh|em|anh|chi|tui|mik|mk)\b.{0,70}\b(?:bi lua|lua dao|xem bi lua|suýt bi lua|mat tien)\b.{0,80}\b(?:khi|vi|do|sau khi|hoi truoc|hom truoc)?\b.{0,160}| \b(?:t|tao|toi|minh|em|anh|chi)\s+(?:da\s+)?(?:chuyen|gui|cung cap|nhap)\s+(?:tien|ma|otp|thong tin)\b.{0,100})(?=[.!?;,\n]|$)"""
+        """(?:\b(?:t|tao|toi|minh|em|anh|chi|tui|mik|mk)\b.{0,70}\b(?:bi lua|lua dao|xem bi lua|suyt bi lua|mat tien)\b.{0,80}\b(?:khi|vi|do|sau khi|hoi truoc|hom truoc)?\b.{0,160}| \b(?:t|tao|toi|minh|em|anh|chi)\s+(?:da\s+)?(?:chuyen|gui|cung cap|nhap)\s+(?:tien|ma|otp|thong tin)\b.{0,100})(?=[.!?;,\n]|$)"""
     )
 
     // A current reader-directed demand outside a quoted/reported/past phrase wins.
@@ -54,7 +54,7 @@ object ScamDetector {
         val personalPast = retrospectiveStoryPatterns.any { it.containsMatchIn(normalized) }
         val reportedScamAction = reportedSpeech.containsMatchIn(normalized) &&
             scamContextTerms.containsMatchIn(normalized) &&
-            Regex("""\b(?:may|hen|khong gui|ko gui|chua gui|khong chuyen|bo qua|tu choi|suýt|xem)\b""")
+            Regex("""\b(?:may|hen|khong gui|ko gui|chua gui|khong chuyen|bo qua|tu choi|suyt|xem)\b""")
                 .containsMatchIn(normalized)
         return (personalPast || reportedScamAction) && scamContextTerms.containsMatchIn(normalized)
     }
@@ -172,9 +172,9 @@ object ScamDetector {
         var score = 0
         val why = mutableListOf<String>()
         for ((re, pts, label) in compiledRules) if (re.containsMatchIn(t)) { score += pts; why += label }
-        val authorityClaim = Regex("""\\b(?:toi la|chung toi la|day la|can bo|nhan vien)\\b.{0,45}\\b(?:cong an|vien kiem sat|toa an|co quan dieu tra|bo cong an)\\b""").containsMatchIn(t)
-        val coerciveDemand = Regex("""\\b(?:otp|ma xac thuc|mat khau|tai khoan an toan|chuyen tien|chuyen khoan|cung cap thong tin|gui ma)\\b""").containsMatchIn(t)
-        val secrecyOrThreat = Regex("""\\b(?:giu bi mat|khong noi voi ai|lenh bat|trieu tap|se bi bat|phong toa|xu ly hinh su)\\b""").containsMatchIn(t)
+        val authorityClaim = Regex("""\b(?:toi la|chung toi la|day la|can bo|nhan vien)\b.{0,45}\b(?:cong an|vien kiem sat|toa an|co quan dieu tra|bo cong an)\b""").containsMatchIn(t)
+        val coerciveDemand = Regex("""\b(?:otp|ma xac thuc|mat khau|tai khoan an toan|chuyen tien|chuyen khoan|cung cap thong tin|gui ma)\b""").containsMatchIn(t)
+        val secrecyOrThreat = Regex("""\b(?:giu bi mat|khong noi voi ai|lenh bat|trieu tap|se bi bat|phong toa|xu ly hinh su)\b""").containsMatchIn(t)
         if (authorityClaim && coerciveDemand && secrecyOrThreat) { score += 40; why += "Giả danh cơ quan chức năng kèm yêu cầu nhạy cảm/đe dọa" }
         // Mô hình học máy TFLite: chỉ CỘNG điểm khi tin chắc là lừa đảo (tối đa +30), không bao giờ trừ điểm của bộ quy tắc
         val p = TextModel.predict(text)
