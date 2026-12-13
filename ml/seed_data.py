@@ -38,6 +38,15 @@ SCAM = [
     "Bạn nhận được voucher quà tặng miễn phí trị giá {m}. Bấm {u} nhập thông tin thẻ để nhận quà",
     "Đây là {o}, yêu cầu bạn có mặt làm việc. Nếu không hợp tác chúng tôi sẽ ra lệnh bắt, hãy xác minh danh tính qua Zalo ngay",
     "Kính gửi khách hàng, tài khoản {b} của bạn đã được nâng cấp, đăng nhập {u} trong vòng 1 giờ để tránh bị đóng băng",
+    # Du lịch, khách sạn, visa và vé máy bay giả mạo.
+    "Quảng cáo tour du lịch và phòng khách sạn giá rẻ bất thường, yêu cầu chuyển khoản đặt cọc trước 30-50% vào tài khoản cá nhân. Sau khi nhận tiền, bên bán hủy dịch vụ và chặn liên lạc.",
+    "Khách sạn nghỉ dưỡng giảm giá rất sâu, yêu cầu gửi tiền cọc ngay để giữ phòng nhưng không cung cấp hợp đồng hay xác nhận từ khách sạn. Chuyển tiền xong thì trang bán phòng biến mất.",
+    "Dịch vụ làm visa cam kết tỷ lệ đậu gần như 100% và hoàn lại toàn bộ tiền nếu trượt. Sau khi khách thanh toán, họ lấy lý do tờ khai thiếu thông tin rồi từ chối hoàn phí.",
+    "Fanpage giả mạo công ty du lịch uy tín, dùng logo và hình ảnh sao chép, gửi ảnh biên lai thanh toán giả rồi yêu cầu chuyển tiền tour vào tài khoản cá nhân.",
+    "Website đại lý vé máy bay có địa chỉ gần giống trang hãng, quảng cáo vé rẻ hơn nhiều nơi khác, gửi mã giữ chỗ nhưng không xuất vé điện tử rồi yêu cầu thanh toán ngay.",
+    "Người bán gửi mã đặt chỗ để làm tin nhưng mã chưa được xuất thành vé máy bay. Sau khi nhận tiền họ ngắt liên lạc, mã giữ chỗ hết hạn và tự hủy.",
+    "Ê mi, tour 5 sao giá rẻ bất thường, họ bắt chuyển cọc 50% qua tài khoản cá nhân trước, hứa gửi xác nhận sau rồi nhận tiền xong mất hút.",
+    "Bên làm visa quảng cáo bao đậu, bảo chuyển phí trước. Khi đã nhận tiền họ nói hồ sơ thiếu giấy tờ rồi kiếm cớ không trả lại tiền.",
     "Làm việc tại nhà lương {m}/ngày chỉ cần điện thoại, nhắn Telegram ngay để được hướng dẫn, ưu tiên người cần việc gấp",
 ]
 
@@ -90,6 +99,15 @@ BENIGN = [
     "Mình gửi bài cảnh báo để mọi người biết cách phòng tránh, không làm theo hướng dẫn chuyển tiền trong nội dung được trích dẫn.",
     "Câu chuyện trên là ví dụ về thủ đoạn lừa đảo; người đọc không nên cung cấp thông tin hay chuyển tiền theo yêu cầu đó.",
     "Thông báo cảnh giác: cán bộ thật không yêu cầu người dân chuyển tiền để chứng minh trong sạch.",
+    # Giao dịch du lịch hợp lệ và nội dung cảnh báo/thuật lại để đối chứng.
+    "Công ty du lịch gửi hợp đồng có lịch trình, giá và điều kiện hoàn hủy rõ ràng. Khoản đặt cọc 30% được thanh toán vào tài khoản doanh nghiệp ghi trong hợp đồng và có thể xác minh độc lập.",
+    "Tôi đặt phòng qua website chính thức của khách sạn, đọc rõ chính sách đặt cọc và hoàn tiền. Mã đặt phòng đã được khách sạn xác nhận khi tôi gọi số điện thoại tự tìm trên website.",
+    "Đơn vị tư vấn visa nói rõ không thể bảo đảm cơ quan lãnh sự sẽ cấp thị thực. Chi phí dịch vụ, khoản lệ phí nhà nước và điều kiện hoàn phí đều được ghi trong hợp đồng.",
+    "Tôi tự điền tờ khai visa trên cổng thông tin chính thức, kiểm tra danh sách giấy tờ và thanh toán lệ phí theo hướng dẫn công khai của cơ quan tiếp nhận.",
+    "Fanpage công ty du lịch được liên kết từ website chính thức. Tôi tự gọi hotline trên website để xác minh tour, hợp đồng và tài khoản công ty trước khi đặt.",
+    "Ảnh chụp biên lai chưa đủ để xác nhận đã thanh toán. Tôi kiểm tra giao dịch trong ứng dụng ngân hàng và gọi doanh nghiệp bằng số liên hệ lấy từ website chính thức.",
+    "Vé máy bay đã được xuất có số vé điện tử và mã đặt chỗ. Tôi tự kiểm tra trạng thái vé trên website chính thức của hãng trước ngày khởi hành.",
+    "Cảnh báo mọi người: mã giữ chỗ chưa chắc là vé máy bay đã xuất. Hãy xác minh số vé điện tử qua kênh chính thức, không chuyển cọc chỉ vì người bán gửi ảnh mã đặt chỗ.",
     "Cơ quan công an khuyến cáo người dân kiểm tra thông tin tại cổng thông tin chính thức, không làm theo tài khoản mạng xã hội lạ.",
 ]
 
