@@ -30,10 +30,7 @@ object ScamDetector {
     // Reported instructions, including colloquial "họ kêu gửi...", are not
     // instructions from the current sender to the reader.
     private val reportedSpeech = Regex(
-        """\b(?:ho|nguoi do|ben kia|ke lua dao|doi tuong|nguoi goi|so dien thoai do|nhan vien do)\b.{0,100}\b(?:bao|noi|keu|yeu cau|huong dan|nhan|nhan tin|goi|gui)\b.{0,220}(?=[.!?;,\n]|$)"""
-    )
-    private val reportedPastCause = Regex(
-        """(?:\b(?:t|tao|toi|minh|em|anh|chi|tui|mik|mk)\b.{0,70}\b(?:bi lua|lua dao|xem bi lua|suyt bi lua|mat tien)\b.{0,80}\b(?:khi|vi|do|sau khi|hoi truoc|hom truoc)?\b.{0,160}| \b(?:t|tao|toi|minh|em|anh|chi)\s+(?:da\s+)?(?:chuyen|gui|cung cap|nhap)\s+(?:tien|ma|otp|thong tin)\b.{0,100})(?=[.!?;,\n]|$)"""
+        """\b(?:ho|nguoi do|ben kia|ke lua dao|doi tuong|nguoi goi|so dien thoai do|nhan vien do)\b.{0,80}\b(?:bao|noi|keu|yeu cau|huong dan|nhan|nhan tin|goi|gui)\b.{0,160}?(?=[.!?;,\n]|$)"""
     )
 
     // A current reader-directed demand outside a quoted/reported/past phrase wins.
@@ -73,8 +70,7 @@ object ScamDetector {
 
     private fun hasCurrentActionRequest(normalized: String): Boolean {
         val withoutReportedSpeech = reportedSpeech.replace(normalized, " ")
-        val withoutPastCause = reportedPastCause.replace(withoutReportedSpeech, " ")
-        val withoutNegativeAdvice = negatedAdvice.replace(withoutPastCause, " ")
+        val withoutNegativeAdvice = negatedAdvice.replace(withoutReportedSpeech, " ")
         return directActionRequest.containsMatchIn(withoutNegativeAdvice)
     }
 
