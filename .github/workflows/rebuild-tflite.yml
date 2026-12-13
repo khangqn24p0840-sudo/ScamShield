@@ -1,0 +1,54 @@
+name: Rebuild lightweight TFLite model
+
+on:
+  push:
+    branches:
+      - fix/narrative-safety-context-2026-12-13
+    paths:
+      - "ml/seed_data.py"
+      - "ml/features.py"
+      - "ml/build_starter_model.py"
+      - "ml/test_travel_scam_seed.py"
+      - ".github/workflows/rebuild-tflite.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  rebuild:
+    name: Train and package compact text classifier
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout branch
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install lightweight training dependencies
+        run: python -m pip install --upgrade numpy scikit-learn flatbuffers
+
+      - name: Check travel-scam training data
+        working-directory: ml
+        run: python -m unittest test_travel_scam_seed.py -v
+
+      - name: Train and export TFLite
+        run: python ml/build_starter_model.py
+
+      - name: Commit updated TFLite asset and holdout report
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add app/src/main/assets/scam_text.tflite ml/starter_metrics.json
+          if git diff --cached --quiet; then
+            echo "TFLite asset is already up to date."
+            exit 0
+          fi
+          git commit -m "Retrain compact TFLite classifier with travel scam patterns"
+          git push origin "HEAD:$GITHUB_REF_NAME"
