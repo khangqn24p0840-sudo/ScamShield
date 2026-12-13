@@ -42,7 +42,9 @@ def load_training_csv(path):
             groups.append(group or f"row-{index}")
     if not texts:
         raise ValueError("CSV không có mẫu hợp lệ.")
-    return texts, labels, groups, has_group_column and len(set(groups)) < len(groups)
+    if has_group_column and any(not group.strip() for group in groups):
+        raise ValueError("Nếu có cột group_id thì mọi dòng hợp lệ phải có group_id.")
+    return texts, labels, groups, has_group_column
 
 
 def split_by_group(groups):
@@ -84,10 +86,8 @@ def main():
     args = parser.parse_args()
 
     if args.csv:
-        texts, labels, groups, grouped = load_training_csv(args.csv)
-        if grouped:
-            raise ValueError("CSV có group_id rỗng/trùng không nhất quán; kiểm tra lại cột group_id.")
-        if "group_id" in csv_columns(args.csv):
+        texts, labels, groups, has_group_column = load_training_csv(args.csv)
+        if has_group_column:
             train_indices, val_indices, test_indices = split_by_group(groups)
             split_mode = "group_id"
         else:
