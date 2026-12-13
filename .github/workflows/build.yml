@@ -64,6 +64,9 @@ jobs:
           grep -q "lightColorScheme" app/src/main/java/vn/scamshield/MainActivity.kt
           grep -q "beginProtectionSetup" app/src/main/java/vn/scamshield/MainActivity.kt
 
+      - name: Run Android unit tests
+        run: gradle testDebugUnitTest --no-daemon
+
       - name: Build APK from repository source
         run: gradle assembleDebug --no-daemon
 
