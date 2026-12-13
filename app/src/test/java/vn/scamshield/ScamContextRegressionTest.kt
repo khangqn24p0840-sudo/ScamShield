@@ -48,6 +48,32 @@ class ScamContextRegressionTest {
     }
 
     @Test
+    fun colloquialSixDigitCodeRequestAfterPastScamStoryStillRaisesWarning() {
+        val incoming = """
+            ê mi
+            hồi trước t xém bị lừa chuyển tiền m
+            tự nhiên lên đăng kí việc làm
+            cái họ gửi t một đường link vào đó để tạo tài khoản
+            xong chuyển trước 1 triệu chi đó làm thuế với bảo hiểm chi đó
+            xong cái họ kêu gửi cái dãy số vừa mới gửi về điện thoại t mi
+            may t không gửi á
+            chớ không chết
+            ê mới nãy có cái dãy số gửi qua điện thoại m á
+            đọc t với
+            đọc dùm t cái dãy số 6 số nớ với
+        """.trimIndent()
+        val result = ScamDetector.analyzeConversation(incoming)
+        assertTrue("A live colloquial six-digit-code request must not be discounted; score=" + result.score, result.score >= 30)
+    }
+
+    @Test
+    fun explicitRequestMarkerBeforeRecipientAndReadVerbIsCurrentAction() {
+        val message = "Yêu cầu anh đọc mã OTP vừa gửi qua điện thoại."
+        val result = ScamDetector.analyzeConversation(message)
+        assertTrue("A present request to read an OTP must remain alertable; score=" + result.score, result.score >= 30)
+    }
+
+    @Test
     fun emptyIncomingTranscriptHasNoRisk() {
         val result = ScamDetector.analyzeConversation("")
         assertEquals(0, result.score)
