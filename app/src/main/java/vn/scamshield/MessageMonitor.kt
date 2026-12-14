@@ -133,6 +133,18 @@ fun MessageMonitorScreen(c: Context, openSocialSettings: () -> Unit, back: () ->
         }
     }
 
+    // Existing opt-ins from older APKs must be synchronized with the backend once.
+    LaunchedEffect(c) {
+        if (ConversationAiMonitor.isEnabled(c) && !ConversationAiMonitor.isServerConsentSynced(c)) {
+            ConversationAiMonitor.setEnabled(c, true) { ok, error ->
+                if (!ok) {
+                    autoContextEnabled = false
+                    message = error ?: "Chưa đồng bộ được quyền phân tích AI với máy chủ."
+                }
+            }
+        }
+    }
+
     val importPermission = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
@@ -374,7 +386,9 @@ fun MessageMonitorScreen(c: Context, openSocialSettings: () -> Unit, back: () ->
                 Text("Quyền truy cập và giới hạn", color = C.Text, fontWeight = FontWeight.Bold)
                 Text("• SMS: nhập lịch sử tin nhắn đến của số bạn đã thêm, sau khi cấp quyền đọc SMS. Bộ theo dõi giữ tối đa 10.000 tin nhắn gần nhất trên thiết bị.",
                     color = C.Sub, fontSize = 12.sp, lineHeight = 17.sp)
-                Text("• Mạng xã hội: chỉ đọc nội dung được hiển thị trong thông báo mới sau khi bạn tự bật quyền Truy cập thông báo. Android không cho ScamShield xem danh sách tài khoản đăng nhập hoặc toàn bộ lịch sử chat cũ trong Zalo/Messenger.",
+                Text("• Thông báo ứng dụng: sau khi bật quyền Truy cập thông báo, ScamShield kiểm tra phần văn bản Android cung cấp từ thông báo mới bằng bộ quy tắc cục bộ. Nội dung thông báo không được gửi lên máy chủ; thông báo không có văn bản có thể không phân tích được.",
+                    color = C.Sub, fontSize = 12.sp, lineHeight = 17.sp)
+                Text("• Chat: với ứng dụng được hỗ trợ, ScamShield phân biệt người gửi và chỉ cảnh báo tin đến; quyền thông báo không cho phép đọc toàn bộ lịch sử chat cũ hoặc danh sách tài khoản đăng nhập.",
                     color = C.Sub, fontSize = 12.sp, lineHeight = 17.sp)
                 Text("• Bạn chọn ứng dụng và nhập chính xác tên người gửi hoặc tiêu đề nhóm/cuộc trò chuyện. Chỉ tin khớp ứng dụng và tên đã chọn mới được lưu vào hồ sơ theo dõi.",
                     color = C.Sub, fontSize = 12.sp, lineHeight = 17.sp)
@@ -389,9 +403,14 @@ fun MessageMonitorScreen(c: Context, openSocialSettings: () -> Unit, back: () ->
                         checked = autoContextEnabled,
                         onCheckedChange = { enabled ->
                             if (!enabled) {
-                                ConversationAiMonitor.setEnabled(c, false)
                                 autoContextEnabled = false
-                                message = "Đã tắt ScamShield tự động hiểu ngữ cảnh."
+                                ConversationAiMonitor.setEnabled(c, false) { synced, error ->
+                                    message = if (synced) {
+                                        "Đã tắt ScamShield tự động hiểu ngữ cảnh."
+                                    } else {
+                                        error ?: "Đã tắt gửi tự động trên thiết bị; máy chủ chưa xác nhận."
+                                    }
+                                }
                             } else if (Store.str(c, "token").isBlank()) {
                                 message = "Bạn cần đăng nhập ScamShield trước khi bật phân tích ngữ cảnh tự động."
                             } else {
@@ -711,11 +730,14 @@ fun MessageMonitorScreen(c: Context, openSocialSettings: () -> Unit, back: () ->
                                     } else {
                                         Icon(Icons.Rounded.AutoAwesome, null)
                                         Spacer(Modifier.width(7.dp))
-                                        Text("Phân tích ngữ cảnh ngay")
+                                        Text("Phân tích AI một lần (gửi lên máy chủ)")
                                     }
                                 }
                                 Text(
-                                    "Chỉ gửi transcript khi bạn bấm phân tích hoặc đã bật công tắc tự động. Nội dung được xử lý theo cấu hình AI của máy chủ.",
+                                    if (autoContextEnabled)
+                                        "AI tự động đã bật. Nút này gửi thêm một lượt phân tích theo yêu cầu."
+                                    else
+                                        "AI tự động đang tắt nên không có transcript nào được gửi nền. Nút này chỉ gửi một lượt khi bạn chủ động bấm; bộ quy tắc trên máy vẫn hoạt động.",
                                     color = C.Sub, fontSize = 9.sp, lineHeight = 13.sp
                                 )
                             }
@@ -793,9 +815,15 @@ fun MessageMonitorScreen(c: Context, openSocialSettings: () -> Unit, back: () ->
                 confirmButton = {
                     TextButton(onClick = {
                         askAutoContextConsent = false
-                        ConversationAiMonitor.setEnabled(c, true)
-                        autoContextEnabled = true
-                        message = "Đã bật. AI sẽ phân tích cả hội thoại đang mở được Accessibility nhận diện, không cần thêm từng người gửi."
+                        message = "Đang đồng bộ quyền đồng ý với máy chủ ScamShield..."
+                        ConversationAiMonitor.setEnabled(c, true) { synced, error ->
+                            autoContextEnabled = synced
+                            message = if (synced) {
+                                "Đã bật và đồng bộ. AI sẽ phân tích chat khi nhận diện được cuộc trò chuyện."
+                            } else {
+                                error ?: "Máy chủ chưa xác nhận; AI tự động vẫn đang tắt."
+                            }
+                        }
                     }) { Text("Đồng ý bật") }
                 },
                 dismissButton = {
@@ -810,10 +838,9 @@ fun MessageMonitorScreen(c: Context, openSocialSettings: () -> Unit, back: () ->
                 title = { Text("Cho phép ScamShield đọc thông báo?") },
                 text = {
                     Text(
-                        "Để theo dõi tin nhắn mới từ ứng dụng bạn chọn, ScamShield cần quyền Truy cập thông báo của Android. " +
-                            "Đây là quyền ở cấp dịch vụ và có thể cho phép ScamShield nhận thông báo từ nhiều ứng dụng. " +
-                            "Hồ sơ theo dõi chỉ lưu tin nhắn khớp với ứng dụng và tên người gửi bạn chọn; tính năng cảnh báo lừa đảo riêng có thể phân tích thông báo từ các ứng dụng xã hội được hỗ trợ để cảnh báo ngay trên máy. " +
-                            "Nội dung không tự gửi lên máy chủ. Bạn có thể tắt quyền này bất cứ lúc nào trong Cài đặt."
+                        "Để phân tích thông báo mới, ScamShield cần quyền Truy cập thông báo của Android. Quyền này có thể cho phép ứng dụng đọc phần văn bản thông báo từ nhiều ứng dụng trên thiết bị. " +
+                            "ScamShield dùng bộ quy tắc chạy cục bộ để kiểm tra thông báo có dấu hiệu yêu cầu OTP, chuyển tiền, phạt nguội giả mạo hoặc liên kết đáng ngờ; không gửi nội dung thông báo lên máy chủ và không dùng AI cloud cho luồng này. " +
+                            "Các ứng dụng chat được hỗ trợ vẫn được tách người gửi để tránh cảnh báo tin do chính bạn gửi. Bạn có thể thu hồi quyền này bất cứ lúc nào trong Cài đặt."
                     )
                 },
                 confirmButton = {

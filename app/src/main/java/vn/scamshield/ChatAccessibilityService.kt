@@ -183,7 +183,10 @@ class ChatAccessibilityService : AccessibilityService() {
         if (!markIfNew(recentlyCaptured, packageName + "|" + fingerprint,
                 SystemClock.elapsedRealtime(), 90_000L)) return
         val transcriptMessages = visibleNodes.takeLast(8)
-        val transcript = transcriptMessages.joinToString("\n") { it.value.trim() }
+        val incomingRuleMessages = transcriptMessages.filterNot {
+            it.senderRole == "SELF" && it.senderConfidence >= 0.70
+        }
+        val transcript = incomingRuleMessages.joinToString("\n") { it.value.trim() }
         runCatching {
             scanner.execute {
                 if (!AppChatMonitor.isEnabled(this, packageName)) return@execute
@@ -217,6 +220,7 @@ class ChatAccessibilityService : AccessibilityService() {
                 }
 
                 // Keep the existing on-device rules + TFLite assessment and immediate warning.
+                if (transcript.isBlank()) return@execute
                 val risk = ScamDetector.analyzeConversation(transcript)
                 if (risk.level < 1) return@execute
                 val eventId = AppChatMonitor.newEventId()
