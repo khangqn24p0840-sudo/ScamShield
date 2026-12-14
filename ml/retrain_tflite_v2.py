@@ -51,19 +51,53 @@ def _buffer_bytes(blob, root, index):
     return bytes(blob[start:start + size])
 
 
+def _scalar(t, slot, flag=N.Uint32Flags):
+    offset = t.Offset(4 + 2 * slot)
+    if not offset:
+        return 0
+    return t.Get(flag, t.Pos + offset)
+
+
 def extract_logistic_parameters(model_path):
     blob = model_path.read_bytes()
     if len(blob) < 16 or blob[4:8] != b"TFL3":
         raise ValueError("File đầu vào không có chữ ký TFL3 hợp lệ.")
     root = fb_table.Table(blob, encode.Get(N.UOffsetTFlags.packer_type, blob, 0))
+    subgraph = _vector_table(blob, root, 2, 0)
+    tensors_base, tensors_count = _vector(subgraph, 0)
 
-    # build_starter_model.py writes buffers[1] = weights and buffers[2] = bias.
-    weights = np.frombuffer(_buffer_bytes(blob, root, 1), dtype="<f4").copy()
-    bias = np.frombuffer(_buffer_bytes(blob, root, 2), dtype="<f4").copy()
-    if weights.shape != (DIM,):
-        raise ValueError(f"Số chiều trọng số không khớp: {weights.shape}; cần {(DIM,)}")
-    if bias.size != 1:
-        raise ValueError(f"Bias không hợp lệ: {bias.shape}")
+    weight_candidates = []
+    bias_candidates = []
+    for index in range(tensors_count):
+        tensor = fb_table.Table(blob, subgraph.Indirect(tensors_base + 4 * index))
+        shape_base, shape_count = _vector(tensor, 0)
+        shape = tuple(
+            int.from_bytes(blob[shape_base + 4 * j:shape_base + 4 * j + 4], "little", signed=True)
+            for j in range(shape_count)
+        )
+        buffer_index = _scalar(tensor, 2)
+        if buffer_index < 0:
+            continue
+        try:
+            raw = _buffer_bytes(blob, root, buffer_index)
+        except ValueError:
+            continue
+
+        if shape == (1, DIM) and len(raw) == DIM * 4:
+            weight_candidates.append(raw)
+        elif shape == (1,) and len(raw) == 4:
+            bias_candidates.append(raw)
+
+    if len(weight_candidates) != 1 or len(bias_candidates) != 1:
+        raise ValueError(
+            "Không xác định duy nhất tensor trọng số/bias từ TFLite: "
+            f"weight_candidates={len(weight_candidates)}, bias_candidates={len(bias_candidates)}"
+        )
+
+    weights = np.frombuffer(weight_candidates[0], dtype="<f4").copy()
+    bias = np.frombuffer(bias_candidates[0], dtype="<f4").copy()
+    if weights.shape != (DIM,) or bias.size != 1:
+        raise ValueError("Tensor trọng số hoặc bias không khớp kiến trúc logistic 4096 chiều.")
     return weights.astype(np.float64), float(bias[0]), hashlib.sha256(blob).hexdigest()
 
 
