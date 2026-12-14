@@ -156,10 +156,8 @@ class SocialListener : NotificationListenerService() {
             val text = (extras.getCharSequence(Notification.EXTRA_TEXT)
                 ?: extras.getCharSequence(Notification.EXTRA_BIG_TEXT)
                 ?: "").toString()
-            if (text.isNotBlank()) {
-                scanGenericNotification(sbn, extras, text)
-                Habit.onText(this, text)
-            }
+            scanGenericNotification(sbn, extras, text)
+            if (text.isNotBlank()) Habit.onText(this, text)
             return
         }
 
