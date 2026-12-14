@@ -88,18 +88,86 @@ class SocialListener : NotificationListenerService() {
         return true
     }
 
+    /**
+     * Quét văn bản thông báo ngoài các ứng dụng chat đã có bộ phân tích riêng.
+     * Chỉ dùng bộ quy tắc trên máy; không lưu transcript và không gửi nội dung lên server.
+     */
+    private fun scanGenericNotification(
+        sbn: StatusBarNotification,
+        extras: android.os.Bundle,
+        preferredBody: String? = null
+    ) {
+        if (sbn.packageName == packageName) return
+        val messagingText = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val current = Notification.MessagingStyle.Message.getMessagesFromBundleArray(
+                extras.getParcelableArray(Notification.EXTRA_MESSAGES)
+            )
+            val historical = Notification.MessagingStyle.Message.getMessagesFromBundleArray(
+                extras.getParcelableArray(Notification.EXTRA_HISTORIC_MESSAGES)
+            )
+            (historical + current).joinToString("\n") { message ->
+                val sender = message.senderPerson?.name?.toString().orEmpty()
+                (if (sender.isBlank()) "" else "$sender: ") + message.text?.toString().orEmpty()
+            }
+        } else ""
+        val parts = listOf(
+            extras.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty(),
+            preferredBody.orEmpty(),
+            extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString().orEmpty(),
+            extras.getCharSequence(Notification.EXTRA_TEXT)?.toString().orEmpty(),
+            extras.getCharSequence(Notification.EXTRA_SUB_TEXT)?.toString().orEmpty(),
+            extras.getCharSequenceArray(Notification.EXTRA_TEXT_LINES)
+                ?.mapNotNull { it?.toString() }
+                ?.joinToString("\n").orEmpty(),
+            messagingText
+        )
+        val text = parts.map { it.trim() }
+            .filter { it.isNotBlank() }
+            .distinct()
+            .joinToString("\n")
+            .take(5000)
+        if (text.isBlank()) return
+
+        val eventKey = "generic_notification|" + sbn.key + "|" + sbn.postTime + "|" + text.hashCode()
+        if (!markIfNew(eventKey)) return
+
+        val risk = ScamDetector.analyzeRulesOnly(text)
+        if (risk.level < 1) return
+
+        val appLabel = runCatching {
+            val info = packageManager.getApplicationInfo(sbn.packageName, 0)
+            packageManager.getApplicationLabel(info).toString()
+        }.getOrDefault(sbn.packageName)
+        val warning = ScamWarningCopy.fromReasons(risk.reasons)
+        val title = warning.title + " trong thông báo"
+        val details = "Ứng dụng: " + appLabel + ". " + warning.message
+
+        Store.log(this, risk.level, title, details.take(700))
+        Notifier.show(this, title, details.take(700))
+        Alerter.fire(this, risk.level)
+        Log.i("ScamShieldNotificationScan", "Rule alert package=" + sbn.packageName + " score=" + risk.score)
+    }
+
     override fun onNotificationPosted(sbn: StatusBarNotification) {
         val extras = sbn.notification.extras ?: return
+        if (sbn.packageName == packageName) return
 
         if (sbn.packageName in Habit.bankApps) {
             val text = (extras.getCharSequence(Notification.EXTRA_TEXT)
                 ?: extras.getCharSequence(Notification.EXTRA_BIG_TEXT)
                 ?: "").toString()
-            if (text.isNotBlank()) Habit.onText(this, text)
+            if (text.isNotBlank()) {
+                scanGenericNotification(sbn, extras, text)
+                Habit.onText(this, text)
+            }
             return
         }
 
-        val app = apps[sbn.packageName] ?: return
+        val app = apps[sbn.packageName]
+        if (app == null) {
+            scanGenericNotification(sbn, extras)
+            return
+        }
         // Bỏ thông báo tổng hợp của nhóm; từng thông báo con mới chứa tin nhắn cụ thể.
         if (sbn.notification.flags and Notification.FLAG_GROUP_SUMMARY != 0) return
 
@@ -113,7 +181,10 @@ class SocialListener : NotificationListenerService() {
         val conversationIdentity = shortcutId.ifBlank {
             conversationTitle.ifBlank { title }
         }
-        if (conversationIdentity.isBlank()) return
+        if (conversationIdentity.isBlank()) {
+            scanGenericNotification(sbn, extras)
+            return
+        }
         val conversationKey = sbn.packageName + "|" + conversationIdentity.trim().lowercase()
 
         val captured = mutableListOf<IncomingMessage>()
@@ -222,7 +293,7 @@ class SocialListener : NotificationListenerService() {
         val newest = newestIncoming
         if (newestIncomingIsNew && newest != null && newest.sender != "Bạn") {
             val contextText = conversationContext(conversationKey, newest.body)
-            val risk = ScamDetector.analyzeConversation(contextText)
+            val risk = ScamDetector.analyzeRulesOnly(contextText)
             if (risk.level >= 1) {
                 // Old notification history is rejected by the persistent message insert above.
                 // A genuinely new message remains alertable even if the contact was flagged before.

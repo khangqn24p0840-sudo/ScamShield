@@ -94,7 +94,8 @@ object ScamDetector {
         Triple("(gui|doc|cung cap|nhap).{0,24}(ma )?otp|otp.{0,24}(gui|doc|cung cap|nhap)", 45, "Yêu cầu gửi / cung cấp mã OTP"),
         // Yêu cầu đọc lại/chuyển tiếp một dãy số có thể là OTP dù người gửi không gọi tên OTP.
         // Chỉ tạo cảnh báo vàng để người dùng xác minh, không kết luận đây là lừa đảo.
-        Triple("(doc|doc giup|doc gium|doc dum|doc ho|doc lai|noi lai|gui lai|chuyen lai).{0,60}(day so|chuoi so|ma so|so vua gui|so moi gui|ma vua gui|so moi nhan)|(day so|chuoi so|ma so|so vua gui|so moi gui|ma vua gui|so moi nhan).{0,60}(doc|doc lai|noi lai|gui lai|chuyen lai)|(?:doc|doc lai|noi lai).{0,25}\\d{4,8}", 30, "Yêu cầu đọc lại / chuyển tiếp dãy số có thể là mã xác thực"),
+        Triple("(gui|gui dum|gui gium|gui giup|gui ho|doc|doc giup|doc gium|doc dum|doc ho|doc lai|noi lai|chuyen|chuyen dum|chuyen gium|chuyen giup|gui lai|chuyen lai).{0,80}(day so|chuoi so|ma so|so vua gui|so moi gui|so moi gui qua|so vua gui qua|ma vua gui|so moi nhan)|(day so|chuoi so|ma so|so vua gui|so moi gui|so moi gui qua|so vua gui qua|ma vua gui|so moi nhan).{0,80}(doc|doc lai|noi lai|gui|gui dum|gui gium|gui giup|gui ho|gui qua|chuyen|chuyen dum|chuyen gium|chuyen giup|gui lai|chuyen lai)|(?:doc|doc lai|noi lai).{0,25}\\d{4,8}", 30, "Yêu cầu đọc lại / chuyển tiếp dãy số có thể là mã xác thực"),
+        Triple("(?:phat nguoi|vi pham giao thong).{0,160}(?:truy cap|tra cuu|nop phat|thanh toan|xac minh).{0,160}(?:https?://|www\\.)", 55, "Thông báo phạt nguội kèm liên kết tra cứu / thanh toán cần xác minh"),
         Triple("trung thuong|trung giai|nhan qua|qua tang|voucher mien phi", 35, "Lừa trúng thưởng"),
         Triple("viec nhe luong cao|lam nhiem vu|cong tac vien|hoa hong|chot don|tang don|tha tim|like video", 40, "Lừa tuyển việc làm online / nhiệm vụ"),
         Triple("ung tien coc|tien coc|phi nhan viec|dat coc nhan viec|dong phi truoc|viec lam.{0,30}(coc|phi)", 40, "Yêu cầu đặt cọc / đóng phí trước khi nhận việc"),
@@ -118,11 +119,25 @@ object ScamDetector {
         rules.map { Triple(Regex(it.first), it.second, it.third) }
     }
 
-    fun analyze(text: String): Result {
+    /** Chấm thông báo bằng bộ quy tắc thuần; không gọi TFLite hoặc AI cloud. */
+    fun analyzeRulesOnly(text: String): Result {
+        val normalized = norm(text)
+        if (isRetrospectiveScamStory(normalized)) return Result(0, emptyList())
+        return analyzeRules(text)
+    }
+
+    private fun analyzeRules(text: String): Result {
         val t = norm(text)
         var score = 0
         val why = mutableListOf<String>()
         for ((re, pts, label) in compiledRules) if (re.containsMatchIn(t)) { score += pts; why += label }
+        return Result(score.coerceAtMost(100), why)
+    }
+
+    fun analyze(text: String): Result {
+        val base = analyzeRules(text)
+        var score = base.score
+        val why = base.reasons.toMutableList()
         // Mô hình học máy TFLite: chỉ CỘNG điểm khi tin chắc là lừa đảo (tối đa +30), không bao giờ trừ điểm của bộ quy tắc
         val p = TextModel.predict(text)
         if (p != null && p >= 0.5f) {

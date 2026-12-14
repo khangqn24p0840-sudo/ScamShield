@@ -21,6 +21,7 @@ import java.util.concurrent.TimeUnit
  */
 object ConversationAiMonitor {
     private const val ENABLED_KEY = "chat_monitor_gemini_auto"
+    private const val SERVER_CONSENT_SYNCED_KEY = "chat_monitor_server_consent_synced_v1"
     private const val DEBOUNCE_MS = 15_000L
     private const val THREAD_COOLDOWN_MS = 45_000L
     private const val GLOBAL_COOLDOWN_MS = 5_000L
@@ -36,15 +37,50 @@ object ConversationAiMonitor {
 
     fun isEnabled(c: Context): Boolean = Store.flag(c, ENABLED_KEY)
 
-    fun setEnabled(c: Context, enabled: Boolean) {
-        Store.putFlag(c, ENABLED_KEY, enabled)
+    fun isServerConsentSynced(c: Context): Boolean =
+        Store.flag(c, SERVER_CONSENT_SYNCED_KEY)
+
+    fun setEnabled(
+        c: Context,
+        enabled: Boolean,
+        onComplete: (Boolean, String?) -> Unit = { _, _ -> }
+    ) {
+        val app = c.applicationContext
         if (!enabled) {
-            WorkManager.getInstance(c.applicationContext).cancelAllWorkByTag(WORK_TAG)
-            MonitorStore.targets(c).forEach { target ->
-                MonitorStore.conversationKeys(c, target.id).forEach { key ->
-                    setPending(c, target.id, key, false)
+            // Stop local automatic uploads immediately, even if the server is unreachable.
+            Store.putFlag(app, ENABLED_KEY, false)
+            Store.putFlag(app, SERVER_CONSENT_SYNCED_KEY, false)
+            WorkManager.getInstance(app).cancelAllWorkByTag(WORK_TAG)
+            MonitorStore.targets(app).forEach { target ->
+                MonitorStore.conversationKeys(app, target.id).forEach { key ->
+                    setPending(app, target.id, key, false)
                 }
             }
+            if (Store.str(app, "token").isBlank()) {
+                onComplete(true, null)
+                return
+            }
+            Api.call(app, "POST", "/api/monitor/consent", JSONObject().put("enabled", false)) { code, response ->
+                val synced = code in 200..299 && response?.optBoolean("enabled", true) == false
+                Store.putFlag(app, SERVER_CONSENT_SYNCED_KEY, synced)
+                val error = if (synced) null else response?.optString("error")
+                    ?.takeIf { it.isNotBlank() } ?: "Đã tắt gửi tự động trên điện thoại nhưng máy chủ chưa xác nhận."
+                onComplete(synced, error)
+            }
+            return
+        }
+
+        if (Store.str(app, "token").isBlank()) {
+            onComplete(false, "Bạn cần đăng nhập ScamShield trước khi bật phân tích ngữ cảnh tự động.")
+            return
+        }
+        Api.call(app, "POST", "/api/monitor/consent", JSONObject().put("enabled", true)) { code, response ->
+            val synced = code in 200..299 && response?.optBoolean("enabled", false) == true
+            Store.putFlag(app, ENABLED_KEY, synced)
+            Store.putFlag(app, SERVER_CONSENT_SYNCED_KEY, synced)
+            val error = if (synced) null else response?.optString("error")
+                ?.takeIf { it.isNotBlank() } ?: "Máy chủ chưa xác nhận đồng ý phân tích hội thoại (HTTP " + code + ")."
+            onComplete(synced, error)
         }
     }
 
@@ -172,6 +208,23 @@ object ConversationAiMonitor {
             return QueueResult.DONE
         }
 
+        // Migrate users whose local opt-in predates backend consent synchronization.
+        if (!Store.flag(c, SERVER_CONSENT_SYNCED_KEY)) {
+            val (consentCode, consentResponse) = Api.callBlocking(
+                c, "POST", "/api/monitor/consent", JSONObject().put("enabled", true)
+            )
+            val consentSynced = consentCode in 200..299 &&
+                consentResponse?.optBoolean("enabled", false) == true
+            if (!consentSynced) {
+                val error = consentResponse?.optString("error")?.takeIf { it.isNotBlank() }
+                    ?: "Máy chủ chưa xác nhận đồng ý phân tích hội thoại (HTTP " + consentCode + ")."
+                val retryable = isRetryable(consentCode)
+                setPending(c, targetId, conversationKey, retryable, error)
+                return if (retryable) QueueResult.RETRY else QueueResult.DONE
+            }
+            Store.putFlag(c, SERVER_CONSENT_SYNCED_KEY, true)
+        }
+
         val messages = MonitorStore.recentMessages(c, targetId, conversationKey, MESSAGE_LIMIT)
         if (messages.isEmpty()) {
             setPending(c, targetId, conversationKey, false)
@@ -275,6 +328,8 @@ object ConversationAiMonitor {
             onComplete(null, "Không có nội dung phù hợp để phân tích.")
             return
         }
+        // The user's explicit tap is a separate, one-time consent; it does not enable auto-upload.
+        payload.put("manual_consent", true)
 
         Api.call(c, "POST", "/api/monitor/conversation", payload) { code, response ->
             if (code !in 200..299 || response == null) {
