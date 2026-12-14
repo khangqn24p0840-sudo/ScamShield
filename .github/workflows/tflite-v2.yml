@@ -1,0 +1,48 @@
+name: Train compact TFLite V2 candidate
+
+on:
+  pull_request:
+    branches: [feature/floating-trust-call-listen]
+    paths:
+      - "ml/seed_data_v2.py"
+      - "ml/retrain_tflite_v2.py"
+      - "ml/test_tflite_v2.py"
+      - "app/src/main/assets/scam_text.tflite"
+      - ".github/workflows/tflite-v2.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  train:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install lightweight model dependencies
+        run: python -m pip install --upgrade numpy scikit-learn flatbuffers
+
+      - name: Validate V2 dataset and grouped splits
+        working-directory: ml
+        run: python -m unittest test_tflite_v2.py -v
+
+      - name: Extract V1 weights and train V2 candidate
+        working-directory: ml
+        run: python retrain_tflite_v2.py --per-template 8
+
+      - name: Upload V2 model and comparison report
+        uses: actions/upload-artifact@v4
+        with:
+          name: ScamShield-TFLite-V2-candidate
+          path: |
+            app/src/main/assets/scam_text_v2.tflite
+            ml/tflite_v2_metrics.json
+          if-no-files-found: error
+          retention-days: 30
