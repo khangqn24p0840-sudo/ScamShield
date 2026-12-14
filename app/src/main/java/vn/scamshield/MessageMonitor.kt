@@ -386,7 +386,9 @@ fun MessageMonitorScreen(c: Context, openSocialSettings: () -> Unit, back: () ->
                 Text("Quyền truy cập và giới hạn", color = C.Text, fontWeight = FontWeight.Bold)
                 Text("• SMS: nhập lịch sử tin nhắn đến của số bạn đã thêm, sau khi cấp quyền đọc SMS. Bộ theo dõi giữ tối đa 10.000 tin nhắn gần nhất trên thiết bị.",
                     color = C.Sub, fontSize = 12.sp, lineHeight = 17.sp)
-                Text("• Mạng xã hội: chỉ đọc nội dung được hiển thị trong thông báo mới sau khi bạn tự bật quyền Truy cập thông báo. Android không cho ScamShield xem danh sách tài khoản đăng nhập hoặc toàn bộ lịch sử chat cũ trong Zalo/Messenger.",
+                Text("• Thông báo ứng dụng: sau khi bật quyền Truy cập thông báo, ScamShield kiểm tra phần văn bản Android cung cấp từ thông báo mới bằng bộ quy tắc cục bộ. Nội dung thông báo không được gửi lên máy chủ; thông báo không có văn bản có thể không phân tích được.",
+                    color = C.Sub, fontSize = 12.sp, lineHeight = 17.sp)
+                Text("• Chat: với ứng dụng được hỗ trợ, ScamShield phân biệt người gửi và chỉ cảnh báo tin đến; quyền thông báo không cho phép đọc toàn bộ lịch sử chat cũ hoặc danh sách tài khoản đăng nhập.",
                     color = C.Sub, fontSize = 12.sp, lineHeight = 17.sp)
                 Text("• Bạn chọn ứng dụng và nhập chính xác tên người gửi hoặc tiêu đề nhóm/cuộc trò chuyện. Chỉ tin khớp ứng dụng và tên đã chọn mới được lưu vào hồ sơ theo dõi.",
                     color = C.Sub, fontSize = 12.sp, lineHeight = 17.sp)
