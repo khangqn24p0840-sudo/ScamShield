@@ -62,7 +62,10 @@ def choose_threshold(y_true, probs, max_fpr=0.05):
     rows = [(metrics(y_true, probs, float(t)), float(t)) for t in candidates]
     accepted = [(m, t) for m, t in rows if m["fpr"] <= max_fpr]
     if accepted:
-        return max(accepted, key=lambda item: (item[0]["recall"], item[0]["precision"], item[1]))[1]
+        # Under the FPR ceiling, prefer F1 and precision; use the higher threshold on ties.
+        return max(accepted, key=lambda item: (
+            item[0]["f1"], item[0]["precision"], item[1]
+        ))[1]
     return min(rows, key=lambda item: (item[0]["fpr"], -item[0]["recall"], -item[1]))[1]
 
 def hard_arrays():
@@ -119,7 +122,7 @@ def main():
     parser.add_argument("--base-model", type=Path, default=DEFAULT_BASE)
     parser.add_argument("--output-model", type=Path, default=DEFAULT_OUTPUT)
     parser.add_argument("--output-report", type=Path, default=DEFAULT_REPORT)
-    parser.add_argument("--hard-example-weight", type=float, default=2.0)
+    parser.add_argument("--hard-example-weight", type=float, default=5.0)
     parser.add_argument("--max-validation-fpr", type=float, default=0.05)
     args = parser.parse_args()
     if args.hard_example_weight <= 0:
@@ -204,8 +207,10 @@ def main():
             "max_validation_fpr_target": args.max_validation_fpr,
         },
         "source_validation": {
-            "baseline": metrics(y_val, base_val_probs, baseline_threshold),
-            "candidate": metrics(y_val, candidate_val_probs, selected_threshold),
+            "baseline_at_0_45": metrics(y_val, base_val_probs, 0.45),
+            "candidate_at_0_45": metrics(y_val, candidate_val_probs, 0.45),
+            "baseline_at_own_threshold": metrics(y_val, base_val_probs, baseline_threshold),
+            "candidate_at_own_threshold": metrics(y_val, candidate_val_probs, selected_threshold),
         },
         "source_test": {
             "baseline_at_0_45": metrics(y_test, baseline_test_probs, 0.45),
