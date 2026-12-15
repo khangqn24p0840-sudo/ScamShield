@@ -135,6 +135,7 @@ TRAIN_EXAMPLES = [
 # The four first benign cases include the user's false-positive probes in sanitized form.
 STRESS_EXAMPLES = [
     ("Em ơi, em truy cập vào link này để xem tài liệu nhé: [LINK_HOC_TAP]", 0, "user-fp-01"),
+    ("Em ơi, em truy cập vào link này để xem tài liệu nhé: https://colab.research.google.com/drive/example", 0, "user-fp-05"),
     ("Em vào link này để làm bài nhé.", 0, "user-fp-02"),
     ("Em mở tài liệu này để làm bài nhé.", 0, "user-fp-03"),
     ("Bạn truy cập Google Drive để xem tài liệu học tập nhé.", 0, "user-fp-04"),
