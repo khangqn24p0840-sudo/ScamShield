@@ -8,6 +8,9 @@ on:
       - "ml/prepare_real_sms_dataset.py"
       - "ml/test_real_sms_dataset.py"
       - "ml/train_tflite_v3.py"
+      - "ml/hard_examples_v3.py"
+      - "ml/train_tflite_v3_hardneg.py"
+      - "ml/test_tflite_v3_hardneg.py"
       - "ml/REAL_SMS_V3_PREP_README.md"
       - ".github/workflows/real-sms-v3-prep.yml"
   workflow_dispatch:
@@ -33,9 +36,11 @@ jobs:
             --output ml/source_data/full_dataset.csv
       - name: Install model dependencies
         run: python -m pip install --upgrade numpy scikit-learn flatbuffers
-      - name: Run unit tests
+      - name: Run data and model regression tests
         working-directory: ml
-        run: python -m unittest test_real_sms_dataset.py -v
+        run: |
+          python -m unittest test_real_sms_dataset.py -v
+          python -m unittest test_tflite_v3_hardneg.py -v
       - name: Prepare privacy-masked grouped splits
         run: |
           python ml/prepare_real_sms_dataset.py \
@@ -65,13 +70,42 @@ jobs:
             --validation-csv ml/processed_real_sms_v3/validation.csv \
             --test-csv ml/processed_real_sms_v3/test.csv \
             --allow-source-labels
-      - name: Upload prepared data and diagnostic candidate
+      - name: Train contrastive hard-negative V3 candidate
+        run: |
+          python ml/train_tflite_v3_hardneg.py \
+            --train-csv ml/processed_real_sms_v3/train.csv \
+            --validation-csv ml/processed_real_sms_v3/validation.csv \
+            --test-csv ml/processed_real_sms_v3/test.csv \
+            --hard-example-weight 2.0
+      - name: Verify hard-negative candidate report
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          report = json.loads(Path("ml/tflite_v3_hardneg_metrics.json").read_text(encoding="utf-8"))
+          assert report["active_model_overwritten"] is False
+          assert report["production_ready"] is False
+          assert report["counts"]["stress_test"] >= 20
+          assert report["stress_test"]["candidate_at_0_45"]["n"] == report["counts"]["stress_test"]
+          print(json.dumps({
+              "source_test": report["source_test"],
+              "stress_test": {
+                  "baseline": report["stress_test"]["baseline_at_0_45"],
+                  "candidate": report["stress_test"]["candidate_at_0_45"],
+                  "candidate_at_own_threshold": report["stress_test"]["candidate_at_own_threshold"],
+              },
+              "thresholds": report["thresholds"],
+          }, ensure_ascii=False, indent=2))
+          PY
+      - name: Upload prepared data and model candidates
         uses: actions/upload-artifact@v4
         with:
           name: ScamShield-TFLite-V3-Real-SMS-Prepared
           path: |
             ml/processed_real_sms_v3/
             ml/tflite_v3_candidate_metrics.json
+            ml/tflite_v3_hardneg_metrics.json
             app/src/main/assets/scam_text_v3_candidate.tflite
+            app/src/main/assets/scam_text_v3_hardneg_candidate.tflite
           if-no-files-found: error
           retention-days: 30
