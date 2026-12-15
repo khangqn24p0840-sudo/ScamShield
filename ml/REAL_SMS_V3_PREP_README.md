@@ -43,3 +43,8 @@ Sau khi đã rà soát và cập nhật label/review_status trong ba CSV:
     python ml/train_tflite_v3.py --train-csv processed_real_sms_v3/train.csv --validation-csv processed_real_sms_v3/validation.csv --test-csv processed_real_sms_v3/test.csv
 
 Test được giữ riêng, không dùng để fit hoặc chọn threshold. TextModel.kt và asset đang dùng không bị sửa.
+
+
+## Baseline chẩn đoán trong GitHub Actions
+
+Workflow tạo thêm một baseline warm-start từ nhãn gốc của nhà phát hành bằng cờ --allow-source-labels. Đây chỉ là bài kiểm tra kỹ thuật cho bài toán rộng spam/scam; report luôn đánh dấu production_ready=false. Không dùng file TFLite này trong APK hoặc làm kết quả chính thức cho bài toán phát hiện lừa đảo.
