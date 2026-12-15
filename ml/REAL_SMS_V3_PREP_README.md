@@ -48,3 +48,23 @@ Test được giữ riêng, không dùng để fit hoặc chọn threshold. Text
 ## Baseline chẩn đoán trong GitHub Actions
 
 Workflow tạo thêm một baseline warm-start từ nhãn gốc của nhà phát hành bằng cờ --allow-source-labels. Đây chỉ là bài kiểm tra kỹ thuật cho bài toán rộng spam/scam; report luôn đánh dấu production_ready=false. Không dùng file TFLite này trong APK hoặc làm kết quả chính thức cho bài toán phát hiện lừa đảo.
+
+
+## Sửa lỗi cảnh báo nhầm với tin nhắn học tập / chia sẻ tài liệu
+
+Các kết quả thử tay cho thấy V3 Diagnostic từng gán điểm cao cho:
+- "Em vào link này để làm bài nhé."
+- "Em mở tài liệu này để làm bài nhé."
+- "Bạn truy cập Google Drive để xem tài liệu học tập nhé."
+
+Đây là lỗi false positive. Không sửa bằng cách hạ/ngẩng ngưỡng đơn thuần, cũng không thêm luật kiểu bỏ qua mọi câu có "link" hoặc "Google Drive".
+
+Pipeline mới bổ sung:
+
+- `hard_examples_v3.py`: cặp ví dụ đối chứng có nội dung tương tự nhưng hành vi khác nhau. Ví dụ chia sẻ tài liệu lớp học được gán 0; giả danh ngân hàng đòi OTP/chuyển tiền/cài ứng dụng qua link được gán 1. Các ví dụ này được đánh dấu synthetic/manual, không gọi là SMS thu thập thực tế.
+- `train_tflite_v3_hardneg.py`: A/B baseline chỉ dùng dữ liệu gốc vs ứng viên có bổ sung hard examples; cùng kiến trúc 4096 chiều hiện tại và warm-start riêng từ asset V1. Hard examples có trọng số giới hạn, và được giữ ngoài source test.
+- `STRESS_EXAMPLES`: bốn câu false positive người dùng đã thử được giữ làm test hồi quy, không đưa vào train.
+- Báo cáo nêu điểm đầu ra, ngưỡng, FPR/F1 trên source test và stress test; có trích xuất top hashed n-gram đóng góp vào logit để hỗ trợ điều tra.
+- Candidate xuất ra `scam_text_v3_hardneg_candidate.tflite`, không ghi đè `scam_text.tflite` hay `scam_text_v3_candidate.tflite`.
+
+Chỉ số trên stress set là kiểm thử tổng hợp có kiểm soát, không phải benchmark thực tế. Không merge vào APK trước khi xem báo cáo A/B và kiểm tra trên tin nhắn thực tế được phép sử dụng.
