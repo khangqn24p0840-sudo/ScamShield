@@ -1,0 +1,64 @@
+name: Prepare real SMS data for TFLite V3
+
+on:
+  pull_request:
+    branches:
+      - ml/tflite-v2-warm-start-2026-12-14
+    paths:
+      - "ml/prepare_real_sms_dataset.py"
+      - "ml/test_real_sms_dataset.py"
+      - "ml/train_tflite_v3.py"
+      - "ml/REAL_SMS_V3_PREP_README.md"
+      - ".github/workflows/real-sms-v3-prep.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  prepare-and-validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Download published source dataset
+        run: |
+          mkdir -p ml/source_data
+          curl --fail --location --retry 3 \
+            "https://raw.githubusercontent.com/trannguyenthaituan251209/vietnamese_sms_dataset/main/full_dataset.csv" \
+            --output ml/source_data/full_dataset.csv
+      - name: Run unit tests
+        working-directory: ml
+        run: python -m unittest test_real_sms_dataset.py -v
+      - name: Prepare privacy-masked grouped splits
+        run: |
+          python ml/prepare_real_sms_dataset.py \
+            --input ml/source_data/full_dataset.csv \
+            --output-dir ml/processed_real_sms_v3
+      - name: Verify split integrity and report
+        run: |
+          python - <<'PY'
+          import csv, json
+          from pathlib import Path
+          root = Path("ml/processed_real_sms_v3")
+          report = json.loads((root / "dataset_audit.json").read_text(encoding="utf-8"))
+          assert report["cross_split_group_leaks"] == 0
+          assert report["human_review_required"] is True
+          assert report["training_asset_replaced"] is False
+          for name in ("train", "validation", "test"):
+              with (root / f"{name}.csv").open(encoding="utf-8-sig") as handle:
+                  rows = list(csv.DictReader(handle))
+              assert rows and {row["label"] for row in rows} == {"0", "1"}
+          print(json.dumps(report, ensure_ascii=False, indent=2))
+          PY
+      - name: Upload prepared data artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ScamShield-TFLite-V3-Real-SMS-Prepared
+          path: ml/processed_real_sms_v3/
+          if-no-files-found: error
+          retention-days: 30
