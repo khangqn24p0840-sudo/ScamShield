@@ -37,11 +37,23 @@ def normalize_for_group(value: str) -> str:
     value = re.sub(r"[^a-z0-9]+", " ", value)
     return " ".join(value.split())
 
+URL_RE = re.compile(r"(?i)\b(?:https?://|www\.)\S+")
+
 def redact_pii(value: str) -> tuple[str, dict[str, int]]:
+    """Mask identifiers but preserve URLs because their domains are fraud signals."""
+    urls = []
+    def hold_url(match):
+        index = len(urls)
+        urls.append(match.group(0))
+        return f"__KEEPURL{index}__"
+
+    value = URL_RE.sub(hold_url, value)
     stats = {"email": 0, "phone": 0, "long_number": 0}
     value, stats["email"] = EMAIL_RE.subn("[EMAIL]", value)
     value, stats["phone"] = VN_PHONE_RE.subn("[PHONE]", value)
     value, stats["long_number"] = LONG_NUMBER_RE.subn("[NUMBER]", value)
+    for index, url in enumerate(urls):
+        value = value.replace(f"__KEEPURL{index}__", url)
     return value, stats
 
 def read_source(path: Path) -> list[dict]:
@@ -273,6 +285,13 @@ def prepare(input_csv: Path, output_dir: Path, seed: int = DEFAULT_SEED,
     if cross_split:
         raise AssertionError(f"Phát hiện {cross_split} nhóm bị rò rỉ giữa các tập.")
 
+    residual_pii = Counter()
+    for row in grouped_records:
+        outside_urls = URL_RE.sub(" ", row["content"])
+        residual_pii["email"] += len(EMAIL_RE.findall(outside_urls))
+        residual_pii["phone"] += len(VN_PHONE_RE.findall(outside_urls))
+        residual_pii["long_number"] += len(LONG_NUMBER_RE.findall(outside_urls))
+
     report = {
         "dataset": "Vietnamese Quality-Assured SMS Scam Dataset",
         "source_url": SOURCE_URL,
@@ -295,6 +314,7 @@ def prepare(input_csv: Path, output_dir: Path, seed: int = DEFAULT_SEED,
             "negative_spotcheck_rows": len(spotcheck),
         },
         "pii_redactions": dict(pii_totals),
+        "pii_residuals_outside_urls": dict(residual_pii),
         "splits": split_report,
         "cross_split_group_leaks": cross_split,
         "human_review_required": True,
