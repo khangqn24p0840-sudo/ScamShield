@@ -68,3 +68,17 @@ Pipeline mới bổ sung:
 - Candidate xuất ra `scam_text_v3_hardneg_candidate.tflite`, không ghi đè `scam_text.tflite` hay `scam_text_v3_candidate.tflite`.
 
 Chỉ số trên stress set là kiểm thử tổng hợp có kiểm soát, không phải benchmark thực tế. Không merge vào APK trước khi xem báo cáo A/B và kiểm tra trên tin nhắn thực tế được phép sử dụng.
+
+
+## Kết quả hard-negative candidate mới nhất
+
+Workflow CI bổ sung 159 hard examples có trọng số 5.0, gồm 92 ví dụ hợp lệ và 67 ví dụ spam/lừa đảo, bên cạnh 2.035 mẫu train từ nguồn. Các câu trong STRESS_EXAMPLES (25 trường hợp) không được đưa vào train.
+
+Ở ngưỡng so sánh 0.45:
+- Source test: baseline F1 0.9051 / FPR 0.027; candidate F1 0.9437 / FPR 0.027.
+- Stress test: baseline FP 11/13 mẫu hợp lệ; candidate FP 0/13, FN 1/12.
+- Năm probe học tập do người dùng cung cấp/đề xuất đều được dự đoán hợp lệ; trường hợp có URL colab.research.google.com có điểm spam/scam 0.298353.
+
+Ngưỡng candidate được chọn trên validation là 0.50. Ở ngưỡng này source test: precision 0.9429, recall 0.9429, F1 0.9429, FPR 0.0216.
+
+Đây là kết quả trên tập SMS nguồn có nhãn gộp và stress suite thủ công, không phải benchmark thực tế đã xác minh cho bài toán lừa đảo thuần. Candidate không được dùng trong APK trước khi có human-reviewed scam-specific labels và đánh giá độc lập.
