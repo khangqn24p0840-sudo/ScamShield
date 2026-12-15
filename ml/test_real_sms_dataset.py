@@ -20,6 +20,11 @@ class RealSmsPreparationTests(unittest.TestCase):
         self.assertEqual(counts["email"], 1)
         self.assertGreaterEqual(counts["phone"] + counts["long_number"], 2)
 
+    def test_numeric_domain_parts_in_urls_are_preserved(self):
+        redacted, _ = redact_pii("Open https://m.123456789.com/path now")
+        self.assertIn("m.123456789.com", redacted)
+        self.assertNotIn("[NUMBER].com", redacted)
+
     def test_exact_dedup(self):
         rows = [
             {"original_content": "Tài khoản của bạn", "source_label": 1},
