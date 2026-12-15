@@ -87,6 +87,14 @@ jobs:
           assert report["production_ready"] is False
           assert report["counts"]["stress_test"] >= 20
           assert report["stress_test"]["candidate_at_0_45"]["n"] == report["counts"]["stress_test"]
+          baseline_stress = report["stress_test"]["baseline_at_0_45"]
+          candidate_stress = report["stress_test"]["candidate_at_0_45"]
+          assert candidate_stress["fp"] < baseline_stress["fp"], "Hard-negative candidate did not reduce stress-test false positives."
+          assert candidate_stress["fpr"] <= baseline_stress["fpr"]
+          assert report["source_test"]["candidate_at_0_45"]["fpr"] <= report["source_test"]["baseline_at_0_45"]["fpr"]
+          user_cases = [case for case in report["stress_test"]["cases"] if case["case_id"].startswith("user-fp-")]
+          assert len(user_cases) >= 5
+          assert all(case["predicted_label"] == 0 for case in user_cases), "A user-provided educational-link probe is still classified as spam/scam."
           print(json.dumps({
               "source_test": report["source_test"],
               "stress_test": {
