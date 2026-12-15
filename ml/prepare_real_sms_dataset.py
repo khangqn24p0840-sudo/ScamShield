@@ -13,9 +13,9 @@ SOURCE_LICENSE = "CC BY 4.0 (as stated by publisher)"
 SOURCE_LABEL_SEMANTICS = "0=legitimate, 1=spam_or_scam"
 DEFAULT_SEED = 20261215
 DEFAULT_JACCARD = 0.85
-EMAIL_RE = re.compile(r"(?i)\\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}\\b")
-VN_PHONE_RE = re.compile(r"(?<!\\d)(?:\\+?84|0)(?:[\\s().-]*\\d){8,10}(?!\\d)")
-LONG_NUMBER_RE = re.compile(r"(?<!\\d)\\d{9,16}(?!\\d)")
+EMAIL_RE = re.compile(r"(?i)\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b")
+VN_PHONE_RE = re.compile(r"(?<!\d)(?:\+?84|0)(?:[\s().-]*\d){8,10}(?!\d)")
+LONG_NUMBER_RE = re.compile(r"(?<!\d)\d{9,16}(?!\d)")
 TOKEN_RE = re.compile(r"[a-z0-9]+")
 
 def strip_accents(value: str) -> str:
@@ -25,8 +25,8 @@ def strip_accents(value: str) -> str:
 
 def normalize_for_group(value: str) -> str:
     value = strip_accents(value)
-    value = re.sub(r"https?://\\S+|www\\.\\S+", " url ", value)
-    value = re.sub(r"\\b\\d+\\b", " num ", value)
+    value = re.sub(r"https?://\S+|www\.\S+", " url ", value)
+    value = re.sub(r"\b\d+\b", " num ", value)
     value = re.sub(r"[^a-z0-9]+", " ", value)
     return " ".join(value.split())
 
@@ -42,7 +42,7 @@ def read_source(path: Path) -> list[dict]:
         reader = csv.DictReader(handle)
         if not reader.fieldnames:
             raise ValueError("CSV nguồn không có header.")
-        fields = {name.lstrip("\\ufeff").strip(): name for name in reader.fieldnames}
+        fields = {name.lstrip("\ufeff").strip(): name for name in reader.fieldnames}
         required = {"message_id", "date", "message", "label"}
         missing = required - fields.keys()
         if missing:
@@ -132,7 +132,7 @@ def group_near_duplicates(records: list[dict], threshold: float = DEFAULT_JACCAR
     return list(components.values())
 
 def stable_group_id(rows: list[dict]) -> str:
-    basis = "\\n".join(sorted(row["_dedupe_key"] for row in rows))
+    basis = "\n".join(sorted(row["_dedupe_key"] for row in rows))
     return "sms-" + hashlib.sha256(basis.encode("utf-8")).hexdigest()[:16]
 
 def assign_group_splits(records: list[dict], seed: int = DEFAULT_SEED) -> dict[str, str]:
@@ -296,8 +296,8 @@ def prepare(input_csv: Path, output_dir: Path, seed: int = DEFAULT_SEED,
         json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8"
     )
     (output_dir / "SOURCE_ATTRIBUTION.txt").write_text(
-        f"Source: {SOURCE_URL}\\nLicense: {SOURCE_LICENSE}\\n"
-        "Source labels retained. Label 1 means spam/scam, not necessarily fraud.\\n",
+        f"Source: {SOURCE_URL}\nLicense: {SOURCE_LICENSE}\n"
+        "Source labels retained. Label 1 means spam/scam, not necessarily fraud.\n",
         encoding="utf-8"
     )
     return report
