@@ -76,7 +76,7 @@ jobs:
             --train-csv ml/processed_real_sms_v3/train.csv \
             --validation-csv ml/processed_real_sms_v3/validation.csv \
             --test-csv ml/processed_real_sms_v3/test.csv \
-            --hard-example-weight 2.0
+            --hard-example-weight 5.0
       - name: Verify hard-negative candidate report
         run: |
           python - <<'PY'
