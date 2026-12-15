@@ -21,7 +21,7 @@ class V3HardExampleTests(unittest.TestCase):
 
     def test_expected_labels_for_contrast_examples(self):
         by_id = {row[2]: row for row in hard_examples_v3.STRESS_EXAMPLES}
-        for case_id in ("user-fp-01", "user-fp-02", "user-fp-03", "user-fp-04",
+        for case_id in ("user-fp-01", "user-fp-02", "user-fp-03", "user-fp-04", "user-fp-05",
                         "stress-benign-01", "stress-benign-08"):
             self.assertEqual(by_id[case_id][1], 0)
         for case_id in ("stress-scam-01", "stress-scam-12"):
