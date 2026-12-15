@@ -23,7 +23,14 @@ def strip_accents(value: str) -> str:
     value = "".join(ch for ch in value if unicodedata.category(ch) != "Mn")
     return value.replace("đ", "d")
 
+def normalize_exact(value: str) -> str:
+    """Exact-text normalization keeps URL and numeric differences intact."""
+    value = strip_accents(value)
+    value = re.sub(r"[^a-z0-9]+", " ", value)
+    return " ".join(value.split())
+
 def normalize_for_group(value: str) -> str:
+    """Near-duplicate normalization intentionally ignores URLs and numeric IDs."""
     value = strip_accents(value)
     value = re.sub(r"https?://\S+|www\.\S+", " url ", value)
     value = re.sub(r"\b\d+\b", " num ", value)
@@ -85,12 +92,13 @@ def deduplicate_exact(raw_rows: list[dict]) -> tuple[list[dict], int]:
     by_key = {}
     duplicates_removed = 0
     for row in raw_rows:
-        key = normalize_for_group(row["original_content"])
+        key = normalize_exact(row["original_content"])
         if not key:
             continue
         if key not in by_key:
             item = dict(row)
             item["_dedupe_key"] = key
+            item["_group_key"] = normalize_for_group(row["original_content"])
             item["_source_labels"] = {row["source_label"]}
             item["_raw_count"] = 1
             by_key[key] = item
@@ -104,7 +112,7 @@ def deduplicate_exact(raw_rows: list[dict]) -> tuple[list[dict], int]:
 def group_near_duplicates(records: list[dict], threshold: float = DEFAULT_JACCARD) -> list[list[int]]:
     if not 0 < threshold <= 1:
         raise ValueError("Jaccard threshold phải nằm trong (0, 1].")
-    token_sets = [set(TOKEN_RE.findall(row["_dedupe_key"])) for row in records]
+    token_sets = [set(TOKEN_RE.findall(row.get("_group_key", row["_dedupe_key"]))) for row in records]
     uf = UnionFind(len(records))
     postings = defaultdict(set)
     for index, tokens in enumerate(token_sets):
@@ -132,7 +140,7 @@ def group_near_duplicates(records: list[dict], threshold: float = DEFAULT_JACCAR
     return list(components.values())
 
 def stable_group_id(rows: list[dict]) -> str:
-    basis = "\n".join(sorted(row["_dedupe_key"] for row in rows))
+    basis = "\n".join(sorted(row.get("_group_key", row["_dedupe_key"]) for row in rows))
     return "sms-" + hashlib.sha256(basis.encode("utf-8")).hexdigest()[:16]
 
 def assign_group_splits(records: list[dict], seed: int = DEFAULT_SEED) -> dict[str, str]:
