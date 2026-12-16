@@ -12,7 +12,7 @@ import android.graphics.Bitmap
 import android.graphics.PixelFormat
 import android.hardware.display.DisplayManager
 import android.hardware.display.VirtualDisplay
-import android.media.Image
+import android.media.Image as MediaImage
 import android.media.ImageReader
 import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
@@ -510,7 +510,7 @@ class FloatingRobotService : Service() {
         }, 5_000L)
     }
 
-    private fun imageToBitmap(image: Image): Bitmap {
+    private fun imageToBitmap(image: MediaImage): Bitmap {
         val plane = image.planes[0]
         val pixelStride = plane.pixelStride
         val rowPadding = plane.rowStride - pixelStride * image.width
