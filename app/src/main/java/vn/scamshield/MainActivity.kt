@@ -5,6 +5,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -25,6 +26,7 @@ class MainActivity : ComponentActivity() {
     private var continueSetupAfterRole = false
     private var continueSetupAfterLegacyCallPerms = false
     private var pendingAutoListenStart = false
+    private var pendingRobotStartAfterOverlay = false
     private val roleL = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         tick++
         if (continueSetupAfterRole) {
@@ -48,6 +50,25 @@ class MainActivity : ComponentActivity() {
     private val videoPicker = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) analyzeVideo(uri)
     }
+
+    private val robotCaptureL = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        if (result.resultCode == RESULT_OK && result.data != null) {
+            if (FaceBus.running) {
+                android.widget.Toast.makeText(this, "Hãy dừng phân tích video call trước khi bật robot nổi.", android.widget.Toast.LENGTH_LONG).show()
+            } else {
+                val start = Intent(this, FloatingRobotService::class.java).apply {
+                    action = FloatingRobotService.ACTION_START
+                    putExtra(FloatingRobotService.EXTRA_RESULT_CODE, result.resultCode)
+                    putExtra(FloatingRobotService.EXTRA_RESULT_DATA, result.data)
+                }
+                androidx.core.content.ContextCompat.startForegroundService(this, start)
+            }
+        } else {
+            android.widget.Toast.makeText(this, "Bạn chưa cấp quyền chụp màn hình cho robot nổi.", android.widget.Toast.LENGTH_LONG).show()
+        }
+        tick++
+    }
+
 
     /** Lấy tối đa 8 khung hình đại diện; chỉ gửi các khung đã nén, không gửi toàn bộ video hay âm thanh. */
     private fun analyzeVideo(uri: android.net.Uri) {
@@ -169,7 +190,15 @@ class MainActivity : ComponentActivity() {
             },
             pickImage = { picker.launch("image/*") },
             pickVideo = { videoPicker.launch("video/*") },
-            startFace = { captureL.launch(getSystemService(android.media.projection.MediaProjectionManager::class.java).createScreenCaptureIntent()) },
+            startFace = {
+                if (FloatingRobotService.running) {
+                    android.widget.Toast.makeText(this, "Hãy tắt robot nổi trước khi bật phân tích video call.", android.widget.Toast.LENGTH_LONG).show()
+                } else {
+                    captureL.launch(getSystemService(android.media.projection.MediaProjectionManager::class.java).createScreenCaptureIntent())
+                }
+            },
+            floatingRobotOn = { FloatingRobotService.running },
+            toggleFloatingRobot = { toggleFloatingRobot() },
             stopFace = { stopService(Intent(this, ScreenFaceService::class.java)); FaceBus.running = false },
             openOverlay = { startActivity(Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION, android.net.Uri.parse("package:$packageName"))) },
             openSocial = { startActivity(Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) },
@@ -211,6 +240,14 @@ class MainActivity : ComponentActivity() {
         ) {
             startAutoCallListen()
         }
+        if (pendingRobotStartAfterOverlay) {
+            pendingRobotStartAfterOverlay = false
+            if (Settings.canDrawOverlays(this)) {
+                requestRobotProjectionConsent()
+            } else {
+                android.widget.Toast.makeText(this, "Chưa cấp quyền hiển thị cửa sổ nổi.", android.widget.Toast.LENGTH_LONG).show()
+            }
+        }
     }
 
     private val recL = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
@@ -232,6 +269,33 @@ class MainActivity : ComponentActivity() {
         } else if (!pendingAutoListenStart) {
             android.widget.Toast.makeText(this, "Cần cấp quyền micro và trạng thái cuộc gọi để tự dừng khi cuộc gọi kết thúc.", android.widget.Toast.LENGTH_LONG).show()
         }
+    }
+
+    private fun toggleFloatingRobot() {
+        if (FloatingRobotService.running) {
+            FloatingRobotService.requestStop(this)
+            tick++
+            return
+        }
+        if (FaceBus.running) {
+            android.widget.Toast.makeText(this, "Hãy dừng phân tích video call trước khi bật robot nổi.", android.widget.Toast.LENGTH_LONG).show()
+            return
+        }
+        if (!Settings.canDrawOverlays(this)) {
+            pendingRobotStartAfterOverlay = true
+            startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, android.net.Uri.parse("package:$packageName")))
+            return
+        }
+        requestRobotProjectionConsent()
+    }
+
+    private fun requestRobotProjectionConsent() {
+        if (FaceBus.running) {
+            android.widget.Toast.makeText(this, "Một phiên chụp màn hình khác đang hoạt động.", android.widget.Toast.LENGTH_LONG).show()
+            return
+        }
+        val manager = getSystemService(android.media.projection.MediaProjectionManager::class.java)
+        robotCaptureL.launch(manager.createScreenCaptureIntent())
     }
 
     private fun startListen() {

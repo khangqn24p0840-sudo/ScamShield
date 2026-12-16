@@ -189,6 +189,31 @@ import kotlinx.coroutines.delay
             AnimatedVisibilityV2(ov, sc, h)
         }
         CardX {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                IconBadge(Icons.Rounded.SmartToy, C.Violet)
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text("Robot nổi phân tích nhanh", color = C.Text, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                    Text(
+                        if (h.floatingRobotOn()) "Đang bật · chạm robot để mở ba chức năng."
+                        else "Chụp một khung hình chỉ khi bạn bấm nút; không đọc cây giao diện bằng Trợ năng.",
+                        color = C.Sub, fontSize = 11.sp, lineHeight = 15.sp
+                    )
+                }
+                StatusPill(h.floatingRobotOn())
+            }
+            Text(
+                "Tin nhắn được nhận dạng và chấm điểm ngay trên máy. Chỉ chức năng Phân tích ảnh mới gửi ảnh chụp lên máy chủ; URL chỉ gửi VirusTotal nếu bạn đã bật đồng ý riêng và đăng nhập.",
+                color = C.Sub, fontSize = 11.sp, lineHeight = 15.sp
+            )
+            GoldButton(
+                if (h.floatingRobotOn()) "Tắt robot nổi" else "Bật robot nổi",
+                leading = Icons.Rounded.SmartToy
+            ) {
+                h.toggleFloatingRobot()
+                rev++
+            }
+        }
+        CardX {
             Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("Chặn mọi số nước ngoài", color = C.Text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)

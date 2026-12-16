@@ -56,6 +56,7 @@ class Hooks(
     val pickImage: () -> Unit,
     val pickVideo: () -> Unit,
     val startFace: () -> Unit, val stopFace: () -> Unit,
+    val floatingRobotOn: () -> Boolean, val toggleFloatingRobot: () -> Unit,
     val openOverlay: () -> Unit, val openSocial: () -> Unit,
     val aiMsg: () -> String, val setAiMsg: (String) -> Unit
 )
