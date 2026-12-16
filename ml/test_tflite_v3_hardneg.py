@@ -29,3 +29,10 @@ class V3HardExampleTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+    def test_call_otp_pressure_case_is_held_out_positive(self):
+        train_texts = {row[0] for row in hard_examples_v3.TRAIN_EXAMPLES}
+        by_id = {row[2]: row for row in hard_examples_v3.STRESS_EXAMPLES}
+        self.assertIn("stress-scam-11", by_id)
+        self.assertEqual(by_id["stress-scam-11"][1], 1)
+        self.assertNotIn(by_id["stress-scam-11"][0], train_texts)
