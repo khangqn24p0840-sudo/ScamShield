@@ -1,0 +1,121 @@
+name: Prepare real SMS data for TFLite V3
+
+on:
+  pull_request:
+    branches:
+      - ml/tflite-v2-warm-start-2026-12-14
+    paths:
+      - "ml/prepare_real_sms_dataset.py"
+      - "ml/test_real_sms_dataset.py"
+      - "ml/train_tflite_v3.py"
+      - "ml/hard_examples_v3.py"
+      - "ml/train_tflite_v3_hardneg.py"
+      - "ml/test_tflite_v3_hardneg.py"
+      - "ml/REAL_SMS_V3_PREP_README.md"
+      - ".github/workflows/real-sms-v3-prep.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  prepare-and-validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Download published source dataset
+        run: |
+          mkdir -p ml/source_data
+          curl --fail --location --retry 3 \
+            "https://raw.githubusercontent.com/trannguyenthaituan251209/vietnamese_sms_dataset/main/full_dataset.csv" \
+            --output ml/source_data/full_dataset.csv
+      - name: Install model dependencies
+        run: python -m pip install --upgrade numpy scikit-learn flatbuffers
+      - name: Run data and model regression tests
+        working-directory: ml
+        run: |
+          python -m unittest test_real_sms_dataset.py -v
+          python -m unittest test_tflite_v3_hardneg.py -v
+      - name: Prepare privacy-masked grouped splits
+        run: |
+          python ml/prepare_real_sms_dataset.py \
+            --input ml/source_data/full_dataset.csv \
+            --output-dir ml/processed_real_sms_v3
+      - name: Verify split integrity and privacy report
+        run: |
+          python - <<'PY'
+          import csv, json
+          from pathlib import Path
+          root = Path("ml/processed_real_sms_v3")
+          report = json.loads((root / "dataset_audit.json").read_text(encoding="utf-8"))
+          assert report["cross_split_group_leaks"] == 0
+          assert report["human_review_required"] is True
+          assert report["training_asset_replaced"] is False
+          assert sum(report["pii_residuals_outside_urls"].values()) == 0
+          for name in ("train", "validation", "test"):
+              with (root / f"{name}.csv").open(encoding="utf-8-sig") as handle:
+                  rows = list(csv.DictReader(handle))
+              assert rows and {row["label"] for row in rows} == {"0", "1"}
+          print(json.dumps(report, ensure_ascii=False, indent=2))
+          PY
+      - name: Train diagnostic baseline with source spam/scam labels
+        run: |
+          python ml/train_tflite_v3.py \
+            --train-csv ml/processed_real_sms_v3/train.csv \
+            --validation-csv ml/processed_real_sms_v3/validation.csv \
+            --test-csv ml/processed_real_sms_v3/test.csv \
+            --allow-source-labels
+      - name: Train contrastive hard-negative V3 candidate
+        run: |
+          python ml/train_tflite_v3_hardneg.py \
+            --train-csv ml/processed_real_sms_v3/train.csv \
+            --validation-csv ml/processed_real_sms_v3/validation.csv \
+            --test-csv ml/processed_real_sms_v3/test.csv \
+            --hard-example-weight 5.0
+      - name: Verify hard-negative candidate report
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          report = json.loads(Path("ml/tflite_v3_hardneg_metrics.json").read_text(encoding="utf-8"))
+          assert report["active_model_overwritten"] is False
+          assert report["production_ready"] is False
+          assert report["counts"]["stress_test"] >= 20
+          assert report["stress_test"]["candidate_at_0_45"]["n"] == report["counts"]["stress_test"]
+          baseline_stress = report["stress_test"]["baseline_at_0_45"]
+          candidate_stress = report["stress_test"]["candidate_at_0_45"]
+          assert candidate_stress["fp"] < baseline_stress["fp"], "Hard-negative candidate did not reduce stress-test false positives."
+          assert candidate_stress["fpr"] <= baseline_stress["fpr"]
+          assert report["source_test"]["candidate_at_0_45"]["fpr"] <= report["source_test"]["baseline_at_0_45"]["fpr"]
+          user_cases = [case for case in report["stress_test"]["cases"] if case["case_id"].startswith("user-fp-")]
+          assert len(user_cases) >= 5
+          assert all(case["predicted_label"] == 0 for case in user_cases), "A user-provided educational-link probe is still classified as spam/scam."
+          call_case = next((case for case in report["stress_test"]["cases"] if case["case_id"] == "stress-scam-11"), None)
+          assert call_case is not None and call_case["predicted_label"] == 1, "The call asking for an authentication code while preventing hang-up must be classified as spam/scam by the candidate."
+          print(json.dumps({
+              "source_test": report["source_test"],
+              "stress_test": {
+                  "baseline": report["stress_test"]["baseline_at_0_45"],
+                  "candidate": report["stress_test"]["candidate_at_0_45"],
+                  "candidate_at_own_threshold": report["stress_test"]["candidate_at_own_threshold"],
+              },
+              "thresholds": report["thresholds"],
+          }, ensure_ascii=False, indent=2))
+          PY
+      - name: Upload prepared data and model candidates
+        uses: actions/upload-artifact@v4
+        with:
+          name: ScamShield-TFLite-V3-Real-SMS-Prepared
+          path: |
+            ml/processed_real_sms_v3/
+            ml/tflite_v3_candidate_metrics.json
+            ml/tflite_v3_hardneg_metrics.json
+            app/src/main/assets/scam_text_v3_candidate.tflite
+            app/src/main/assets/scam_text_v3_hardneg_candidate.tflite
+          if-no-files-found: error
+          retention-days: 30
