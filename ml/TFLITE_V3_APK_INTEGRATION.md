@@ -1,6 +1,7 @@
 # Tích hợp TFLite V3 hard-negative vào APK
 
 Ngày tích hợp: 2026-12-16  
+APK: ScamShield 4.20 (versionCode 25)  
 Asset đang được TextModel.kt nạp: app/src/main/assets/scam_text.tflite  
 Phiên bản: ScamShield TFLite V3 hard-negative candidate  
 SHA-256: 826bc4902b6a438d323d2008cec811b7f0a289ae24d0bcd82cfa3b0d8522f7b9  
