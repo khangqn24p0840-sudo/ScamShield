@@ -2,7 +2,7 @@ name: Build APK
 
 on:
   push:
-    branches: [main, thu-nghiem, experiment/ai-only-message-alerts, feature/floating-trust-call-listen]
+    branches: [main, thu-nghiem, experiment/ai-only-message-alerts, feature/floating-trust-call-listen, ml/tflite-v2-warm-start-2026-12-14]
   pull_request:
     branches: [main, experiment/ai-only-message-alerts, feature/floating-trust-call-listen]
   workflow_dispatch:
@@ -52,6 +52,20 @@ jobs:
           else
             echo "::warning:: scamshield_robot.riv has not been exported and committed yet. APK will use the Compose fallback mascot."
           fi
+
+      - name: Verify active ScamShield TFLite V3 model
+        run: |
+          python - <<'PY'
+          import hashlib
+          from pathlib import Path
+          model = Path("app/src/main/assets/scam_text.tflite").read_bytes()
+          digest = hashlib.sha256(model).hexdigest()
+          expected = "826bc4902b6a438d323d2008cec811b7f0a289ae24d0bcd82cfa3b0d8522f7b9"
+          assert model[:4] == b"\\x1c\\x00\\x00\\x00" or model[4:8] == b"TFL3", "Không phải TFLite model hợp lệ"
+          assert len(model) == 17028, f"Kích thước model không khớp: {len(model)}"
+          assert digest == expected, f"Sai model V3: {digest}"
+          print(f"ScamShield TFLite V3 OK: {len(model)} bytes, SHA-256={digest}")
+          PY
 
       - name: Verify Android project files
         run: |
