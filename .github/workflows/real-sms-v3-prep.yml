@@ -95,6 +95,8 @@ jobs:
           user_cases = [case for case in report["stress_test"]["cases"] if case["case_id"].startswith("user-fp-")]
           assert len(user_cases) >= 5
           assert all(case["predicted_label"] == 0 for case in user_cases), "A user-provided educational-link probe is still classified as spam/scam."
+          call_case = next((case for case in report["stress_test"]["cases"] if case["case_id"] == "stress-scam-11"), None)
+          assert call_case is not None and call_case["predicted_label"] == 1, "The call asking for an authentication code while preventing hang-up must be classified as spam/scam by the candidate."
           print(json.dumps({
               "source_test": report["source_test"],
               "stress_test": {
