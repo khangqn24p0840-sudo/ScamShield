@@ -174,6 +174,9 @@ TRAIN_EXAMPLES = [
     ("Trang https://nhan-tien-ho-tro.com yêu cầu nhập mật khẩu và OTP để giải ngân tiền hỗ trợ.", 1, "scam-com-grant-01"),
     ("Website https://xacthuc-thuebao.com giả danh nhà mạng, yêu cầu ảnh giấy tờ và mã OTP.", 1, "scam-com-carrier-01"),
     ("Người gọi gửi link https://kiemtra-giaodich.com và yêu cầu bật chia sẻ màn hình để hoàn tiền.", 1, "scam-com-remote-01"),
+    ("Người gọi yêu cầu đọc mã xác thực để xác nhận giao dịch và nói không được tắt máy.", 1, "scam-call-otp-pressure-01"),
+    ("Cuộc gọi giả danh ngân hàng yêu cầu đọc mã xác thực để tránh tài khoản bị khóa.", 1, "scam-call-otp-pressure-01"),
+    ("Họ nói phải đọc mã xác thực ngay trong cuộc gọi để giữ giao dịch, không được ngắt máy.", 1, "scam-call-otp-pressure-01"),
 
 ]
 
