@@ -23,13 +23,16 @@ object ScamDetector {
         Regex("""\b(?:ke\s+lai|cau\s+chuyen|truong\s+hop|tinh\s+huong)\b.{0,100}\b(?:toi|minh|em|anh|nguoi than)\b.{0,40}\b(?:bi\s+lua|lua\s+dao|mat tien|bi yeu cau)\b"""),
         Regex("""\b(?:hom qua|hoi truoc|truoc day|luc do|khi do|lan truoc|hoi do)\b.{0,120}\b(?:nguoi do|ho|ke lua dao|doi tuong|yeu cau toi|bao toi|nhan tin toi|goi toi|cung cap otp)\b"""),
         Regex("""\b(?:nguoi do|ho|ke lua dao|doi tuong|nguoi goi)\b.{0,50}\b(?:da\s+)?(?:bao|noi|yeu cau|huong dan|nhan tin|goi)\b.{0,60}\btoi\b"""),
-        Regex("""\btoi\s+(?:da\s+)?(?:chuyen|gui|cung cap|nhap)\s+(?:tien|ma|otp|thong tin)\b""")
+        Regex("""\btoi\s+(?:da\s+)?(?:chuyen|gui|cung cap|nhap)\s+(?:tien|ma|otp|thong tin)\b"""),
+        // Colloquial retelling: "họ kêu t/tui truy cập link rồi chuyển mã OTP".
+        // A third-party instruction reported by the speaker is not an instruction to the reader.
+        Regex("""\b(?:ho|nguoi do|nguoi ay|nguoi ta|ben kia|ben do|no|doi tuong)\b.{0,80}\b(?:keu|bao|noi|yeu cau|huong dan|dan|nhan|nhan tin|goi)\b.{0,80}\b(?:toi|minh|em|anh|chi|tui|t|m)\b.{0,220}\b(?:truy cap|vao link|bam link|duong dan|otp|xac thuc|chuyen|nhap|gui)\b""")
     )
 
     // Ignore commands contained in a clearly reported past statement such as
     // "người đó nhắn: em hãy gửi mã OTP"; a separate later request is still checked.
     private val reportedSpeech = Regex(
-        """\b(?:ho|nguoi do|ke lua dao|doi tuong|nguoi goi|so dien thoai do)\b.{0,100}\b(?:bao|noi|yeu cau|huong dan|nhan|nhan tin|goi)\b.{0,160}(?=[.!?;,\n]|$)"""
+        """\b(?:ho|nguoi do|nguoi ay|nguoi ta|ben kia|ben do|no|ke lua dao|doi tuong|nguoi goi|so dien thoai do)\b.{0,100}\b(?:keu|bao|noi|yeu cau|huong dan|dan|nhan|nhan tin|goi)\b.{0,180}\b(?:toi|minh|em|anh|chi|tui|t|m)\b.{0,220}(?=[.!?;,\n]|$)"""
     )
     private val reportedPastCause = Regex(
         """(?:\b(?:toi|minh|em|anh)\b.{0,60}\b(?:bi lua|lua dao)\b.{0,40}\b(?:khi|vi|do|sau khi)\b.{0,120}|\btoi\s+da\s+(?:chuyen|gui|cung cap|nhap)\b.{0,100})(?=[.!?;,\n]|$)"""
@@ -57,6 +60,7 @@ object ScamDetector {
      */
     fun analyzeConversation(text: String): Result {
         val normalized = norm(text)
+        val normalizedFlat = normalized.replace(Regex("\\s+"), " ").trim()
         // Avoid warning on an explicit first-person retelling of a past scam.
         // This filter affects chat/conversation analysis only; live-call analysis
         // still uses analyze() directly and keeps its immediate safety checks.
@@ -92,20 +96,20 @@ object ScamDetector {
         // A legitimate booking or a deposit alone is not enough to trigger this rule.
         val travelBooking = Regex(
             """\b(?:tour|du lich|combo|ve may bay|ve xe|khach san|resort|dat phong|dat cho|giu ma dat cho|lich trinh|3n2d|nghi duong)\b"""
-        ).containsMatchIn(normalized)
+        ).containsMatchIn(normalizedFlat)
         val scarcityPressure = Regex(
-            """chi con.{0,45}(?:suat|cho|ve|phong)|\b\d+\s+(?:suat|ve|phong|cho)\s+(?:cuoi|cuoi cung)\b|suat cuoi|chot nhanh|giu (?:suat|cho|ve)|trong ngay hom nay"""
-        ).containsMatchIn(normalized)
+            """(?:chi\s+)?con.{0,60}(?:suat|cho|ve|phong)|\b(?:\d+|mot|hai|ba|bon|nam|sau|bay|tam|chin|muoi)\s+(?:suat|ve|phong|cho)\b.{0,40}(?:cuoi|cuoi cung)|suat.{0,35}cuoi|chot nhanh|giu (?:suat|cho|ve)|trong ngay hom nay"""
+        ).containsMatchIn(normalizedFlat)
         val advancePayment = Regex(
             """dat coc|coc truoc|chuyen khoan.{0,80}(?:coc|giu suat|dat cho|50\s*%)|50\s*%.{0,35}(?:coc|chuyen khoan)|thanh toan truoc|phi giu cho"""
-        ).containsMatchIn(normalized)
+        ).containsMatchIn(normalizedFlat)
         val bankAccount = Regex(
             """\bstk\s*:?\s*\d{6,}|so tai khoan|mb\s*bank|vietcombank|techcombank|bidv|vietinbank|agribank"""
-        ).containsMatchIn(normalized)
-        val hasLink = Regex("""https?://|www\.""").containsMatchIn(normalized)
+        ).containsMatchIn(normalizedFlat)
+        val hasLink = Regex("""https?://|www\.""").containsMatchIn(normalizedFlat)
         val paymentConfirmation = Regex(
             """xac nhan.{0,90}(?:thanh toan|chuyen khoan|thong tin)|(?:thanh toan|chuyen khoan).{0,90}xac nhan"""
-        ).containsMatchIn(normalized)
+        ).containsMatchIn(normalizedFlat)
 
         val bookingFunnelScore = when {
             travelBooking && scarcityPressure && advancePayment && bankAccount && hasLink && paymentConfirmation -> 82

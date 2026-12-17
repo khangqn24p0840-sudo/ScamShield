@@ -134,7 +134,7 @@ import kotlinx.coroutines.delay
         Text("Dán nội dung tin nhắn, lời thoại hoặc link nghi ngờ. Phân tích nhanh chạy ngay trong máy, không gửi đi đâu.",
             fontSize = 13.sp, color = C.Sub, lineHeight = 18.sp)
         OutlinedTextField(text, { text = it }, Modifier.fillMaxWidth(), placeholder = { Text("Dán nội dung nghi ngờ vào đây…") }, minLines = 4)
-        GoldButton("Phân tích nhanh (trong máy)", enabled = text.isNotBlank(), leading = Icons.Rounded.Bolt) { res = ScamDetector.analyze(text) }
+        GoldButton("Phân tích nhanh (trong máy)", enabled = text.isNotBlank(), leading = Icons.Rounded.Bolt) { res = ScamDetector.analyzeConversation(text) }
         res?.let { ResultCard(it) }
         GhostButton("Phân tích sâu bằng AI (cần đăng nhập)", leading = Icons.Rounded.Psychology) { open("ai") }
     }

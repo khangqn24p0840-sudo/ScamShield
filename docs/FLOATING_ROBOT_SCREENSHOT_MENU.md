@@ -23,3 +23,11 @@
 ## Phiên bản
 
 ScamShield 4.21 (versionCode 26). Build kiểm tra qua GitHub Actions trước khi merge.
+
+## Cập nhật nhận diện hội thoại và góp ý cảnh báo
+
+- Phân tích nhập thủ công và nút Tin nhắn nhanh sử dụng `ScamDetector.analyzeConversation`, không chỉ chấm điểm từng câu riêng.
+- Nhận diện lời kể khẩu ngữ như "họ kêu t truy cập link rồi chuyển mã OTP", đồng thời vẫn kiểm tra yêu cầu hành động mới nằm ngoài phần lời kể.
+- Thêm bộ kiểm thử biến thể cho tour/đặt cọc/giữ chỗ/chuyển khoản/tài khoản/link và kiểm thử câu kể lại OTP.
+- Cảnh báo do robot tạo có hai nút góp ý **Đúng** và **Không đúng**. Phản hồi chỉ lưu metadata (event ID, nhóm cảnh báo, mức tin cậy, lựa chọn, thời điểm) trên thiết bị. Không lưu ảnh, OCR transcript hay tin nhắn gốc.
+- Góp ý không tự thay đổi model, ngưỡng hoặc dữ liệu huấn luyện. Mẫu chỉ được đưa vào quy trình đánh giá/huấn luyện ngoại tuyến sau khi có bằng chứng riêng, đồng ý lưu nội dung, rà soát nhãn và kiểm tra quyền riêng tư.

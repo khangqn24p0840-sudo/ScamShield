@@ -536,7 +536,14 @@ class FloatingRobotService : Service() {
         updateNotification(outcome.shortStatus)
         if (outcome.riskLevel > 0) {
             Store.log(this, outcome.riskLevel, outcome.title, outcome.details)
-            Notifier.show(this, outcome.title, outcome.details)
+            Notifier.show(
+                this,
+                outcome.title,
+                outcome.details,
+                feedbackEventId = AppChatMonitor.newEventId(),
+                feedbackCategory = "FLOATING_ROBOT_SCREENSHOT",
+                feedbackConfidence = if (outcome.riskLevel >= 2) "HIGH" else "MEDIUM"
+            )
             Alerter.fire(this, outcome.riskLevel)
         } else {
             Toast.makeText(this, outcome.title + "\n" + outcome.details, Toast.LENGTH_LONG).show()

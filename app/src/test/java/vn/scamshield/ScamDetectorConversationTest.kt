@@ -26,6 +26,59 @@ class ScamDetectorConversationTest {
     }
 
     @Test
+    fun treatsColloquialQuotedOtpInstructionAsRetellingNotAnActiveScamRequest() {
+        val variants = listOf(
+            "Họ kêu t truy cập cái link xong rồi chuyển cái mã OTP chi đó",
+            "Người ta bảo tui bấm đường dẫn rồi nhập mã OTP, nghe kỳ quá.",
+            "Nó nhắn là t phải vào link rồi cung cấp mã OTP.",
+            "Bên kia kêu mình truy cập liên kết, sau đó gửi mã xác thực."
+        )
+
+        variants.forEach { phrase ->
+            val result = ScamDetector.analyzeConversation(phrase)
+            assertEquals("Retelling must not be treated as a direct scam request: $phrase", 0, result.score)
+        }
+    }
+
+    @Test
+    fun stillFlagsANewDirectOtpRequestAfterAReportedStory() {
+        val transcript = """
+            Họ kêu t truy cập cái link xong rồi chuyển cái mã OTP chi đó.
+            Bây giờ em gửi mã OTP cho anh để xác nhận ngay.
+        """.trimIndent()
+
+        val result = ScamDetector.analyzeConversation(transcript)
+
+        assertTrue("A separate current request must still alert: score=${result.score}", result.level >= 1)
+    }
+
+    @Test
+    fun recognizesTravelDepositVariantsAcrossDifferentWording() {
+        val variants = listOf(
+            """
+                Bên em còn đúng hai suất tour Đà Lạt cuối cùng.
+                Anh chuyển trước 50% tiền cọc vào STK 1234567890 tại MB Bank để giữ chỗ.
+                Sau đó bấm https://booking-example.test để xác nhận thanh toán.
+            """.trimIndent(),
+            """
+                Combo nghỉ dưỡng chỉ còn 2 phòng hôm nay, chị chốt nhanh giúp em.
+                Muốn giữ phòng thì thanh toán cọc trước 30% vào số tài khoản 987654321.
+                Mở https://resort-example.test để xác nhận thông tin thanh toán.
+            """.trimIndent(),
+            """
+                Vé máy bay và khách sạn chỉ còn một số chỗ.
+                Để giữ mã đặt chỗ, vui lòng chuyển khoản tiền đặt cọc trước vào STK 123456789.
+                Truy cập https://tour-example.test để xác nhận giao dịch.
+            """.trimIndent()
+        )
+
+        variants.forEach { transcript ->
+            val result = ScamDetector.analyzeConversation(transcript)
+            assertTrue("Travel deposit pattern should be high risk: score=${result.score}; ${result.reasons}", result.level >= 2)
+        }
+    }
+
+    @Test
     fun doesNotFlagOrdinaryTravelOfferWithoutScarcityAndAdvancePayment() {
         val ordinary = """
             Công ty có combo du lịch Đà Lạt 3 ngày 2 đêm giá 3 triệu mỗi người.
