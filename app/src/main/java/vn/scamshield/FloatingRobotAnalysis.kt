@@ -54,7 +54,7 @@ internal object FloatingRobotAnalysis {
         }
 
         // Xử lý hoàn toàn tại máy: không gửi ảnh hoặc nội dung OCR lên máy chủ.
-        val result = ScamDetector.analyze(text)
+        val result = ScamDetector.analyzeConversation(text)
         val title = when (result.level) {
             2 -> "ScamShield: tin nhắn có rủi ro cao"
             1 -> "ScamShield: tin nhắn đáng ngờ"

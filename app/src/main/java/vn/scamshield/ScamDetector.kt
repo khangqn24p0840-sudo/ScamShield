@@ -81,10 +81,47 @@ object ScamDetector {
             cueCount >= 2 && secrecy && (urgency || suppressCheck || action) -> 30
             else -> 0
         }
-        if (manipulationScore == 0) return base
+        var contextualScore = base.score
+        val reasons = base.reasons.toMutableList()
+        if (manipulationScore > 0) {
+            contextualScore = maxOf(contextualScore, (base.score + manipulationScore).coerceAtMost(100))
+            reasons += "Chuỗi hội thoại có dấu hiệu tạo tin tưởng, giữ bí mật, gây áp lực hoặc ngăn kiểm chứng"
+        }
 
-        val reasons = (base.reasons + "Chuỗi hội thoại có dấu hiệu tạo tin tưởng, giữ bí mật, gây áp lực hoặc ngăn kiểm chứng").distinct()
-        return Result((base.score + manipulationScore).coerceAtMost(100), reasons)
+        // Booking/deposit funnel: evaluate the combination, not the isolated word "đặt cọc".
+        // A legitimate booking or a deposit alone is not enough to trigger this rule.
+        val travelBooking = Regex(
+            """\b(?:tour|du lich|combo|ve may bay|ve xe|khach san|resort|dat phong|dat cho|giu ma dat cho|lich trinh|3n2d|nghi duong)\b"""
+        ).containsMatchIn(normalized)
+        val scarcityPressure = Regex(
+            """chi con.{0,45}(?:suat|cho|ve|phong)|\b\d+\s+(?:suat|ve|phong|cho)\s+(?:cuoi|cuoi cung)\b|suat cuoi|chot nhanh|giu (?:suat|cho|ve)|trong ngay hom nay"""
+        ).containsMatchIn(normalized)
+        val advancePayment = Regex(
+            """dat coc|coc truoc|chuyen khoan.{0,80}(?:coc|giu suat|dat cho|50\s*%)|50\s*%.{0,35}(?:coc|chuyen khoan)|thanh toan truoc|phi giu cho"""
+        ).containsMatchIn(normalized)
+        val bankAccount = Regex(
+            """\bstk\s*:?\s*\d{6,}|so tai khoan|mb\s*bank|vietcombank|techcombank|bidv|vietinbank|agribank"""
+        ).containsMatchIn(normalized)
+        val hasLink = Regex("""https?://|www\.""").containsMatchIn(normalized)
+        val paymentConfirmation = Regex(
+            """xac nhan.{0,90}(?:thanh toan|chuyen khoan|thong tin)|(?:thanh toan|chuyen khoan).{0,90}xac nhan"""
+        ).containsMatchIn(normalized)
+
+        val bookingFunnelScore = when {
+            travelBooking && scarcityPressure && advancePayment && bankAccount && hasLink && paymentConfirmation -> 82
+            travelBooking && scarcityPressure && advancePayment && (bankAccount || hasLink) -> 72
+            scarcityPressure && advancePayment && bankAccount && hasLink -> 68
+            travelBooking && scarcityPressure && advancePayment -> 55
+            else -> 0
+        }
+        if (bookingFunnelScore > 0) {
+            contextualScore = maxOf(contextualScore, bookingFunnelScore)
+            reasons += "Mời chào dịch vụ du lịch kèm khan hiếm chỗ và yêu cầu đặt cọc/chuyển khoản trước"
+            if (bankAccount) reasons += "Đưa số tài khoản ngân hàng trong chuỗi yêu cầu đặt cọc"
+            if (hasLink && paymentConfirmation) reasons += "Gửi liên kết để xác nhận thông tin/thanh toán sau khi yêu cầu chuyển tiền"
+        }
+
+        return Result(contextualScore.coerceAtMost(100), reasons.distinct())
     }
 
     private val rules = listOf(
