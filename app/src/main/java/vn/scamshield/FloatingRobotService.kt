@@ -33,15 +33,21 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.weight
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.Sms
@@ -85,7 +91,7 @@ class FloatingRobotService : Service() {
         private const val CHANNEL_ID = "scamshield_floating_robot"
         private const val NOTIFICATION_ID = 4210
         const val ROBOT_DP = 64
-        const val EXPANDED_WIDTH_DP = 248
+        const val EXPANDED_WIDTH_DP = 304
         const val EXPANDED_HEIGHT_DP = 224
 
         @Volatile
@@ -598,60 +604,44 @@ private fun FloatingRobotWindow(
 ) {
     val progress = animateFloatAsState(
         targetValue = if (expanded) 1f else 0f,
-        animationSpec = tween(if (expanded) 230 else 160),
-        label = "floatingRobotMenu"
+        animationSpec = tween(if (expanded) 220 else 160),
+        label = "floatingRobotAssistiveMenu"
     ).value
+
     val rootWidth = if (expanded) FloatingRobotService.EXPANDED_WIDTH_DP.dp else FloatingRobotService.ROBOT_DP.dp
     val rootHeight = if (expanded) FloatingRobotService.EXPANDED_HEIGHT_DP.dp else FloatingRobotService.ROBOT_DP.dp
-    val robotX = if (expanded && openLeft) (FloatingRobotService.EXPANDED_WIDTH_DP - FloatingRobotService.ROBOT_DP).dp else 0.dp
+    val robotX = if (expanded && openLeft) {
+        (FloatingRobotService.EXPANDED_WIDTH_DP - FloatingRobotService.ROBOT_DP).dp
+    } else 0.dp
     val robotY = if (!expanded) 0.dp else when (verticalAnchor) {
         FloatingRobotService.VerticalAnchor.TOP -> 0.dp
         FloatingRobotService.VerticalAnchor.CENTER -> ((FloatingRobotService.EXPANDED_HEIGHT_DP - FloatingRobotService.ROBOT_DP) / 2).dp
         FloatingRobotService.VerticalAnchor.BOTTOM -> (FloatingRobotService.EXPANDED_HEIGHT_DP - FloatingRobotService.ROBOT_DP).dp
     }
 
+    // Panel stays on the side opposite the robot, like Samsung Assistant menu.
+    // The actual WindowManager bounds are expanded only while this panel is visible.
+    val panelX = if (openLeft) 0.dp else (FloatingRobotService.ROBOT_DP + 12).dp
+    val panelY = if (!expanded) 0.dp else when (verticalAnchor) {
+        FloatingRobotService.VerticalAnchor.TOP -> 0.dp
+        FloatingRobotService.VerticalAnchor.CENTER -> 10.dp
+        FloatingRobotService.VerticalAnchor.BOTTOM -> 20.dp
+    }
+    val robotCenterX = robotX.value + FloatingRobotService.ROBOT_DP / 2f
+    val robotCenterY = robotY.value + FloatingRobotService.ROBOT_DP / 2f
+
     Box(Modifier.size(rootWidth, rootHeight)) {
         if (expanded) {
-            val menuX = if (openLeft) listOf(0.dp, 34.dp, 0.dp) else listOf(104.dp, 70.dp, 104.dp)
-            val menuY = when (verticalAnchor) {
-                FloatingRobotService.VerticalAnchor.TOP -> listOf(65.dp, 112.dp, 159.dp)
-                FloatingRobotService.VerticalAnchor.CENTER -> listOf(16.dp, 89.dp, 162.dp)
-                FloatingRobotService.VerticalAnchor.BOTTOM -> listOf(0.dp, 47.dp, 94.dp)
-            }
-            val robotCenterX = robotX.value + FloatingRobotService.ROBOT_DP / 2f
-            val robotCenterY = robotY.value + FloatingRobotService.ROBOT_DP / 2f
-            FloatingRobotMenuChip(
-                label = "Tin nhắn nhanh",
-                icon = Icons.Rounded.Sms,
-                x = menuX[0],
-                y = menuY[0],
+            FloatingRobotAssistivePanel(
+                x = panelX,
+                y = panelY,
                 progress = progress,
                 robotCenterX = robotCenterX,
                 robotCenterY = robotCenterY,
                 enabled = !busy && progress > 0.96f,
-                onClick = { onAction(FloatingRobotAction.QUICK_MESSAGE) }
-            )
-            FloatingRobotMenuChip(
-                label = "Phân tích ảnh",
-                icon = Icons.Rounded.Image,
-                x = menuX[1],
-                y = menuY[1],
-                progress = progress,
-                robotCenterX = robotCenterX,
-                robotCenterY = robotCenterY,
-                enabled = !busy && progress > 0.96f,
-                onClick = { onAction(FloatingRobotAction.IMAGE) }
-            )
-            FloatingRobotMenuChip(
-                label = "Kiểm tra URL",
-                icon = Icons.Rounded.Link,
-                x = menuX[2],
-                y = menuY[2],
-                progress = progress,
-                robotCenterX = robotCenterX,
-                robotCenterY = robotCenterY,
-                enabled = !busy && progress > 0.96f,
-                onClick = { onAction(FloatingRobotAction.URL) }
+                onMessage = { onAction(FloatingRobotAction.QUICK_MESSAGE) },
+                onImage = { onAction(FloatingRobotAction.IMAGE) },
+                onUrl = { onAction(FloatingRobotAction.URL) }
             )
         }
 
@@ -662,6 +652,7 @@ private fun FloatingRobotWindow(
                 .clip(CircleShape)
                 .background(Brush.linearGradient(listOf(Color(0xFF297FE8), Color(0xFF123F83))))
                 .border(2.dp, Color.White, CircleShape)
+                // Drag and tap are handled only on the robot, never on the full ComposeView.
                 .pointerInput(expanded, busy) {
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
@@ -706,48 +697,130 @@ private fun FloatingRobotWindow(
     }
 }
 
+/**
+ * Compact Assistant-menu style panel: three clear actions in an opaque card.
+ * It animates out from the robot and flips to the opposite side near screen edges.
+ */
 @Composable
-private fun FloatingRobotMenuChip(
-    label: String,
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
+private fun FloatingRobotAssistivePanel(
     x: androidx.compose.ui.unit.Dp,
     y: androidx.compose.ui.unit.Dp,
     progress: Float,
     robotCenterX: Float,
     robotCenterY: Float,
     enabled: Boolean,
-    onClick: () -> Unit
+    onMessage: () -> Unit,
+    onImage: () -> Unit,
+    onUrl: () -> Unit
 ) {
-    val centerX = x.value + 72f
-    val centerY = y.value + 23f
+    val panelWidth = 220.dp
+    val panelHeight = 204.dp
+    val panelCenterX = x.value + panelWidth.value / 2f
+    val panelCenterY = y.value + panelHeight.value / 2f
+
     Surface(
         modifier = Modifier
             .offset(x, y)
-            .size(144.dp, 46.dp)
+            .size(panelWidth, panelHeight)
             .graphicsLayer {
                 alpha = progress
-                scaleX = 0.84f + 0.16f * progress
-                scaleY = 0.84f + 0.16f * progress
-                translationX = (robotCenterX - centerX) * (1f - progress)
-                translationY = (robotCenterY - centerY) * (1f - progress)
-            }
+                scaleX = 0.94f + 0.06f * progress
+                scaleY = 0.94f + 0.06f * progress
+                translationX = (robotCenterX - panelCenterX) * (1f - progress)
+                translationY = (robotCenterY - panelCenterY) * (1f - progress)
+            },
+        shape = RoundedCornerShape(24.dp),
+        color = Color(0xFF101F3A),
+        shadowElevation = 16.dp,
+        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF3D6DA8))
+    ) {
+        Column(
+            modifier = Modifier.fillMaxSize().padding(horizontal = 10.dp, vertical = 9.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Text(
+                "TRỢ LÝ SCAMSHIELD",
+                color = Color(0xFF9CC8FF),
+                fontSize = 10.sp,
+                maxLines = 1
+            )
+            Text(
+                "Bạn muốn kiểm tra gì?",
+                color = Color.White,
+                fontSize = 13.sp,
+                maxLines = 1
+            )
+            FloatingRobotAssistiveAction(
+                label = "Tin nhắn nhanh",
+                subtitle = "Quét nội dung đang hiển thị",
+                icon = Icons.Rounded.Sms,
+                iconTint = Color(0xFF65B4FF),
+                enabled = enabled,
+                onClick = onMessage
+            )
+            FloatingRobotAssistiveAction(
+                label = "Phân tích ảnh",
+                subtitle = "Kiểm tra dấu hiệu trong ảnh",
+                icon = Icons.Rounded.Image,
+                iconTint = Color(0xFF7CD9C2),
+                enabled = enabled,
+                onClick = onImage
+            )
+            FloatingRobotAssistiveAction(
+                label = "Kiểm tra URL",
+                subtitle = "Phát hiện đường dẫn đáng ngờ",
+                icon = Icons.Rounded.Link,
+                iconTint = Color(0xFFFFC66D),
+                enabled = enabled,
+                onClick = onUrl
+            )
+        }
+    }
+}
+
+@Composable
+private fun FloatingRobotAssistiveAction(
+    label: String,
+    subtitle: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    iconTint: Color,
+    enabled: Boolean,
+    onClick: () -> Unit
+) {
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(40.dp)
             .clickable(enabled = enabled, onClick = onClick),
-        shape = RoundedCornerShape(17.dp),
-        color = Color(0xFFF8FBFF),
-        shadowElevation = 9.dp,
-        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFD5E6FB))
+        shape = RoundedCornerShape(13.dp),
+        color = Color(0xFF1B3152),
+        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF355578))
     ) {
         Row(
-            modifier = Modifier.fillMaxSize().padding(horizontal = 10.dp),
+            modifier = Modifier.fillMaxSize().padding(horizontal = 9.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(icon, contentDescription = null, tint = Color(0xFF216BC9), modifier = Modifier.size(19.dp))
-            Text(
-                label,
-                modifier = Modifier.padding(start = 7.dp),
-                color = Color(0xFF18365F),
-                fontSize = 11.sp,
-                maxLines = 1
+            Box(
+                modifier = Modifier
+                    .size(27.dp)
+                    .clip(RoundedCornerShape(9.dp))
+                    .background(Color(0xFF29486E)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(icon, contentDescription = null, tint = iconTint, modifier = Modifier.size(17.dp))
+            }
+            Column(
+                modifier = Modifier.weight(1f).padding(start = 8.dp),
+                verticalArrangement = Arrangement.Center
+            ) {
+                Text(label, color = Color.White, fontSize = 11.sp, maxLines = 1)
+                Text(subtitle, color = Color(0xFFB3C6DD), fontSize = 8.sp, maxLines = 1)
+            }
+            Icon(
+                Icons.Rounded.ChevronRight,
+                contentDescription = null,
+                tint = Color(0xFF9AB6D5),
+                modifier = Modifier.size(17.dp)
             )
         }
     }

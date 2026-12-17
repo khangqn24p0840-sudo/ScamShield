@@ -31,3 +31,13 @@ ScamShield 4.21 (versionCode 26). Build kiểm tra qua GitHub Actions trước k
 - Thêm bộ kiểm thử biến thể cho tour/đặt cọc/giữ chỗ/chuyển khoản/tài khoản/link và kiểm thử câu kể lại OTP.
 - Cảnh báo do robot tạo có hai nút góp ý **Đúng** và **Không đúng**. Phản hồi chỉ lưu metadata (event ID, nhóm cảnh báo, mức tin cậy, lựa chọn, thời điểm) trên thiết bị. Không lưu ảnh, OCR transcript hay tin nhắn gốc.
 - Góp ý không tự thay đổi model, ngưỡng hoặc dữ liệu huấn luyện. Mẫu chỉ được đưa vào quy trình đánh giá/huấn luyện ngoại tuyến sau khi có bằng chứng riêng, đồng ý lưu nội dung, rà soát nhãn và kiểm tra quyền riêng tư.
+
+
+## Giao diện Menu hỗ trợ kiểu Samsung Assistant menu
+
+- Robot là nút nổi duy nhất để mở/đóng bảng hỗ trợ.
+- Khi mở, hiển thị một thẻ công cụ bo góc, nền xanh đậm, gồm đúng ba hàng: Tin nhắn nhanh, Phân tích ảnh, Kiểm tra URL.
+- Bảng nằm ở phía đối diện robot; tự lật trái/phải khi robot kéo gần mép màn hình.
+- Robot được giữ nguyên vị trí trong lúc cửa sổ WindowManager nở ra/co lại; bảng tự căn trên/giữa/dưới theo khoảng trống dọc.
+- Menu đóng: cửa sổ chỉ bằng kích thước robot 64dp; vùng trống không nằm trong cửa sổ overlay.
+- Drag/tap tiếp tục chỉ gắn vào pointerInput của robot. Mỗi hàng công cụ có clickable riêng; không dùng setOnTouchListener trên ComposeView.
