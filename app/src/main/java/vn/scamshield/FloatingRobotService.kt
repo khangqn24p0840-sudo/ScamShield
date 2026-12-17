@@ -116,6 +116,10 @@ class FloatingRobotService : Service() {
     private var windowManager: WindowManager? = null
     private var composeView: ComposeView? = null
     private var windowParams: WindowManager.LayoutParams? = null
+    private var dragTargetView: ComposeView? = null
+    private var dragTargetParams: WindowManager.LayoutParams? = null
+    private val dragTargetVisibleState = mutableStateOf(false)
+    private val dragTargetActiveState = mutableStateOf(false)
 
     private var projection: MediaProjection? = null
     private var virtualDisplay: VirtualDisplay? = null
@@ -320,7 +324,11 @@ class FloatingRobotService : Service() {
                         openLeft = openLeftState.value,
                         verticalAnchor = verticalAnchorState.value,
                         onRobotTap = { toggleExpanded() },
+                        onRobotDragStart = { showDragTarget() },
                         onRobotDrag = { dx, dy -> moveRobot(dx, dy) },
+                        onRobotDragEnd = { finishRobotDrag() },
+                        dragTargetVisible = dragTargetVisibleState.value,
+                        dragTargetActive = dragTargetActiveState.value,
                         onAction = { action -> requestScreenshot(action) }
                     )
                 }
@@ -407,6 +415,91 @@ class FloatingRobotService : Service() {
             params.y = robotTop
         }
         clampAndApply(params)
+        updateDragTargetHover(robotLeft + robotSize / 2, robotTop + robotSize / 2)
+    }
+
+    private fun showDragTarget() {
+        if (dragTargetView != null) {
+            dragTargetVisibleState.value = true
+            return
+        }
+        val wm = windowManager ?: return
+        val targetWidth = dp(108)
+        val targetHeight = dp(104)
+        val params = WindowManager.LayoutParams(
+            targetWidth,
+            targetHeight,
+            if (Build.VERSION.SDK_INT >= 26) {
+                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+            } else {
+                @Suppress("DEPRECATION")
+                WindowManager.LayoutParams.TYPE_PHONE
+            },
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.TOP or Gravity.LEFT
+            x = ((screenWidthPx - targetWidth) / 2).coerceAtLeast(0)
+            y = (screenHeightPx - dp(116)).coerceAtLeast(0)
+            title = "ScamShield drag-to-close target"
+        }
+        val target = ComposeView(this).apply {
+            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
+            setBackgroundColor(android.graphics.Color.TRANSPARENT)
+            setContent {
+                MaterialTheme {
+                    FloatingRobotCloseTarget(
+                        visible = dragTargetVisibleState.value,
+                        active = dragTargetActiveState.value
+                    )
+                }
+            }
+        }
+        try {
+            wm.addView(target, params)
+            dragTargetView = target
+            dragTargetParams = params
+            dragTargetVisibleState.value = true
+            android.util.Log.i("ScamShieldRobot", "Drag-to-close target shown.")
+        } catch (error: Exception) {
+            android.util.Log.e("ScamShieldRobot", "Cannot show drag-to-close target.", error)
+            target.disposeComposition()
+            dragTargetView = null
+            dragTargetParams = null
+        }
+    }
+
+    private fun updateDragTargetHover(robotCenterX: Int, robotCenterY: Int) {
+        if (!dragTargetVisibleState.value) return
+        val targetCenterX = screenWidthPx / 2
+        val targetCenterY = screenHeightPx - dp(64)
+        val distance = kotlin.math.hypot(
+            (robotCenterX - targetCenterX).toDouble(),
+            (robotCenterY - targetCenterY).toDouble()
+        )
+        dragTargetActiveState.value = distance <= dp(88)
+    }
+
+    private fun hideDragTarget() {
+        dragTargetVisibleState.value = false
+        dragTargetActiveState.value = false
+        val target = dragTargetView ?: return
+        runCatching { windowManager?.removeView(target) }
+            .onFailure { android.util.Log.w("ScamShieldRobot", "Cannot remove drag-to-close target.", it) }
+        dragTargetView = null
+        dragTargetParams = null
+    }
+
+    private fun finishRobotDrag() {
+        val shouldClose = dragTargetActiveState.value
+        hideDragTarget()
+        if (shouldClose) {
+            android.util.Log.i("ScamShieldRobot", "Robot dropped on close target.")
+            running = false
+            stopSelf()
+        }
     }
 
     private fun clampAndApply(params: WindowManager.LayoutParams) {
@@ -578,6 +671,7 @@ class FloatingRobotService : Service() {
         running = false
         pendingAction = null
         runCatching { imageReader?.setOnImageAvailableListener(null, null) }
+        hideDragTarget()
         runCatching { windowManager?.removeView(composeView) }
         composeView = null
         windowParams = null
@@ -606,7 +700,11 @@ private fun FloatingRobotWindow(
     openLeft: Boolean,
     verticalAnchor: FloatingRobotService.VerticalAnchor,
     onRobotTap: () -> Unit,
+    onRobotDragStart: () -> Unit,
     onRobotDrag: (Float, Float) -> Unit,
+    onRobotDragEnd: () -> Unit,
+    dragTargetVisible: Boolean,
+    dragTargetActive: Boolean,
     onAction: (FloatingRobotAction) -> Unit
 ) {
     val progress = animateFloatAsState(
@@ -662,23 +760,30 @@ private fun FloatingRobotWindow(
                         val origin = down.position
                         var last = origin
                         var dragged = false
-                        while (true) {
-                            val event = awaitPointerEvent()
-                            val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                            val current = change.position
-                            if (!change.pressed) {
-                                if (!dragged) onRobotTap()
-                                break
+                        try {
+                            while (true) {
+                                val event = awaitPointerEvent()
+                                val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                val current = change.position
+                                if (!change.pressed) {
+                                    if (!dragged) onRobotTap()
+                                    else onRobotDragEnd()
+                                    dragged = false
+                                    break
+                                }
+                                if (!dragged && (current - origin).getDistance() > viewConfiguration.touchSlop) {
+                                    dragged = true
+                                    onRobotDragStart()
+                                }
+                                if (dragged) {
+                                    val delta = current - last
+                                    change.consume()
+                                    if (delta.x != 0f || delta.y != 0f) onRobotDrag(delta.x, delta.y)
+                                }
+                                last = current
                             }
-                            if (!dragged && (current - origin).getDistance() > viewConfiguration.touchSlop) {
-                                dragged = true
-                            }
-                            if (dragged) {
-                                val delta = current - last
-                                change.consume()
-                                if (delta.x != 0f || delta.y != 0f) onRobotDrag(delta.x, delta.y)
-                            }
-                            last = current
+                        } finally {
+                            if (dragged) onRobotDragEnd()
                         }
                     }
                 },
@@ -824,6 +929,52 @@ private fun FloatingRobotAssistiveAction(
                 contentDescription = null,
                 tint = Color(0xFF9AB6D5),
                 modifier = Modifier.size(17.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun FloatingRobotCloseTarget(
+    visible: Boolean,
+    active: Boolean
+) {
+    androidx.compose.animation.AnimatedVisibility(
+        visible = visible,
+        enter = androidx.compose.animation.fadeIn(tween(130)) +
+            androidx.compose.animation.scaleIn(tween(160)),
+        exit = androidx.compose.animation.fadeOut(tween(100)) +
+            androidx.compose.animation.scaleOut(tween(100))
+    ) {
+        Column(
+            modifier = Modifier.fillMaxSize(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            Surface(
+                modifier = Modifier.size(if (active) 66.dp else 58.dp),
+                shape = CircleShape,
+                color = if (active) Color(0xFFB91C1C) else Color(0xFF28364B),
+                shadowElevation = if (active) 16.dp else 8.dp,
+                border = androidx.compose.foundation.BorderStroke(
+                    if (active) 3.dp else 1.dp,
+                    if (active) Color(0xFFFFB4AB) else Color(0xFF70829B)
+                )
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        Icons.Rounded.Close,
+                        contentDescription = "Thả robot vào đây để tắt",
+                        tint = Color.White,
+                        modifier = Modifier.size(30.dp)
+                    )
+                }
+            }
+            Text(
+                if (active) "Thả để tắt" else "Tắt robot",
+                color = Color.White,
+                fontSize = 10.sp,
+                maxLines = 1
             )
         }
     }

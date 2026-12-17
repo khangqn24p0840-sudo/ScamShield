@@ -41,3 +41,11 @@ ScamShield 4.21 (versionCode 26). Build kiểm tra qua GitHub Actions trước k
 - Robot được giữ nguyên vị trí trong lúc cửa sổ WindowManager nở ra/co lại; bảng tự căn trên/giữa/dưới theo khoảng trống dọc.
 - Menu đóng: cửa sổ chỉ bằng kích thước robot 64dp; vùng trống không nằm trong cửa sổ overlay. Khi mở, panel và robot ghép sát nhau để hạn chế vùng trong suốt bị bắt chạm.
 - Drag/tap tiếp tục chỉ gắn vào pointerInput của robot. Mỗi hàng công cụ có clickable riêng; không dùng setOnTouchListener trên ComposeView.
+
+
+## Kéo robot vào vùng X để tắt
+- Khi người dùng bắt đầu kéo robot, một biểu tượng X màu đỏ xuất hiện ở giữa cạnh dưới màn hình.
+- Lớp X là một cửa sổ overlay riêng có cờ `FLAG_NOT_TOUCHABLE`, chỉ hiển thị và không nhận/chặn sự kiện chạm.
+- Khi tâm robot đi vào vùng đích, X đổi màu/kích thước và hiện “Thả để tắt”.
+- Khi thả trong vùng đích, dịch vụ dừng, cửa sổ robot và X được tháo, MediaProjection/VirtualDisplay/ImageReader được giải phóng qua `onDestroy()`.
+- Nếu thả ngoài vùng đích, robot tiếp tục hoạt động như bình thường.
