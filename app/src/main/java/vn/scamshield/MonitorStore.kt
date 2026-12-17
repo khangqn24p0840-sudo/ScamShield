@@ -412,7 +412,7 @@ object MonitorStore {
             while (cursor.moveToNext()) pending += cursor.getString(0) to cursor.getString(1)
         }
         pending.forEach { (id, body) ->
-            val assessment = ScamDetector.analyze(body)
+            val assessment = ScamDetector.analyzeConversation(body)
             val values = ContentValues().apply {
                 put("risk_score", assessment.score.coerceIn(0, 100))
                 put("risk_level", when (assessment.level) {
@@ -480,7 +480,7 @@ object MonitorStore {
             put("conversation_key", item.conversationKey.take(300))
             put("conversation_title", item.conversationTitle.take(180))
             // Đánh giá ngay trên thiết bị và lưu cùng tin nhắn; không tải nội dung lên server tại đây.
-            val assessment = if (assess) ScamDetector.analyze(item.body) else null
+            val assessment = if (assess) ScamDetector.analyzeConversation(item.body) else null
             put("risk_score", assessment?.score?.coerceIn(0, 100) ?: 0)
             put("risk_level", when (assessment?.level) {
                 2 -> "DANGER"

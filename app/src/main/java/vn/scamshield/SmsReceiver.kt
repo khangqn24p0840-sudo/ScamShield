@@ -19,7 +19,7 @@ class SmsReceiver : BroadcastReceiver() {
                 Store.log(c, 1, "Nhiều số lạ nhắn tin", "5 số lạ trong 1 giờ")
                 Notifier.show(c, "⚠️ Nhiều số lạ nhắn tin liên tiếp", "5 số lạ nhắn trong 1 giờ – dấu hiệu chiến dịch lừa đảo hàng loạt. Đừng bấm link.")
             }
-            val r = ScamDetector.analyze(body)
+            val r = ScamDetector.analyzeConversation(body)
             val recent = Store.calledRecently(c, from) && r.score > 0   // số lạ vừa gọi rồi nhắn tin có link/từ khóa lạ
             val blocked = Store.isBlocked(c, from)
             if (r.level >= 1 || recent || blocked) {
