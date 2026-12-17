@@ -91,7 +91,7 @@ class FloatingRobotService : Service() {
         private const val CHANNEL_ID = "scamshield_floating_robot"
         private const val NOTIFICATION_ID = 4210
         const val ROBOT_DP = 64
-        const val EXPANDED_WIDTH_DP = 304
+        const val EXPANDED_WIDTH_DP = 284
         const val EXPANDED_HEIGHT_DP = 224
 
         @Volatile
@@ -621,12 +621,8 @@ private fun FloatingRobotWindow(
 
     // Panel stays on the side opposite the robot, like Samsung Assistant menu.
     // The actual WindowManager bounds are expanded only while this panel is visible.
-    val panelX = if (openLeft) 0.dp else (FloatingRobotService.ROBOT_DP + 12).dp
-    val panelY = if (!expanded) 0.dp else when (verticalAnchor) {
-        FloatingRobotService.VerticalAnchor.TOP -> 0.dp
-        FloatingRobotService.VerticalAnchor.CENTER -> 10.dp
-        FloatingRobotService.VerticalAnchor.BOTTOM -> 20.dp
-    }
+    val panelX = if (openLeft) 0.dp else FloatingRobotService.ROBOT_DP.dp
+    val panelY = 0.dp
     val robotCenterX = robotX.value + FloatingRobotService.ROBOT_DP / 2f
     val robotCenterY = robotY.value + FloatingRobotService.ROBOT_DP / 2f
 
@@ -714,7 +710,7 @@ private fun FloatingRobotAssistivePanel(
     onUrl: () -> Unit
 ) {
     val panelWidth = 220.dp
-    val panelHeight = 204.dp
+    val panelHeight = FloatingRobotService.EXPANDED_HEIGHT_DP.dp
     val panelCenterX = x.value + panelWidth.value / 2f
     val panelCenterY = y.value + panelHeight.value / 2f
 
@@ -736,7 +732,7 @@ private fun FloatingRobotAssistivePanel(
     ) {
         Column(
             modifier = Modifier.fillMaxSize().padding(horizontal = 10.dp, vertical = 9.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+            verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically)
         ) {
             Text(
                 "TRỢ LÝ SCAMSHIELD",

@@ -36,8 +36,8 @@ ScamShield 4.21 (versionCode 26). Build kiểm tra qua GitHub Actions trước k
 ## Giao diện Menu hỗ trợ kiểu Samsung Assistant menu
 
 - Robot là nút nổi duy nhất để mở/đóng bảng hỗ trợ.
-- Khi mở, hiển thị một thẻ công cụ bo góc, nền xanh đậm, gồm đúng ba hàng: Tin nhắn nhanh, Phân tích ảnh, Kiểm tra URL.
+- Khi mở, hiển thị một thẻ công cụ bo góc, nền xanh đậm, cao hết vùng mở rộng, gồm đúng ba hàng: Tin nhắn nhanh, Phân tích ảnh, Kiểm tra URL.
 - Bảng nằm ở phía đối diện robot; tự lật trái/phải khi robot kéo gần mép màn hình.
 - Robot được giữ nguyên vị trí trong lúc cửa sổ WindowManager nở ra/co lại; bảng tự căn trên/giữa/dưới theo khoảng trống dọc.
-- Menu đóng: cửa sổ chỉ bằng kích thước robot 64dp; vùng trống không nằm trong cửa sổ overlay.
+- Menu đóng: cửa sổ chỉ bằng kích thước robot 64dp; vùng trống không nằm trong cửa sổ overlay. Khi mở, panel và robot ghép sát nhau để hạn chế vùng trong suốt bị bắt chạm.
 - Drag/tap tiếp tục chỉ gắn vào pointerInput của robot. Mỗi hàng công cụ có clickable riêng; không dùng setOnTouchListener trên ComposeView.
