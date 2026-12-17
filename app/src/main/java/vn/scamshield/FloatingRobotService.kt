@@ -163,8 +163,10 @@ class FloatingRobotService : Service() {
             return START_NOT_STICKY
         }
 
-        startRobotForeground()
         try {
+            // MediaProjection foreground type must be active before getMediaProjection() on Android 14+.
+            startRobotForeground()
+            android.util.Log.i("ScamShieldRobot", "Foreground projection service started.")
             val manager = getSystemService(MediaProjectionManager::class.java)
             val createdProjection = manager.getMediaProjection(resultCode, resultData)
                 ?: throw IllegalStateException("Android không cấp phiên chia sẻ màn hình.")
@@ -194,22 +196,26 @@ class FloatingRobotService : Service() {
                 screenHeightPx,
                 metrics.densityDpi,
                 DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
-                null,
+                reader.surface,
                 null,
                 captureHandler
-            )
-            if (virtualDisplay == null) throw IllegalStateException("Không tạo được luồng chụp màn hình.")
+            ) ?: throw IllegalStateException("Android không tạo được VirtualDisplay cho robot.")
 
+            // Initialize VirtualDisplay with a valid ImageReader surface, then detach it while idle.
+            // A surface is attached again only for one user-requested screenshot.
+            virtualDisplay?.setSurface(null)
             showOverlay()
             running = true
-            updateNotification("Đang sẵn sàng. Chỉ chụp khi bạn bấm một chức năng.")
+            android.util.Log.i("ScamShieldRobot", "Overlay added. Robot is now visible.")
+            updateNotification("Robot đang bật. Chỉ chụp màn hình khi bạn bấm một chức năng.")
             return START_NOT_STICKY
         } catch (error: Exception) {
-            Toast.makeText(
-                this,
-                "Không bật được robot nổi: " + (error.localizedMessage ?: "lỗi MediaProjection"),
-                Toast.LENGTH_LONG
-            ).show()
+            running = false
+            android.util.Log.e("ScamShieldRobot", "Robot initialization failed.", error)
+            val message = "Không bật được robot nổi: " +
+                (error.localizedMessage?.takeIf { it.isNotBlank() } ?: error.javaClass.simpleName)
+            runCatching { updateNotification(message) }
+            Toast.makeText(this, message, Toast.LENGTH_LONG).show()
             stopSelf()
             return START_NOT_STICKY
         }
@@ -324,8 +330,10 @@ class FloatingRobotService : Service() {
             wm.addView(view, params)
             composeView = view
             windowParams = params
+            android.util.Log.i("ScamShieldRobot", "WindowManager.addView succeeded.")
         } catch (error: Exception) {
-            throw IllegalStateException("Không thêm được cửa sổ nổi: " + (error.message ?: "lỗi WindowManager"))
+            android.util.Log.e("ScamShieldRobot", "WindowManager.addView failed.", error)
+            throw IllegalStateException("Không thêm được cửa sổ nổi: " + (error.message ?: "lỗi WindowManager"), error)
         }
     }
 

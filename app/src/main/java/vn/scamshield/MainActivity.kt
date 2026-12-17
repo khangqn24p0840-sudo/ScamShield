@@ -61,7 +61,17 @@ class MainActivity : ComponentActivity() {
                     putExtra(FloatingRobotService.EXTRA_RESULT_CODE, result.resultCode)
                     putExtra(FloatingRobotService.EXTRA_RESULT_DATA, result.data)
                 }
-                androidx.core.content.ContextCompat.startForegroundService(this, start)
+                try {
+                    androidx.core.content.ContextCompat.startForegroundService(this, start)
+                    android.widget.Toast.makeText(this, "ScamShield đang khởi động robot nổi…", android.widget.Toast.LENGTH_SHORT).show()
+                } catch (error: Exception) {
+                    android.util.Log.e("ScamShieldRobot", "Could not start floating robot service.", error)
+                    android.widget.Toast.makeText(
+                        this,
+                        "Không khởi động được robot: " + (error.localizedMessage ?: error.javaClass.simpleName),
+                        android.widget.Toast.LENGTH_LONG
+                    ).show()
+                }
             }
         } else {
             android.widget.Toast.makeText(this, "Bạn chưa cấp quyền chụp màn hình cho robot nổi.", android.widget.Toast.LENGTH_LONG).show()
