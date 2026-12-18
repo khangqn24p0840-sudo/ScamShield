@@ -16,10 +16,9 @@ android {
     }
     buildTypes {
         getByName("debug") {
-            // Keep the installable debug APK small by removing unused code/resources.
-            isMinifyEnabled = true
-            isShrinkResources = true
-            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            // Keep debug builds debuggable and avoid the conflicting minify configuration.
+            isMinifyEnabled = false
+            isShrinkResources = false
         }
     }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
