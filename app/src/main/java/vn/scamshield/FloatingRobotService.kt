@@ -26,6 +26,17 @@ import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
 import android.widget.Toast
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.ViewModelStoreOwner
+import androidx.lifecycle.ViewTreeLifecycleOwner
+import androidx.lifecycle.ViewTreeViewModelStoreOwner
+import androidx.savedstate.SavedStateRegistry
+import androidx.savedstate.SavedStateRegistryController
+import androidx.savedstate.SavedStateRegistryOwner
+import androidx.savedstate.ViewTreeSavedStateRegistryOwner
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -81,7 +92,30 @@ import kotlin.math.roundToInt
  * ImageReader không đăng ký listener nên không có OCR/phân tích/đẩy dữ liệu.
  * Mỗi lần bấm một trong ba nút, cửa sổ ẩn tạm thời, lấy đúng một frame rồi hiện lại.
  */
-class FloatingRobotService : Service() {
+class FloatingRobotService : Service(), LifecycleOwner, SavedStateRegistryOwner, ViewModelStoreOwner {
+    // ComposeView đặt trong WindowManager (không nằm trong Activity) BẮT BUỘC có lifecycle owner,
+    // nếu không Compose ném "ViewTreeLifecycleOwner not found" ngay khi view gắn vào cửa sổ
+    // và robot không bao giờ hiện lên.
+    private val lifecycleRegistry = LifecycleRegistry(this)
+    private val savedStateController = SavedStateRegistryController.create(this)
+    private val owningViewModelStore = ViewModelStore()
+    override val lifecycle: Lifecycle get() = lifecycleRegistry
+    override val savedStateRegistry: SavedStateRegistry get() = savedStateController.savedStateRegistry
+    override val viewModelStore: ViewModelStore get() = owningViewModelStore
+
+    override fun onCreate() {
+        super.onCreate()
+        savedStateController.performAttach()
+        savedStateController.performRestore(null)
+        lifecycleRegistry.currentState = Lifecycle.State.CREATED
+    }
+
+    private fun attachOwners(view: View) {
+        ViewTreeLifecycleOwner.set(view, this)
+        ViewTreeSavedStateRegistryOwner.set(view, this)
+        ViewTreeViewModelStoreOwner.set(view, this)
+    }
+
     companion object {
         const val ACTION_START = "vn.scamshield.floatingrobot.START"
         const val ACTION_STOP = "vn.scamshield.floatingrobot.STOP"
@@ -335,8 +369,10 @@ class FloatingRobotService : Service() {
                 }
             }
         }
+        attachOwners(view)
         try {
             wm.addView(view, params)
+            lifecycleRegistry.currentState = Lifecycle.State.RESUMED
             composeView = view
             windowParams = params
             android.util.Log.i("ScamShieldRobot", "WindowManager.addView succeeded.")
@@ -458,6 +494,7 @@ class FloatingRobotService : Service() {
                 }
             }
         }
+        attachOwners(target)
         try {
             wm.addView(target, params)
             dragTargetView = target
@@ -687,6 +724,8 @@ class FloatingRobotService : Service() {
         captureHandler = null
         analysisExecutor.shutdownNow()
         stopForeground(true)
+        lifecycleRegistry.currentState = Lifecycle.State.DESTROYED
+        owningViewModelStore.clear()
         super.onDestroy()
     }
 
