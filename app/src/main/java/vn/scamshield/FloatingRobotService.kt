@@ -998,3 +998,85 @@ private fun FloatingRobotAssistiveAction(
 ) {
     Surface(
         modifier = Modifier
+            .fillMaxWidth()
+            .height(40.dp)
+            .clickable(enabled = enabled, onClick = onClick),
+        shape = RoundedCornerShape(13.dp),
+        color = Color(0xFF1B3152),
+        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF355578))
+    ) {
+        Row(
+            modifier = Modifier.fillMaxSize().padding(horizontal = 9.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(27.dp)
+                    .clip(RoundedCornerShape(9.dp))
+                    .background(Color(0xFF29486E)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(icon, contentDescription = null, tint = iconTint, modifier = Modifier.size(17.dp))
+            }
+            Column(
+                modifier = Modifier.weight(1f).padding(start = 8.dp),
+                verticalArrangement = Arrangement.Center
+            ) {
+                Text(label, color = Color.White, fontSize = 11.sp, maxLines = 1)
+                Text(subtitle, color = Color(0xFFB3C6DD), fontSize = 8.sp, maxLines = 1)
+            }
+            Icon(
+                Icons.Rounded.ChevronRight,
+                contentDescription = null,
+                tint = Color(0xFF9AB6D5),
+                modifier = Modifier.size(17.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun FloatingRobotCloseTarget(
+    visible: Boolean,
+    active: Boolean
+) {
+    androidx.compose.animation.AnimatedVisibility(
+        visible = visible,
+        enter = androidx.compose.animation.fadeIn(tween(130)) +
+            androidx.compose.animation.scaleIn(tween(160)),
+        exit = androidx.compose.animation.fadeOut(tween(100)) +
+            androidx.compose.animation.scaleOut(tween(100))
+    ) {
+        Column(
+            modifier = Modifier.fillMaxSize(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            Surface(
+                modifier = Modifier.size(if (active) 66.dp else 58.dp),
+                shape = CircleShape,
+                color = if (active) Color(0xFFB91C1C) else Color(0xFF28364B),
+                shadowElevation = if (active) 16.dp else 8.dp,
+                border = androidx.compose.foundation.BorderStroke(
+                    if (active) 3.dp else 1.dp,
+                    if (active) Color(0xFFFFB4AB) else Color(0xFF70829B)
+                )
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        Icons.Rounded.Close,
+                        contentDescription = "Thả robot vào đây để tắt",
+                        tint = Color.White,
+                        modifier = Modifier.size(30.dp)
+                    )
+                }
+            }
+            Text(
+                if (active) "Thả để tắt" else "Tắt robot",
+                color = Color.White,
+                fontSize = 10.sp,
+                maxLines = 1
+            )
+        }
+    }
+}
