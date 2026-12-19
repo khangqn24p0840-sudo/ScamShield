@@ -134,7 +134,7 @@ import kotlinx.coroutines.delay
         Text("Dán nội dung tin nhắn, lời thoại hoặc link nghi ngờ. Phân tích nhanh chạy ngay trong máy, không gửi đi đâu.",
             fontSize = 13.sp, color = C.Sub, lineHeight = 18.sp)
         OutlinedTextField(text, { text = it }, Modifier.fillMaxWidth(), placeholder = { Text("Dán nội dung nghi ngờ vào đây…") }, minLines = 4)
-        GoldButton("Phân tích nhanh (trong máy)", enabled = text.isNotBlank(), leading = Icons.Rounded.Bolt) { res = ScamDetector.analyze(text) }
+        GoldButton("Phân tích nhanh (trong máy)", enabled = text.isNotBlank(), leading = Icons.Rounded.Bolt) { res = ScamDetector.analyzeConversation(text) }
         res?.let { ResultCard(it) }
         GhostButton("Phân tích sâu bằng AI (cần đăng nhập)", leading = Icons.Rounded.Psychology) { open("ai") }
     }
@@ -187,6 +187,31 @@ import kotlinx.coroutines.delay
                 "Viền cảnh báo màn hình", "Rung + viền vàng/đỏ phủ toàn màn hình khi phát hiện", ov)
             SettingRow(Icons.Rounded.Forum, C.Blue, "Quét Zalo, Messenger…", "Đọc thông báo mạng xã hội để phát hiện lừa đảo", sc)
             AnimatedVisibilityV2(ov, sc, h)
+        }
+        CardX {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                IconBadge(Icons.Rounded.SmartToy, C.Violet)
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text("Robot nổi phân tích nhanh", color = C.Text, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                    Text(
+                        if (h.floatingRobotOn()) "Đang bật · chạm robot để mở ba chức năng."
+                        else "Chụp một khung hình chỉ khi bạn bấm nút; không đọc cây giao diện bằng Trợ năng.",
+                        color = C.Sub, fontSize = 11.sp, lineHeight = 15.sp
+                    )
+                }
+                StatusPill(h.floatingRobotOn())
+            }
+            Text(
+                "Tin nhắn được nhận dạng và chấm điểm ngay trên máy. Chỉ chức năng Phân tích ảnh mới gửi ảnh chụp lên máy chủ; URL chỉ gửi VirusTotal nếu bạn đã bật đồng ý riêng và đăng nhập.",
+                color = C.Sub, fontSize = 11.sp, lineHeight = 15.sp
+            )
+            GoldButton(
+                if (h.floatingRobotOn()) "Tắt robot nổi" else "Bật robot nổi",
+                leading = Icons.Rounded.SmartToy
+            ) {
+                h.toggleFloatingRobot()
+                rev++
+            }
         }
         CardX {
             Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {

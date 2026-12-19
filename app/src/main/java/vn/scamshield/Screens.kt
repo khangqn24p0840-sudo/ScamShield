@@ -56,6 +56,7 @@ class Hooks(
     val pickImage: () -> Unit,
     val pickVideo: () -> Unit,
     val startFace: () -> Unit, val stopFace: () -> Unit,
+    val floatingRobotOn: () -> Boolean, val toggleFloatingRobot: () -> Unit,
     val openOverlay: () -> Unit, val openSocial: () -> Unit,
     val aiMsg: () -> String, val setAiMsg: (String) -> Unit
 )
@@ -563,7 +564,7 @@ object Protect {
     val nums = Store.blocklist(c).filter { it.contains(q.trim()) || (qd.length >= 3 && it.filter { ch -> ch.isDigit() }.contains(qd)) }
     val hist = Store.history(c).filter { ScamDetector.norm(it[2] + " " + it[3]).contains(n) }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        if (q.trim().length >= 12) { SectionHeader("Phân tích nhanh nội dung đang nhập"); ResultCard(ScamDetector.analyze(q)) }
+        if (q.trim().length >= 12) { SectionHeader("Phân tích nhanh nội dung đang nhập"); ResultCard(ScamDetector.analyzeConversation(q)) }
         if (nums.isNotEmpty()) {
             SectionHeader("Số đã chặn (${nums.size})")
             CardX { nums.forEach { Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {

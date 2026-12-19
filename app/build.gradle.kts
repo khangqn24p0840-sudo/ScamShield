@@ -6,8 +6,8 @@ android {
         applicationId = "vn.scamshield"
         minSdk = 24
         targetSdk = 34
-        versionCode = 25
-        versionName = "4.20"
+        versionCode = 27
+        versionName = "4.22"
 
         // Android phones/tablets use ARM; do not package emulator-only x86 native libraries.
         ndk {
@@ -16,10 +16,9 @@ android {
     }
     buildTypes {
         getByName("debug") {
-            // Keep the installable debug APK small by removing unused code/resources.
-            isMinifyEnabled = true
-            isShrinkResources = true
-            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            // Keep debug builds debuggable and avoid the conflicting minify configuration.
+            isMinifyEnabled = false
+            isShrinkResources = false
         }
     }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
@@ -36,6 +35,8 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-extended")
     implementation("com.google.mlkit:face-detection:16.1.6")
+    implementation("com.google.mlkit:text-recognition:16.0.1")
     implementation("org.tensorflow:tensorflow-lite:2.14.0")   // chạy mô hình scam_text.tflite
     implementation("app.rive:rive-android:11.16.0")
+    testImplementation("junit:junit:4.13.2")
 }

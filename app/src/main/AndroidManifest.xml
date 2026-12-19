@@ -51,6 +51,7 @@
             <intent-filter><action android:name="android.service.notification.NotificationListenerService"/></intent-filter>
         </service>
         <service android:name=".ScreenFaceService" android:exported="false" android:foregroundServiceType="mediaProjection"/>
+        <service android:name=".FloatingRobotService" android:exported="false" android:foregroundServiceType="mediaProjection"/>
         <receiver android:name=".ActionReceiver" android:exported="false"/>
     </application>
 </manifest>
