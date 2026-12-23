@@ -164,7 +164,22 @@ object ScamDetector {
     fun analyzeRulesOnly(text: String): Result {
         val normalized = norm(text)
         if (isRetrospectiveScamStory(normalized)) return Result(0, emptyList())
-        return analyzeRules(text)
+        return applyPersonalFeedback(analyzeRules(text), text)
+    }
+
+    private fun applyPersonalFeedback(base: Result, text: String): Result {
+        val adjustment = LocalFeedbackLearner.adjustment(text)
+        if (adjustment == 0) return base
+        // Không để phản hồi cá nhân hạ một cảnh báo đã đạt ngưỡng nguy hiểm.
+        if (base.score >= 60 && adjustment < 0) return base
+        val adjusted = (base.score + adjustment).coerceIn(0, 100)
+        if (adjusted == base.score) return base
+        val note = if (adjustment > 0) {
+            "Bộ học cá nhân tăng điểm +$adjustment"
+        } else {
+            "Bộ học cá nhân giảm điểm $adjustment"
+        }
+        return Result(adjusted, (base.reasons + note).distinct())
     }
 
     private fun analyzeRules(text: String): Result {
@@ -185,6 +200,6 @@ object ScamDetector {
             score += ((p - 0.5f) * 60f).toInt()
             why += "Mô hình học máy (TFLite): ${(p * 100).toInt()}% giống mẫu lừa đảo"
         }
-        return Result(score.coerceAtMost(100), why)
+        return applyPersonalFeedback(Result(score.coerceAtMost(100), why), text)
     }
 }
