@@ -241,7 +241,8 @@ class ChatAccessibilityService : AccessibilityService() {
                     chatAlert = true,
                     chatSenderName = senderName,
                     chatRiskLevel = risk.level,
-                    chatAnnouncement = warning.message
+                    chatAnnouncement = warning.message,
+                    learningText = transcript
                 )
                 Alerter.fire(this, risk.level)
             }
