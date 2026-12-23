@@ -22,7 +22,8 @@ internal data class FloatingRobotOutcome(
     val title: String,
     val details: String,
     val riskLevel: Int,
-    val shortStatus: String
+    val shortStatus: String,
+    val learningText: String? = null
 )
 
 /**
@@ -71,7 +72,7 @@ internal object FloatingRobotAnalysis {
             append("\n").append(reasons)
             append("\nKết quả thấp không đồng nghĩa chắc chắn an toàn.")
         }.take(1_000)
-        return FloatingRobotOutcome(title, details, result.level, "Đã phân tích tin nhắn")
+        return FloatingRobotOutcome(title, details, result.level, "Đã phân tích tin nhắn", text)
     }
 
     private fun analyzeImageScreenshot(context: Context, bitmap: Bitmap): FloatingRobotOutcome {
