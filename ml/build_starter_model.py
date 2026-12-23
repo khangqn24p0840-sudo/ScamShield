@@ -32,7 +32,7 @@ def write_android_params(w, bias):
     if weights.size != DIM or bias_values.size != 1:
         raise ValueError(f"Expected {DIM} weights and one bias, got {weights.size} and {bias_values.size}")
     payload = b"SSW1" + struct.pack("<I", DIM) + weights.tobytes() + bias_values.tobytes()
-    PARAMS_OUT.write_text(base64.b64encode(payload).decode("ascii") + "\\n", encoding="ascii")
+    PARAMS_OUT.write_text(base64.b64encode(payload).decode("ascii") + "\n", encoding="ascii")
     print(f"Đã ghi tham số Kotlin {PARAMS_OUT} ({len(payload)} byte)")
 
 
