@@ -128,7 +128,7 @@ object TextModel {
 
     /** Base model sees full text in RAM; personal delta uses only a PII-redacted vector. */
     @Synchronized
-    fun predictDetailed(text: String): Prediction? {
+    internal fun predictDetailed(text: String): Prediction? {
         if (text.isBlank()) return null
         val loaded = load() ?: return null
         return try {
