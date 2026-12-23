@@ -4,7 +4,7 @@ Tạo mô hình KHỞI ĐỘNG scam_text.tflite mà KHÔNG cần TensorFlow:
 Chạy:  python build_starter_model.py [--csv du_lieu.csv]
 Cần:   pip install numpy scikit-learn flatbuffers
 
-Mô hình này rất nhỏ (~16 KB). Khi có dữ liệu thật và máy cài được TensorFlow, hãy dùng train_tflite.py cho bản chính thức.
+Mô hình này rất nhỏ (~16 KB). Khi có dữ liệu thật và máy cài được TensorFlow,  dùng train_tflite.py cho bản chính thức.
 """
 import argparse
 import csv
