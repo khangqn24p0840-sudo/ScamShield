@@ -690,7 +690,7 @@ class FloatingRobotService : Service(), LifecycleOwner, SavedStateRegistryOwner,
                 this,
                 outcome.title,
                 outcome.details,
-                feedbackEventId = AppChatMonitor.newEventId(),
+                feedbackEventId = outcome.learningText?.let { AppChatMonitor.newEventId() },
                 feedbackCategory = "FLOATING_ROBOT_SCREENSHOT",
                 feedbackConfidence = if (outcome.riskLevel >= 2) "HIGH" else "MEDIUM",
                 learningText = outcome.learningText
