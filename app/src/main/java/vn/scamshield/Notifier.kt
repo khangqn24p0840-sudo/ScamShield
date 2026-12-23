@@ -25,15 +25,15 @@ object Notifier {
         chatAnnouncement: String? = null,
         learningText: String? = null
     ) {
-        // Feedback candidates are converted to hashed sparse features and stay on this device.
-        if (!feedbackEventId.isNullOrBlank() && !learningText.isNullOrBlank()) {
-            LocalFeedbackLearner.recordCandidate(c, feedbackEventId, learningText, feedbackCategory)
-        }
         // Speech is independent of POST_NOTIFICATIONS: an alert can still be spoken
         // when Android notification permission has not been granted.
         if (chatAlert) VoiceAlerter.speakChatAlert(c, chatSenderName, chatRiskLevel, chatAnnouncement)
         else VoiceAlerter.speakAlert(c, title, speechText)
         if (Build.VERSION.SDK_INT >= 33 && c.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
+        // Store a candidate only when a notification with feedback actions can actually be shown.
+        if (!feedbackEventId.isNullOrBlank() && !learningText.isNullOrBlank()) {
+            LocalFeedbackLearner.recordCandidate(c, feedbackEventId, learningText, feedbackCategory)
+        }
         val nm = c.getSystemService(NotificationManager::class.java)
         if (Build.VERSION.SDK_INT >= 26) nm.createNotificationChannel(NotificationChannel("scam", "Cảnh báo lừa đảo", NotificationManager.IMPORTANCE_HIGH))
         val nid = (System.currentTimeMillis() and 0x7fffffff).toInt()
