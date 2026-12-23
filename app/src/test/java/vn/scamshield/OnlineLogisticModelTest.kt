@@ -7,12 +7,14 @@ import org.junit.Test
 import kotlin.math.abs
 
 class OnlineLogisticModelTest {
+    private val fingerprintA = "a".repeat(64)
+    private val fingerprintB = "b".repeat(64)
     private fun features(): Pair<IntArray, FloatArray> =
         intArrayOf(13, 29, 41) to floatArrayOf(0.6f, 0.5f, 0.4f)
 
     @Test
     fun benignFeedbackLowersProbabilityForTheSameRedactedFeatures() {
-        val model = OnlineLogisticModel(FloatArray(OnlineLogisticModel.FEATURE_DIM), 0.4f)
+        val model = OnlineLogisticModel(FloatArray(OnlineLogisticModel.FEATURE_DIM), 0.4f, fingerprintA)
         val (indices, values) = features()
         val input = FloatArray(OnlineLogisticModel.FEATURE_DIM)
         indices.forEachIndexed { i, index -> input[index] = values[i] }
@@ -29,7 +31,7 @@ class OnlineLogisticModelTest {
 
     @Test
     fun scamFeedbackRaisesProbabilityForTheSameRedactedFeatures() {
-        val model = OnlineLogisticModel(FloatArray(OnlineLogisticModel.FEATURE_DIM), -0.4f)
+        val model = OnlineLogisticModel(FloatArray(OnlineLogisticModel.FEATURE_DIM), -0.4f, fingerprintA)
         val (indices, values) = features()
         val input = FloatArray(OnlineLogisticModel.FEATURE_DIM)
         indices.forEachIndexed { i, index -> input[index] = values[i] }
@@ -46,7 +48,7 @@ class OnlineLogisticModelTest {
 
     @Test
     fun savedDeltaRestoresTheSamePrediction() {
-        val first = OnlineLogisticModel(FloatArray(OnlineLogisticModel.FEATURE_DIM), 0.1f)
+        val first = OnlineLogisticModel(FloatArray(OnlineLogisticModel.FEATURE_DIM), 0.1f, fingerprintA)
         val (indices, values) = features()
         val input = FloatArray(OnlineLogisticModel.FEATURE_DIM)
         indices.forEachIndexed { i, index -> input[index] = values[i] }
@@ -54,14 +56,14 @@ class OnlineLogisticModelTest {
         repeat(3) { first.train(baseLogit, indices, values, isScam = true) }
         val expected = first.predict(baseLogit, input)
 
-        val second = OnlineLogisticModel(FloatArray(OnlineLogisticModel.FEATURE_DIM), 0.1f)
+        val second = OnlineLogisticModel(FloatArray(OnlineLogisticModel.FEATURE_DIM), 0.1f, fingerprintA)
         assertTrue(second.restoreDelta(first.serializeDelta()))
         assertEquals(expected, second.predict(baseLogit, input), 1e-6f)
     }
 
     @Test
     fun baseProbabilityIsNotChangedByPersonalFeedback() {
-        val model = OnlineLogisticModel(FloatArray(OnlineLogisticModel.FEATURE_DIM), -0.3f)
+        val model = OnlineLogisticModel(FloatArray(OnlineLogisticModel.FEATURE_DIM), -0.3f, fingerprintA)
         val (indices, values) = features()
         val input = FloatArray(OnlineLogisticModel.FEATURE_DIM)
         indices.forEachIndexed { i, index -> input[index] = values[i] }
@@ -76,8 +78,19 @@ class OnlineLogisticModelTest {
     }
 
     @Test
+    fun deltaFromDifferentBaseModelIsRejected() {
+        val first = OnlineLogisticModel(FloatArray(OnlineLogisticModel.FEATURE_DIM), 0.1f, fingerprintA)
+        val (indices, values) = features()
+        assertTrue(first.train(0.1f, indices, values, isScam = true))
+
+        val newerBase = OnlineLogisticModel(FloatArray(OnlineLogisticModel.FEATURE_DIM), 0.1f, fingerprintB)
+        assertFalse(newerBase.restoreDelta(first.serializeDelta()))
+        assertEquals(0f, newerBase.deltaBiasValue(), 0f)
+    }
+
+    @Test
     fun corruptedDeltaIsRejected() {
-        val model = OnlineLogisticModel(FloatArray(OnlineLogisticModel.FEATURE_DIM), 0f)
+        val model = OnlineLogisticModel(FloatArray(OnlineLogisticModel.FEATURE_DIM), 0f, fingerprintA)
         assertFalse(model.restoreDelta(byteArrayOf(1, 2, 3)))
         val snapshot = model.serializeDelta()
         snapshot[0] = 0

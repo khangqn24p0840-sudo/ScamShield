@@ -15,6 +15,9 @@ Bộ phân loại nền có 4.096 trọng số và một bias. Asset
 `scam_text_params_v1.b64` chứa `w` và `bias` được xuất đồng bộ từ cùng phiên bản mô hình.
 Với vector đặc trưng x, mô hình nền tính `z0 = dot(w, x) + bias`, sau đó `p = sigmoid(z0)`.
 
+Ứng dụng tính SHA-256 của khối trọng số nền và lưu dấu vân tay đó trong tệp delta cũng như từng mẫu chờ.
+Nếu asset nền đổi, delta cũ và các phản hồi chờ từ mô hình trước sẽ bị từ chối thay vì áp nhầm.
+
 Khi người dùng phản hồi, ứng dụng không ghi đè trọng số nền. Nó cập nhật phần chênh riêng
 `delta_w` và `delta_bias` bằng vài bước stochastic gradient descent trên binary cross-entropy.
 Dự đoán tiếp theo cộng phần logit cá nhân hóa vào logit nền. Vector cá nhân hóa đã được khử PII.
@@ -41,7 +44,8 @@ hoàn tác và phản hồi không được báo là đã học.
 
 ## Chống học sai và giới hạn
 
-1. Một chữ ký đặc trưng đã học chỉ được cập nhật một lần; nhãn mâu thuẫn với mẫu đã học bị từ chối.
+1. Tệp delta và mẫu chờ phải khớp SHA-256 của mô hình nền hiện tại.
+2. Một chữ ký đặc trưng đã học chỉ được cập nhật một lần; nhãn mâu thuẫn với mẫu đã học bị từ chối.
 2. Mẫu được tạo từ phiên bản mô hình cũ hoặc thiếu giá trị đặc trưng không được dùng để cập nhật.
 3. Phần cá nhân hóa bị giới hạn; nó không được hạ điểm của kết quả đã đạt ngưỡng nguy hiểm 60.
 4. Phản hồi chỉ cập nhật mô hình trên thiết bị hiện tại. Nó không tự cập nhật PhoBERT, mô hình server

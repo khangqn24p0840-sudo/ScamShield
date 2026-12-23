@@ -42,6 +42,7 @@ object LocalFeedbackLearner {
             .put("signature", signature)
             .put("category", category.take(80))
             .put("model_version", data.modelVersion)
+            .put("model_fingerprint", data.modelFingerprint)
             .put("base_logit", data.baseLogit.toDouble())
             .put("features", JSONArray(data.featureIndices.toList()))
             .put("feature_values", values)
@@ -86,7 +87,10 @@ object LocalFeedbackLearner {
             }
 
             val modelVersion = item.optInt("model_version", -1)
-            if (modelVersion != TextModel.MODEL_VERSION) {
+            val modelFingerprint = item.optString("model_fingerprint")
+            if (modelVersion != TextModel.MODEL_VERSION || modelFingerprint.isBlank() ||
+                modelFingerprint != TextModel.currentModelFingerprint()
+            ) {
                 removePending()
                 return "Mẫu cảnh báo thuộc phiên bản cũ nên chưa thể dùng để cập nhật trọng số hiện tại."
             }
@@ -129,6 +133,7 @@ object LocalFeedbackLearner {
             for (i in 0 until examples.length()) {
                 val existing = examples.optJSONObject(i) ?: continue
                 if (!existing.optBoolean("trained", false)) continue
+                if (existing.optString("model_fingerprint") != modelFingerprint) continue
                 if (existing.optString("signature") == signature) {
                     if (existing.optBoolean("is_scam") == isScam) duplicate = true
                     else conflict = true
@@ -147,6 +152,7 @@ object LocalFeedbackLearner {
 
             val updated = TextModel.learnFromFeedback(
                 modelVersion,
+                modelFingerprint,
                 baseLogit,
                 indices.toIntArray(),
                 values.toFloatArray(),
@@ -166,6 +172,7 @@ object LocalFeedbackLearner {
                     .put("is_scam", isScam)
                     .put("trained", true)
                     .put("model_version", modelVersion)
+                    .put("model_fingerprint", modelFingerprint)
                     .put("created_at", System.currentTimeMillis())
             )
             prefs.edit()
@@ -188,6 +195,7 @@ object LocalFeedbackLearner {
         for (i in 0 until examples.length()) {
             val item = examples.optJSONObject(i) ?: continue
             if (!item.optBoolean("trained", false)) continue
+            if (item.optString("model_fingerprint") != TextModel.currentModelFingerprint()) continue
             if (item.optBoolean("is_scam", false)) scam++ else normal++
         }
         val pending = readArray(prefs.getString(KEY_PENDING, "[]")).length()

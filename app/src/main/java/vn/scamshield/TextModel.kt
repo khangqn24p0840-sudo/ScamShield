@@ -7,6 +7,7 @@ import java.io.File
 import java.io.FileOutputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.security.MessageDigest
 import kotlin.math.ln
 import kotlin.math.sqrt
 
@@ -27,6 +28,7 @@ object TextModel {
 
     private var appCtx: Context? = null
     private var model: OnlineLogisticModel? = null
+    private var modelFingerprint: String? = null
     private var tried = false
 
     @Volatile
@@ -62,12 +64,16 @@ object TextModel {
 
             val weights = FloatArray(DIM) { input.float }
             val bias = input.float
-            val loadedModel = OnlineLogisticModel(weights, bias)
+            val fingerprint = MessageDigest.getInstance("SHA-256")
+                .digest(payload.copyOfRange(8, payload.size))
+                .joinToString("") { "%02x".format(it) }
+            val loadedModel = OnlineLogisticModel(weights, bias, fingerprint)
 
             val atomicFile = AtomicFile(File(context.filesDir, DELTA_FILE))
             val savedDelta = runCatching { atomicFile.openRead().use { it.readBytes() } }.getOrNull()
             val badDelta = savedDelta != null && !loadedModel.restoreDelta(savedDelta)
             model = loadedModel
+            modelFingerprint = fingerprint
             status = if (badDelta) {
                 "đã nạp w/bias; tệp delta cũ hoặc lỗi nên đã bỏ qua"
             } else {
@@ -75,6 +81,7 @@ object TextModel {
             }
         } catch (error: Throwable) {
             model = null
+            modelFingerprint = null
             status = "lỗi nạp mô hình Kotlin: ${error.message}"
         }
         return model
@@ -138,6 +145,9 @@ object TextModel {
     @Synchronized
     fun predict(text: String): Float? = predictDetailed(text)?.personalizedProbability
 
+    @Synchronized
+    internal fun currentModelFingerprint(): String? = modelFingerprint
+
     /** Creates a sparse redacted training vector; raw text is never persisted. */
     @Synchronized
     internal fun prepareTrainingData(
@@ -160,13 +170,15 @@ object TextModel {
         if (indices.size < 2) return null
 
         val values = FloatArray(indices.size) { vector[indices[it]] }
-        return TextModelTrainingData(MODEL_VERSION, baseLogit, indices.toIntArray(), values)
+        val fingerprint = modelFingerprint ?: return null
+        return TextModelTrainingData(MODEL_VERSION, fingerprint, baseLogit, indices.toIntArray(), values)
     }
 
     /** Applies one online update and persists delta_w/delta_bias with Android AtomicFile. */
     @Synchronized
     internal fun learnFromFeedback(
         modelVersion: Int,
+        sampleFingerprint: String,
         baseLogit: Float,
         featureIndices: IntArray,
         featureValues: FloatArray,
@@ -175,6 +187,7 @@ object TextModel {
         if (modelVersion != MODEL_VERSION) return false
         val context = appCtx ?: return false
         val loaded = load() ?: return false
+        if (sampleFingerprint != modelFingerprint) return false
         val previous = loaded.serializeDelta()
         if (!loaded.train(baseLogit, featureIndices, featureValues, isScam)) return false
 

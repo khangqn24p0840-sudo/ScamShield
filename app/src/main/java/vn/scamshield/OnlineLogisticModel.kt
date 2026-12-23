@@ -15,11 +15,12 @@ internal data class TextModelTrainingData(
 
 internal class OnlineLogisticModel(
     baseWeights: FloatArray,
-    private val baseBias: Float
+    private val baseBias: Float,
+    private val baseFingerprint: String
 ) {
     companion object {
         const val FEATURE_DIM = 4_096
-        private const val DELTA_MAGIC = 0x314C4453 // "SDL1" in little-endian
+        private const val DELTA_MAGIC = 0x324C4453 // "SDL2" in little-endian
         private const val LEARNING_RATE = 0.08f
         private const val EPOCHS_PER_FEEDBACK = 4
         private const val L2 = 0.001f
@@ -37,6 +38,7 @@ internal class OnlineLogisticModel(
         require(this.baseWeights.size == FEATURE_DIM) { "Expected $FEATURE_DIM base weights" }
         require(this.baseWeights.all { it.isFinite() }) { "Base weights contain non-finite values" }
         require(baseBias.isFinite()) { "Base bias is not finite" }
+        require(baseFingerprint.matches(Regex("[0-9a-f]{64}"))) { "Base fingerprint must be SHA-256 hex" }
     }
 
     @Synchronized
@@ -127,9 +129,11 @@ internal class OnlineLogisticModel(
     fun serializeDelta(): ByteArray {
         var count = 0
         for (value in deltaWeights) if (abs(value) > 1e-8f) count++
-        val out = ByteBuffer.allocate(16 + count * 8).order(ByteOrder.LITTLE_ENDIAN)
+        val fingerprintBytes = baseFingerprint.toByteArray(Charsets.US_ASCII)
+        val out = ByteBuffer.allocate(80 + count * 8).order(ByteOrder.LITTLE_ENDIAN)
         out.putInt(DELTA_MAGIC)
         out.putInt(FEATURE_DIM)
+        out.put(fingerprintBytes)
         out.putFloat(deltaBias)
         out.putInt(count)
         for (i in deltaWeights.indices) {
@@ -145,10 +149,13 @@ internal class OnlineLogisticModel(
     /** Rejects corrupt, unsupported, non-finite or out-of-range persisted data. */
     @Synchronized
     fun restoreDelta(payload: ByteArray): Boolean {
-        if (payload.size < 16) return false
+        if (payload.size < 80) return false
         return try {
             val input = ByteBuffer.wrap(payload).order(ByteOrder.LITTLE_ENDIAN)
             if (input.int != DELTA_MAGIC || input.int != FEATURE_DIM) return false
+            val fingerprintBytes = ByteArray(64)
+            input.get(fingerprintBytes)
+            if (String(fingerprintBytes, Charsets.US_ASCII) != baseFingerprint) return false
             val restoredBias = input.float
             val count = input.int
             if (!restoredBias.isFinite() || abs(restoredBias) > MAX_DELTA_BIAS ||
