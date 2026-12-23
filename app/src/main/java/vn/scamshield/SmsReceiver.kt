@@ -36,10 +36,10 @@ class SmsReceiver : BroadcastReceiver() {
                     t,
                     "Từ $from: " + r.reasons.joinToString(", ") + "." + advice,
                     from.takeIf { Store.digits(it).length >= 7 },
-                    feedbackEventId = AppChatMonitor.newEventId(),
+                    feedbackEventId = if (r.level >= 1 || recent) AppChatMonitor.newEventId() else null,
                     feedbackCategory = r.reasons.take(3).joinToString("|").ifBlank { "SMS_CONTEXT" },
                     feedbackConfidence = if (high) "HIGH" else "MEDIUM",
-                    learningText = body
+                    learningText = body.takeIf { r.level >= 1 || recent }
                 )
                 Alerter.fire(c, if (high) 2 else 1)
             }
