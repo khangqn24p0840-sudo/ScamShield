@@ -7,8 +7,10 @@ Cần:   pip install numpy scikit-learn flatbuffers
 Mô hình này rất nhỏ (~16 KB). Khi có dữ liệu thật và máy cài được TensorFlow,  dùng train_tflite.py cho bản chính thức.
 """
 import argparse
+import base64
 import csv
 import json
+import struct
 import sys
 from pathlib import Path
 
@@ -20,6 +22,20 @@ import seed_data
 from features import DIM, featurize_many
 
 OUT = Path(__file__).resolve().parent.parent / "app" / "src" / "main" / "assets" / "scam_text.tflite"
+PARAMS_OUT = OUT.with_name("scam_text_params_v1.b64")
+
+
+def write_android_params(w, bias):
+    """Xuất w/bias cùng phiên bản TFLite để Kotlin học delta_w ngay trên máy."""
+    weights = np.asarray(w, dtype="<f4").reshape(-1)
+    bias_values = np.asarray(bias, dtype="<f4").reshape(-1)
+    if weights.size != DIM or bias_values.size != 1:
+        raise ValueError(f"Expected {DIM} weights and one bias, got {weights.size} and {bias_values.size}")
+    payload = b"SSW1" + struct.pack("<I", DIM) + weights.tobytes() + bias_values.tobytes()
+    PARAMS_OUT.write_text(base64.b64encode(payload).decode("ascii") + "\\n", encoding="ascii")
+    print(f"Đã ghi tham số Kotlin {PARAMS_OUT} ({len(payload)} byte)")
+
+
 
 
 def load_csv(path):
@@ -193,6 +209,7 @@ def main():
     assert np.allclose(p_ref, clf.predict_proba(X[:50])[:, 1], atol=1e-4), "kết quả không khớp scikit-learn"
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_bytes(blob)
+    write_android_params(w, bias)
     (OUT.parent.parent.parent.parent.parent / "ml" / "starter_metrics.json").write_text(
         json.dumps(dict(source=src, holdout=m), ensure_ascii=False, indent=2), encoding="utf-8")
     print(f"Đã ghi {OUT} ({len(blob)} byte). Tự kiểm tra cấu trúc + phép tính: OK")

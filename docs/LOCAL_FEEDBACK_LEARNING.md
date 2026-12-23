@@ -1,48 +1,59 @@
-# Phản hồi người dùng và bộ học cá nhân trên thiết bị
+# Phản hồi người dùng và học logistic trên thiết bị
 
 ## Mục tiêu
 
-Nút **Đúng / Không đúng** trên cảnh báo văn bản không còn chỉ ghi nhận ý kiến. Khi người dùng chọn một trong hai hành động, ứng dụng cập nhật một bộ phân loại Naive Bayes cá nhân chạy trên thiết bị.
+Nút **Đúng / Không đúng** cập nhật trực tiếp phần trọng số cá nhân của bộ phân loại logistic.
+Android thực hiện phép tính và học tăng dần bằng Kotlin thuần; không cần gọi máy chủ và không cần
+chạy lại TFLite cho bộ phân loại văn bản.
 
-- **Đúng**: người dùng xác nhận cảnh báo có cơ sở; mẫu được gán nhãn `scam = 1`.
-- **Không đúng**: người dùng xác nhận đây là cảnh báo nhầm; mẫu được gán nhãn `scam = 0`.
+- **Đúng**: nhãn mục tiêu y=1, người dùng xác nhận cảnh báo có cơ sở.
+- **Không đúng**: nhãn mục tiêu y=0, người dùng xác nhận cảnh báo là nhầm.
 
-Hai lựa chọn này chỉ xuất hiện trên thông báo có mã sự kiện phản hồi. Dữ liệu huấn luyện chỉ được tạo cho các cảnh báo có văn bản nguồn.
+## Mô hình nền và trọng số cá nhân
 
-## Dữ liệu được lưu
+Bộ phân loại nền có 4.096 trọng số và một bias. Asset
+`scam_text_params_v1.b64` chứa `w` và `bias` được xuất đồng bộ từ cùng phiên bản mô hình.
+Với vector đặc trưng x, mô hình nền tính `z0 = dot(w, x) + bias`, sau đó `p = sigmoid(z0)`.
 
-Ứng dụng dùng cùng bộ trích xuất đặc trưng với `TextModel.kt`: unigram/bigram được băm thành 4.096 chiều. Ngay khi tạo cảnh báo, văn bản nguồn được chuyển thành danh sách chỉ số đặc trưng thưa. Hàng chờ chỉ lưu:
+Khi người dùng phản hồi, ứng dụng không ghi đè trọng số nền. Nó cập nhật phần chênh riêng
+`delta_w` và `delta_bias` bằng vài bước stochastic gradient descent trên binary cross-entropy.
+Dự đoán tiếp theo cộng phần logit cá nhân hóa vào logit nền. Vector cá nhân hóa đã được khử PII.
 
-- mã sự kiện ngẫu nhiên;
-- loại cảnh báo;
-- chữ ký SHA-256 của vector đặc trưng;
-- danh sách chỉ số bucket đặc trưng;
+Cập nhật có learning rate nhỏ, L2 regularization, giới hạn từng trọng số delta và giới hạn tổng logit
+cá nhân hóa. Một phản hồi cập nhật ngay; không phải đợi đủ 5 mẫu mỗi nhóm.
+
+## Dữ liệu được lưu và quyền riêng tư
+
+Khi cảnh báo văn bản xuất hiện, ứng dụng chỉ lưu tạm:
+
+- mã sự kiện và chữ ký SHA-256 của các bucket đặc trưng;
+- phiên bản mô hình và một giá trị logit nền;
+- các chỉ số bucket cùng giá trị Float của vector đã khử PII;
 - thời điểm tạo.
 
-Không lưu nguyên văn SMS, hội thoại, lời thoại, số điện thoại, danh tính liên hệ, ảnh chụp hoặc URL gốc trong hàng chờ học. Các vector được lưu trong vùng dữ liệu riêng của ứng dụng, không gửi đến máy chủ.
+Email, URL, số điện thoại và dãy số dài được loại khỏi vector cá nhân hóa trước khi lưu.
+Nội dung tin nhắn, SMS, lời thoại, danh tính liên hệ, ảnh chụp và URL gốc không được ghi vào
+hàng chờ huấn luyện. Mọi dữ liệu nằm trong vùng riêng của ứng dụng.
 
-## Cách mô hình học
+Sau khi phản hồi hợp lệ, ứng dụng lưu các phần tử khác 0 của `delta_w` và `delta_bias` vào
+`scam_text_delta_w_v1.bin` bằng `AtomicFile`. Nếu ghi tệp thất bại, cập nhật trong RAM được
+hoàn tác và phản hồi không được báo là đã học.
 
-Mỗi phản hồi hợp lệ thêm một ví dụ đã gán nhãn vào bộ dữ liệu cá nhân. Bộ học cập nhật thống kê tần suất đặc trưng theo hai lớp (nghi vấn và bình thường). Nội dung mới được so sánh với các đặc trưng đã học để tạo một mức điều chỉnh điểm.
+## Chống học sai và giới hạn
 
-Để hạn chế một lượt bấm nhầm làm lệch kết quả:
+1. Một chữ ký đặc trưng đã học chỉ được cập nhật một lần; nhãn mâu thuẫn với mẫu đã học bị từ chối.
+2. Mẫu được tạo từ phiên bản mô hình cũ hoặc thiếu giá trị đặc trưng không được dùng để cập nhật.
+3. Phần cá nhân hóa bị giới hạn; nó không được hạ điểm của kết quả đã đạt ngưỡng nguy hiểm 60.
+4. Phản hồi chỉ cập nhật mô hình trên thiết bị hiện tại. Nó không tự cập nhật PhoBERT, mô hình server
+   hoặc mô hình của người dùng khác.
+5. Đây là học tăng dần từ nhãn người dùng, không phải bằng chứng các nhãn đều đúng. Cần đánh giá
+   false positive/false negative trên tập dữ liệu độc lập trước khi phát hành mô hình nền mới.
 
-1. Cần tối thiểu 5 mẫu ở mỗi lớp trước khi bộ học ảnh hưởng đến kết quả.
-2. Mỗi mẫu đặc trưng giống hệt chỉ được tính một lần.
-3. Nếu cùng một chữ ký đặc trưng đã có nhãn đối nghịch, mẫu mới không được tự động nhập vào bộ học.
-4. Mức ảnh hưởng bị giới hạn trong khoảng ±8 điểm.
-5. Phản hồi cá nhân không được hạ điểm của một kết quả đã đạt ngưỡng nguy hiểm từ 60 điểm.
+## Kiểm thử và khôi phục
 
-Bộ học được cập nhật ngay khi người dùng gửi phản hồi; nó không cần chờ huấn luyện lại TFLite. Khi đủ ví dụ ở hai lớp, nó bắt đầu điều chỉnh điểm khi phân tích văn bản mới.
+Unit test kiểm tra nhãn bình thường làm giảm xác suất của cùng vector, nhãn nghi vấn làm tăng xác suất,
+và phần delta lưu/đọc lại cho kết quả nhất quán. Để quay về mô hình nền trên một thiết bị, xóa tệp
+`scam_text_delta_w_v1.bin` trong vùng dữ liệu riêng của ứng dụng; không cần sửa asset `w`/`bias`.
 
-## Phân biệt với TFLite nền
-
-`scam_text.tflite` hiện tại vẫn là mô hình nền chỉ suy luận. Android `Interpreter` trong ứng dụng không cập nhật trọng số TFLite. Bộ Naive Bayes cá nhân là một lớp học bổ sung độc lập, được huấn luyện tăng dần từ phản hồi tại máy và chỉ điều chỉnh điểm trong giới hạn trên.
-
-Vì vậy, không được mô tả rằng mỗi lượt bấm đã huấn luyện lại hoặc phát hành một phiên bản `scam_text.tflite` mới. Việc tạo một model TFLite chung mới vẫn cần quy trình huấn luyện ngoại tuyến, đánh giá trên tập kiểm thử độc lập, kiểm tra chất lượng và phát hành phiên bản có thể khôi phục.
-
-## Phạm vi
-
-Nguồn văn bản được hỗ trợ gồm SMS, văn bản chat đang hiển thị, thông báo mạng xã hội, bản chép lời nhận dạng trong cuộc gọi và OCR tin nhắn từ robot nổi. Kết quả phân tích ảnh hoặc URL không được đưa vào bộ phân loại văn bản. Cảnh báo chỉ dựa trên số điện thoại cũng không được xem là ví dụ văn bản để huấn luyện.
-
-Trong Cài đặt, ScamShield hiển thị số mẫu đã học ở mỗi lớp và số cảnh báo đang chờ đánh giá. Người dùng có thể tắt riêng giọng đọc cảnh báo; việc này không tắt rung hoặc viền cảnh báo.
+Các mẫu lịch sử từ bộ Naive Bayes cũ vẫn được giữ làm lịch sử, nhưng không được tính là đã cập nhật
+trọng số logistic vì phiên bản cũ chỉ lưu chỉ số bucket, không lưu giá trị Float cần thiết cho gradient.

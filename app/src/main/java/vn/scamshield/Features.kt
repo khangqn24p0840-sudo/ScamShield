@@ -161,9 +161,9 @@ import kotlinx.coroutines.delay
         }
     }
     val stateText = if (stats.isActive) {
-        "Bộ học cá nhân đang hoạt động: ${stats.scamExamples} mẫu nghi vấn, ${stats.normalExamples} mẫu bình thường. Mức ảnh hưởng được giới hạn."
+        "Mô hình logistic Kotlin đã cập nhật trọng số trên thiết bị: ${stats.scamExamples} mẫu nghi vấn, ${stats.normalExamples} mẫu bình thường. delta_w/delta_bias được lưu riêng."
     } else {
-        "Đã học ${stats.scamExamples} mẫu nghi vấn và ${stats.normalExamples} mẫu bình thường. Cần tối thiểu 5 mẫu mỗi nhóm để bắt đầu điều chỉnh điểm."
+        "Chưa có phản hồi được áp dụng vào trọng số cá nhân. Chọn Đúng/Không đúng trên cảnh báo văn bản để mô hình học ngay."
     }
     Text(stateText, color = C.Sub, fontSize = 11.sp, lineHeight = 15.sp)
     if (stats.pendingExamples > 0) {
