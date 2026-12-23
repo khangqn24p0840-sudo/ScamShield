@@ -459,7 +459,11 @@ class ListenService : Service() {
                 this,
                 title,
                 result.reasons.joinToString(", ") +
-                    ". Hãy dừng trao đổi, xác minh qua kênh chính thức và không cung cấp mã xác thực hoặc chuyển tiền."
+                    ". Hãy dừng trao đổi, xác minh qua kênh chính thức và không cung cấp mã xác thực hoặc chuyển tiền.",
+                feedbackEventId = AppChatMonitor.newEventId(),
+                feedbackCategory = result.reasons.take(3).joinToString("|").ifBlank { "LIVE_CALL_TEXT" },
+                feedbackConfidence = if (result.live >= 2) "HIGH" else "MEDIUM",
+                learningText = fullText
             )
             Store.log(
                 this,
@@ -559,7 +563,13 @@ class ListenService : Service() {
                             append("\nKhông cung cấp mã xác thực hoặc chuyển tiền khi chưa xác minh.")
                         }.take(900)
                         Alerter.fire(this, level)
-                        Notifier.show(this, title, detail)
+                        Notifier.show(
+                            this, title, detail,
+                            feedbackEventId = AppChatMonitor.newEventId(),
+                            feedbackCategory = "CALL_AI_CONTEXT",
+                            feedbackConfidence = if (level >= 2) "HIGH" else "MEDIUM",
+                            learningText = transcriptBuffer.takeLast(2_000)
+                        )
                         Store.log(this, level, title, detail)
                     }
                 } else {
