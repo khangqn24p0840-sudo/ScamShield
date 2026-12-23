@@ -170,9 +170,14 @@ object LocalFeedbackLearner {
     fun adjustment(text: String): Int {
         val context = appContext ?: return 0
         if (text.isBlank()) return 0
+        val samples = loadSamples(context)
+        // Skip feature extraction entirely until both feedback classes have enough examples.
+        if (samples.count { it.isScam } < FeedbackNaiveBayes.MIN_EXAMPLES_PER_CLASS ||
+            samples.count { !it.isScam } < FeedbackNaiveBayes.MIN_EXAMPLES_PER_CLASS
+        ) return 0
         val features = sparseFeatures(text.take(MAX_TEXT_CHARS))
         if (features.isEmpty()) return 0
-        return FeedbackNaiveBayes.adjustment(loadSamples(context), features)
+        return FeedbackNaiveBayes.adjustment(samples, features)
     }
 
     private fun loadSamples(context: Context): List<FeedbackTrainingSample> {
