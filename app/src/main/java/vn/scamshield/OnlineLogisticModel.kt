@@ -8,6 +8,7 @@ import kotlin.math.exp
 /** Logistic regression thuần Kotlin với trọng số nền bất biến và delta cá nhân. */
 internal data class TextModelTrainingData(
     val modelVersion: Int,
+    val modelFingerprint: String,
     val baseLogit: Float,
     val featureIndices: IntArray,
     val featureValues: FloatArray
