@@ -143,7 +143,13 @@ class SocialListener : NotificationListenerService() {
         val details = "Ứng dụng: " + appLabel + ". " + warning.message
 
         Store.log(this, risk.level, title, details.take(700))
-        Notifier.show(this, title, details.take(700))
+        Notifier.show(
+            this, title, details.take(700),
+            feedbackEventId = AppChatMonitor.newEventId(),
+            feedbackCategory = risk.reasons.take(3).joinToString("|").ifBlank { "NOTIFICATION_TEXT" },
+            feedbackConfidence = if (risk.level >= 2) "HIGH" else "MEDIUM",
+            learningText = text
+        )
         Alerter.fire(this, risk.level)
         Log.i("ScamShieldNotificationScan", "Rule alert package=" + sbn.packageName + " score=" + risk.score)
     }
@@ -314,7 +320,11 @@ class SocialListener : NotificationListenerService() {
                     chatAlert = true,
                     chatSenderName = newest.sender,
                     chatRiskLevel = risk.level,
-                    chatAnnouncement = warning.message
+                    chatAnnouncement = warning.message,
+                    feedbackEventId = AppChatMonitor.newEventId(),
+                    feedbackCategory = risk.reasons.take(3).joinToString("|").ifBlank { "SOCIAL_NOTIFICATION" },
+                    feedbackConfidence = if (risk.level >= 2) "HIGH" else "MEDIUM",
+                    learningText = contextText
                 )
                 Alerter.fire(this, risk.level)
             }
