@@ -22,8 +22,13 @@ object Notifier {
         chatAlert: Boolean = false,
         chatSenderName: String? = null,
         chatRiskLevel: Int = 1,
-        chatAnnouncement: String? = null
+        chatAnnouncement: String? = null,
+        learningText: String? = null
     ) {
+        // Feedback candidates are converted to hashed sparse features and stay on this device.
+        if (!feedbackEventId.isNullOrBlank() && !learningText.isNullOrBlank()) {
+            LocalFeedbackLearner.recordCandidate(c, feedbackEventId, learningText, feedbackCategory)
+        }
         // Speech is independent of POST_NOTIFICATIONS: an alert can still be spoken
         // when Android notification permission has not been granted.
         if (chatAlert) VoiceAlerter.speakChatAlert(c, chatSenderName, chatRiskLevel, chatAnnouncement)
@@ -71,14 +76,10 @@ class ActionReceiver : BroadcastReceiver() {
                 i.getStringExtra("feedback_confidence") ?: "UNKNOWN",
                 i.getBooleanExtra("feedback_correct", false)
             )
+            val isScam = i.getBooleanExtra("feedback_correct", false)
+            val learningMessage = LocalFeedbackLearner.applyFeedback(c, feedbackId, isScam)
             c.getSystemService(NotificationManager::class.java).cancel(i.getIntExtra("nid", 0))
-            Toast.makeText(
-                c,
-                if (i.getBooleanExtra("feedback_correct", false))
-                    "Đã ghi nhận góp ý. Chưa dùng làm nhãn huấn luyện."
-                else "Đã đưa vào hàng chờ kiểm tra lại. Chưa thay đổi mô hình.",
-                Toast.LENGTH_LONG
-            ).show()
+            Toast.makeText(c, learningMessage, Toast.LENGTH_LONG).show()
             return
         }
         val n = i.getStringExtra("num") ?: return
