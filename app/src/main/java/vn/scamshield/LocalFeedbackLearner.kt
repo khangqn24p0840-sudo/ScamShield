@@ -204,8 +204,24 @@ object LocalFeedbackLearner {
         }
     }
 
+    /**
+     * Remove direct identifiers and secrets before feature extraction. The same redaction
+     * is applied to training examples and future predictions so their feature spaces match.
+     */
+    private fun redactSensitiveText(text: String): String {
+        var safe = text.take(MAX_TEXT_CHARS)
+        safe = safe.replace(Regex("""(?i)\\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}\\b"""), " ")
+        safe = safe.replace(Regex("""(?i)https?://\\S+|www\\.\\S+"""), " ")
+        safe = safe.replace(Regex("""(?<!\\w)(?:\\+?84|0)?(?:[\\s().-]?\\d){8,14}(?!\\w)"""), " ")
+        // Long numeric verification codes and account-like sequences are not learning features.
+        safe = safe.replace(Regex("""(?<!\\d)\\d{4,18}(?!\\d)"""), " ")
+        return safe
+    }
+
     private fun sparseFeatures(text: String): IntArray {
-        val vector = TextModel.features(text.take(MAX_TEXT_CHARS))
+        val safe = redactSensitiveText(text)
+        if (safe.isBlank()) return IntArray(0)
+        val vector = TextModel.features(safe)
         return vector.indices.asSequence()
             .filter { vector[it] > 0f }
             .take(256)
