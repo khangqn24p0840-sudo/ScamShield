@@ -208,7 +208,7 @@ object LocalFeedbackLearner {
      * Remove direct identifiers and secrets before feature extraction. The same redaction
      * is applied to training examples and future predictions so their feature spaces match.
      */
-    private fun redactSensitiveText(text: String): String {
+    internal fun redactSensitiveText(text: String): String {
         var safe = text.take(MAX_TEXT_CHARS)
         safe = safe.replace(Regex("""(?i)\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b"""), " ")
         safe = safe.replace(Regex("""(?i)https?://\S+|www\.\S+"""), " ")
