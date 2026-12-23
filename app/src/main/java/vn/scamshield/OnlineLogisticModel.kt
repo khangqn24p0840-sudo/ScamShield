@@ -51,8 +51,13 @@ internal class OnlineLogisticModel(
     }
 
     /** Base model sees the full message; personal deltas see only the redacted vector. */
+    internal data class Probabilities(
+        val base: Float,
+        val personalized: Float
+    )
+
     @Synchronized
-    fun predict(baseLogit: Float, redactedFeatures: FloatArray): Float {
+    fun predictDetailed(baseLogit: Float, redactedFeatures: FloatArray): Probabilities {
         require(redactedFeatures.size == FEATURE_DIM) { "Feature vector must have $FEATURE_DIM values" }
         var personalLogit = deltaBias
         for (i in 0 until FEATURE_DIM) {
@@ -60,8 +65,15 @@ internal class OnlineLogisticModel(
             if (value != 0f) personalLogit += deltaWeights[i] * value
         }
         val boundedPersonalLogit = personalLogit.coerceIn(-MAX_PERSONAL_LOGIT, MAX_PERSONAL_LOGIT)
-        return sigmoid((baseLogit + boundedPersonalLogit).coerceIn(-40f, 40f))
+        return Probabilities(
+            base = sigmoid(baseLogit.coerceIn(-40f, 40f)),
+            personalized = sigmoid((baseLogit + boundedPersonalLogit).coerceIn(-40f, 40f))
+        )
     }
+
+    @Synchronized
+    fun predict(baseLogit: Float, redactedFeatures: FloatArray): Float =
+        predictDetailed(baseLogit, redactedFeatures).personalized
 
     /** A feedback label performs conservative online SGD steps over binary cross-entropy. */
     @Synchronized

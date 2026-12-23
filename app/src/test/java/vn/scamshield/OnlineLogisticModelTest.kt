@@ -60,6 +60,22 @@ class OnlineLogisticModelTest {
     }
 
     @Test
+    fun baseProbabilityIsNotChangedByPersonalFeedback() {
+        val model = OnlineLogisticModel(FloatArray(OnlineLogisticModel.FEATURE_DIM), -0.3f)
+        val (indices, values) = features()
+        val input = FloatArray(OnlineLogisticModel.FEATURE_DIM)
+        indices.forEachIndexed { i, index -> input[index] = values[i] }
+
+        val baseLogit = model.baseLogit(input)
+        val before = model.predictDetailed(baseLogit, input)
+        assertTrue(model.train(baseLogit, indices, values, isScam = true))
+        val after = model.predictDetailed(baseLogit, input)
+
+        assertEquals(before.base, after.base, 0f)
+        assertTrue(after.personalized > after.base)
+    }
+
+    @Test
     fun corruptedDeltaIsRejected() {
         val model = OnlineLogisticModel(FloatArray(OnlineLogisticModel.FEATURE_DIM), 0f)
         assertFalse(model.restoreDelta(byteArrayOf(1, 2, 3)))

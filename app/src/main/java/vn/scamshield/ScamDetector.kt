@@ -168,21 +168,34 @@ object ScamDetector {
     }
 
     private fun applyLocalLogisticModel(base: Result, text: String): Result {
-        val probability = TextModel.predict(text) ?: return base
-        val modelDelta = if (probability >= 0.5f) {
-            ((probability - 0.5f) * 60f).toInt().coerceIn(0, 30)
-        } else {
-            ((probability - 0.5f) * 16f).toInt().coerceIn(-8, 0)
+        val prediction = TextModel.predictDetailed(text) ?: return base
+
+        // Keep the original base-model behavior: only a >=50% probability adds risk.
+        val baseBonus = if (prediction.baseProbability >= 0.5f) {
+            ((prediction.baseProbability - 0.5f) * 60f).toInt().coerceIn(0, 30)
+        } else 0
+
+        // Only the learned delta can lower risk; a low base probability alone never does.
+        val personalDelta = (
+            (prediction.personalizedProbability - prediction.baseProbability) * 60f
+        ).toInt().coerceIn(-8, 8)
+
+        var score = (base.score + baseBonus).coerceIn(0, 100)
+        val reasons = base.reasons.toMutableList()
+        if (baseBonus > 0) {
+            reasons += "Mô hình logistic Kotlin: ${(prediction.baseProbability * 100).toInt()}% giống mẫu lừa đảo"
         }
-        // Không để phản hồi cá nhân hạ một kết quả đã chạm ngưỡng nguy hiểm.
-        if (base.score >= 60 && modelDelta < 0) return base
-        if (modelDelta == 0) return base
-        val note = if (modelDelta > 0) {
-            "Mô hình logistic Kotlin: ${(probability * 100).toInt()}% giống mẫu lừa đảo"
-        } else {
-            "Trọng số cá nhân điều chỉnh giảm điểm $modelDelta"
+        if (personalDelta != 0 && !(score >= 60 && personalDelta < 0)) {
+            score = (score + personalDelta).coerceIn(0, 100)
+            val note = if (personalDelta > 0) {
+                "Phản hồi cá nhân tăng điểm +$personalDelta"
+            } else {
+                "Phản hồi cá nhân giảm điểm $personalDelta"
+            }
+            reasons += note
         }
-        return Result((base.score + modelDelta).coerceIn(0, 100), (base.reasons + note).distinct())
+        return if (score == base.score && reasons == base.reasons) base
+        else Result(score, reasons.distinct())
     }
 
     private fun analyzeRules(text: String): Result {

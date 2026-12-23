@@ -114,20 +114,29 @@ object TextModel {
         return vector
     }
 
+    internal data class Prediction(
+        val baseProbability: Float,
+        val personalizedProbability: Float
+    )
+
     /** Base model sees full text in RAM; personal delta uses only a PII-redacted vector. */
     @Synchronized
-    fun predict(text: String): Float? {
+    fun predictDetailed(text: String): Prediction? {
         if (text.isBlank()) return null
         val loaded = load() ?: return null
         return try {
             val baseLogit = loaded.baseLogit(features(text))
             val redacted = LocalFeedbackLearner.redactSensitiveText(text)
-            loaded.predict(baseLogit, features(redacted))
+            val probabilities = loaded.predictDetailed(baseLogit, features(redacted))
+            Prediction(probabilities.base, probabilities.personalized)
         } catch (error: Throwable) {
             status = "lỗi suy luận Kotlin: ${error.message}"
             null
         }
     }
+
+    @Synchronized
+    fun predict(text: String): Float? = predictDetailed(text)?.personalizedProbability
 
     /** Creates a sparse redacted training vector; raw text is never persisted. */
     @Synchronized
