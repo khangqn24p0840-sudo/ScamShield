@@ -210,11 +210,11 @@ object LocalFeedbackLearner {
      */
     private fun redactSensitiveText(text: String): String {
         var safe = text.take(MAX_TEXT_CHARS)
-        safe = safe.replace(Regex("""(?i)\\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}\\b"""), " ")
-        safe = safe.replace(Regex("""(?i)https?://\\S+|www\\.\\S+"""), " ")
-        safe = safe.replace(Regex("""(?<!\\w)(?:\\+?84|0)?(?:[\\s().-]?\\d){8,14}(?!\\w)"""), " ")
+        safe = safe.replace(Regex("""(?i)\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b"""), " ")
+        safe = safe.replace(Regex("""(?i)https?://\S+|www\.\S+"""), " ")
+        safe = safe.replace(Regex("""(?<!\w)(?:\+?84|0)?(?:[\s().-]?\d){8,14}(?!\w)"""), " ")
         // Long numeric verification codes and account-like sequences are not learning features.
-        safe = safe.replace(Regex("""(?<!\\d)\\d{4,18}(?!\\d)"""), " ")
+        safe = safe.replace(Regex("""(?<!\d)\d{4,18}(?!\d)"""), " ")
         return safe
     }
 
