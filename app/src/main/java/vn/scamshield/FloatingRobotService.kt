@@ -72,6 +72,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
@@ -132,7 +133,7 @@ class FloatingRobotService : Service(), LifecycleOwner, SavedStateRegistryOwner,
         private const val NOTIFICATION_ID = 4210
         const val ROBOT_DP = 64
         const val EXPANDED_WIDTH_DP = 284
-        const val EXPANDED_HEIGHT_DP = 224
+        const val EXPANDED_HEIGHT_DP = 270
 
         @Volatile
         var running: Boolean = false
@@ -149,6 +150,7 @@ class FloatingRobotService : Service(), LifecycleOwner, SavedStateRegistryOwner,
 
     private val mainHandler = Handler(android.os.Looper.getMainLooper())
     private val expandedState = mutableStateOf(false)
+    private val voiceAlertEnabledState = mutableStateOf(false)
     private val busyState = mutableStateOf(false)
     private val moodState = mutableStateOf(RobotMood.IDLE)
     private val openLeftState = mutableStateOf(false)
@@ -331,6 +333,7 @@ class FloatingRobotService : Service(), LifecycleOwner, SavedStateRegistryOwner,
     }
 
     private fun showOverlay() {
+        voiceAlertEnabledState.value = VoiceAlerter.isEnabled(this)
         val wm = getSystemService(WindowManager::class.java)
         windowManager = wm
         val robotPx = dp(ROBOT_DP)
@@ -370,7 +373,12 @@ class FloatingRobotService : Service(), LifecycleOwner, SavedStateRegistryOwner,
                         onRobotDragEnd = { finishRobotDrag() },
                         dragTargetVisible = dragTargetVisibleState.value,
                         dragTargetActive = dragTargetActiveState.value,
-                        onAction = { action -> requestScreenshot(action) }
+                        onAction = { action -> requestScreenshot(action) },
+                        voiceAlertEnabled = voiceAlertEnabledState.value,
+                        onVoiceAlertChange = { enabled ->
+                            VoiceAlerter.setEnabled(this@FloatingRobotService, enabled)
+                            voiceAlertEnabledState.value = enabled
+                        }
                     )
                 }
             }
@@ -778,7 +786,9 @@ private fun FloatingRobotWindow(
     onRobotDragEnd: () -> Unit,
     dragTargetVisible: Boolean,
     dragTargetActive: Boolean,
-    onAction: (FloatingRobotAction) -> Unit
+    onAction: (FloatingRobotAction) -> Unit,
+    voiceAlertEnabled: Boolean,
+    onVoiceAlertChange: (Boolean) -> Unit
 ) {
     val progress = animateFloatAsState(
         targetValue = if (expanded) 1f else 0f,
@@ -822,7 +832,9 @@ private fun FloatingRobotWindow(
                 enabled = !busy && progress > 0.96f,
                 onMessage = { onAction(FloatingRobotAction.QUICK_MESSAGE) },
                 onImage = { onAction(FloatingRobotAction.IMAGE) },
-                onUrl = { onAction(FloatingRobotAction.URL) }
+                onUrl = { onAction(FloatingRobotAction.URL) },
+                voiceAlertEnabled = voiceAlertEnabled,
+                onVoiceAlertChange = onVoiceAlertChange
             )
         }
 
@@ -921,7 +933,9 @@ private fun FloatingRobotAssistivePanel(
     enabled: Boolean,
     onMessage: () -> Unit,
     onImage: () -> Unit,
-    onUrl: () -> Unit
+    onUrl: () -> Unit,
+    voiceAlertEnabled: Boolean,
+    onVoiceAlertChange: (Boolean) -> Unit
 ) {
     val panelWidth = 220.dp
     val panelHeight = FloatingRobotService.EXPANDED_HEIGHT_DP.dp
@@ -984,6 +998,27 @@ private fun FloatingRobotAssistivePanel(
                 enabled = enabled,
                 onClick = onUrl
             )
+            Row(
+                modifier = Modifier.fillMaxWidth().height(34.dp)
+                    .background(Color(0xFF1B3152), RoundedCornerShape(13.dp))
+                    .border(1.dp, Color(0xFF355578), RoundedCornerShape(13.dp))
+                    .padding(horizontal = 9.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
+                    Text("Giọng cảnh báo", color = Color.White, fontSize = 11.sp, maxLines = 1)
+                    Text(
+                        if (voiceAlertEnabled) "Đang bật · đọc tiếng Việt" else "Đang tắt · chỉ rung/viền",
+                        color = Color(0xFFB3C6DD), fontSize = 8.sp, maxLines = 1
+                    )
+                }
+                Switch(
+                    checked = voiceAlertEnabled,
+                    onCheckedChange = onVoiceAlertChange,
+                    enabled = !busy
+                )
+            }
         }
     }
 }
