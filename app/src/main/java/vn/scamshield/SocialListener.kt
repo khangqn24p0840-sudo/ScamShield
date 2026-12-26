@@ -338,7 +338,7 @@ class SocialListener : NotificationListenerService() {
                 val warning = ScamWarningCopy.fromReasons(risk.reasons)
                 val alertTitle = warning.title + " trên " + app
                 val alertDetails = "Từ " + newest.sender + ": " + warning.message
-                val alertKey = "social-message|${sbn.packageName}|${conversationKey}|${newest.timestamp}|${newest.body.hashCode()}"
+                val alertKey = "social-conversation|${sbn.packageName}|${conversationKey}"
                 val shown = Notifier.show(
                     this,
                     alertTitle,
