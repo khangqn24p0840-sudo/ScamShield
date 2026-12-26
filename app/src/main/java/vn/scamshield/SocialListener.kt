@@ -165,7 +165,7 @@ class SocialListener : NotificationListenerService() {
             feedbackCategory = risk.reasons.take(3).joinToString("|").ifBlank { "NOTIFICATION_TEXT" },
             feedbackConfidence = if (risk.level >= 2) "HIGH" else "MEDIUM",
             learningText = text,
-            dedupeKey = "generic-message|\${sbn.packageName}|\${text.hashCode()}",
+            dedupeKey = "generic-message|${sbn.packageName}|${text.hashCode()}",
             alertLevel = risk.level
         )
         if (shown) {
@@ -338,7 +338,7 @@ class SocialListener : NotificationListenerService() {
                 val warning = ScamWarningCopy.fromReasons(risk.reasons)
                 val alertTitle = warning.title + " trên " + app
                 val alertDetails = "Từ " + newest.sender + ": " + warning.message
-                val alertKey = "social-message|\${sbn.packageName}|\${conversationKey}|\${newest.timestamp}|\${newest.body.hashCode()}"
+                val alertKey = "social-message|${sbn.packageName}|${conversationKey}|${newest.timestamp}|${newest.body.hashCode()}"
                 val shown = Notifier.show(
                     this,
                     alertTitle,
