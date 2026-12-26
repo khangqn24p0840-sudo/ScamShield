@@ -223,7 +223,7 @@ class ChatAccessibilityService : AccessibilityService() {
                 if (!AppChatMonitor.isEnabled(this, packageName)) return@execute
 
                 // URL monitoring is deliberately limited to recognized conversation bubbles.
-                val screenAlertKey = "accessibility-screen|$packageName|$fingerprint"
+                val screenAlertKey = "accessibility-chat|$packageName|${normalize(conversationTitle)}"
                 scanVisibleLinks(packageName, visibleIncoming, screenAlertKey)
 
                 // Cloud AI remains a separate opt-in; only the same incoming conversation
