@@ -164,74 +164,96 @@ class ChatAccessibilityService : AccessibilityService() {
      */
     private fun analyzeAppVisibleSnapshot(packageName: String, snapshot: ScreenSnapshot) {
         if (!AppChatMonitor.isEnabled(this, packageName)) return
-        val contentBottom = snapshot.composerTop ?: (snapshot.screenHeight * 0.97f).toInt()
+
+        // Fail closed unless this looks like an actual conversation, not a feed, shop,
+        // product page, search screen, comments page, or advertisement.
+        if (!snapshot.hasComposer || snapshot.composerTop == null) {
+            Log.d(TAG, "Skip non-chat screen: no message composer package=$packageName")
+            return
+        }
+        val conversationTitle = findConversationTitle(snapshot, packageName)
+        if (conversationTitle.isNullOrBlank()) {
+            Log.d(TAG, "Skip non-chat screen: no stable conversation title package=$packageName")
+            return
+        }
+
+        val contentBottom = snapshot.composerTop
         val visibleNodes = snapshot.nodes.asSequence()
             .filter { node ->
                 node.value.length in 3..1200 &&
                     node.bounds.top >= (snapshot.screenHeight * 0.08f).toInt() &&
                     node.bounds.bottom <= contentBottom &&
                     !isCommonUiText(node.value) &&
-                    !MonitorStore.isScreenUiArtifact(node.value)
+                    !MonitorStore.isScreenUiArtifact(node.value) &&
+                    normalize(node.value) != normalize(conversationTitle)
             }
             .sortedBy { it.bounds.top }
             .distinctBy { normalize(it.value) }
             .toList()
-        if (visibleNodes.isEmpty()) return
-        val visible = visibleNodes.map { it.value.trim() }
 
-        val fingerprint = normalize(visible.joinToString("|").takeLast(2400))
-        if (!markIfNew(recentlyCaptured, packageName + "|" + fingerprint,
-                SystemClock.elapsedRealtime(), 90_000L)) return
-        val transcriptMessages = visibleNodes.takeLast(8)
-        val incomingRuleMessages = transcriptMessages.filterNot {
-            it.senderRole == "SELF" && it.senderConfidence >= 0.70
+        // Only confidently incoming bubbles feed local chat detection. This prevents
+        // product descriptions, prices, buttons, and the user's own messages from being
+        // interpreted as requests sent to the user.
+        val incomingNodes = visibleNodes.filter {
+            it.senderRole == "OTHER" && it.senderConfidence >= 0.55
         }
-        val transcript = incomingRuleMessages.joinToString("\n") { it.value.trim() }
+        if (incomingNodes.isEmpty()) {
+            Log.d(TAG, "Skip non-chat screen: no confidently incoming message bubble package=$packageName")
+            return
+        }
+
+        val transcriptMessages = incomingNodes.takeLast(8)
+        val visibleIncoming = transcriptMessages.map { it.value.trim() }
+        val transcript = visibleIncoming.joinToString("\n")
+        if (transcript.isBlank()) return
+
+        val fingerprint = normalize(
+            packageName + "|" + conversationTitle + "|" + visibleIncoming.joinToString("|").takeLast(2400)
+        )
+        if (!markIfNew(
+                recentlyCaptured,
+                packageName + "|" + fingerprint,
+                SystemClock.elapsedRealtime(),
+                90_000L
+            )
+        ) return
+
         runCatching {
             scanner.execute {
                 if (!AppChatMonitor.isEnabled(this, packageName)) return@execute
 
-                // Quét URL ngay khi xuất hiện trong vùng chat đang hiển thị; không cần người dùng mở liên kết.
-                scanVisibleLinks(packageName, visible)
+                // URL monitoring is deliberately limited to recognized conversation bubbles.
+                val screenAlertKey = "accessibility-chat|$packageName|${normalize(conversationTitle)}"
+                scanVisibleLinks(packageName, visibleIncoming, screenAlertKey)
 
-                // AI cloud is separately opt-in from Android Accessibility permission.
-                // Only send when the user enabled automatic AI analysis and is signed in.
+                // Cloud AI remains a separate opt-in; only the same incoming conversation
+                // messages that passed the chat-surface check are placed in its local queue.
                 if (ConversationAiMonitor.isEnabled(this) && Store.str(this, "token").isNotBlank()) {
-                    val conversationTitle = findConversationTitle(snapshot, packageName)
-                    if (!conversationTitle.isNullOrBlank()) {
-                        val aiMessages = transcriptMessages
-                            .filterNot { normalize(it.value) == normalize(conversationTitle) }
-                            .map { node ->
-                                AccessibilityConversationMessage(
-                                    text = node.value.trim(),
-                                    senderRole = node.senderRole,
-                                    senderConfidence = node.senderConfidence
-                                )
-                            }
-                        MonitorStore.captureAccessibilitySnapshot(
-                            this,
-                            packageName,
-                            conversationTitle,
-                            aiMessages
+                    val aiMessages = transcriptMessages.map { node ->
+                        AccessibilityConversationMessage(
+                            text = node.value.trim(),
+                            senderRole = node.senderRole,
+                            senderConfidence = node.senderConfidence
                         )
-                    } else {
-                        Log.d(TAG, "Skip Accessibility AI: no stable chat title detected for package=$packageName")
                     }
+                    MonitorStore.captureAccessibilitySnapshot(
+                        this,
+                        packageName,
+                        conversationTitle,
+                        aiMessages
+                    )
                 }
 
-                // Keep the existing on-device rules + TFLite assessment and immediate warning.
-                if (transcript.isBlank()) return@execute
                 val risk = ScamDetector.analyzeConversation(transcript)
                 if (risk.level < 1) return@execute
+
                 val eventId = AppChatMonitor.newEventId()
                 val appName = SocialListener.apps[packageName] ?: "ứng dụng nhắn tin"
                 val warning = ScamWarningCopy.fromReasons(risk.reasons)
                 val titleText = warning.title
                 val senderName = findLikelySenderName(snapshot)
                 val detail = ("Trên " + appName + ": " + warning.message).take(700)
-                Store.log(this, if (risk.level >= 2) 2 else 1, titleText, detail)
-                Store.putStr(this, "last_chat_review_event", eventId)
-                Notifier.show(
+                val shown = Notifier.show(
                     this,
                     titleText,
                     detail,
@@ -241,10 +263,19 @@ class ChatAccessibilityService : AccessibilityService() {
                     chatAlert = true,
                     chatSenderName = senderName,
                     chatRiskLevel = risk.level,
-                    chatAnnouncement = warning.message
+                    chatAnnouncement = warning.message,
+                    learningText = transcript,
+                    dedupeKey = screenAlertKey,
+                    alertLevel = risk.level
                 )
-                Alerter.fire(this, risk.level)
+                if (shown) {
+                    Store.log(this, if (risk.level >= 2) 2 else 1, titleText, detail)
+                    Store.putStr(this, "last_chat_review_event", eventId)
+                    Alerter.fire(this, risk.level)
+                }
             }
+        }.onFailure { error ->
+            Log.e(TAG, "Could not queue visible chat analysis for package=$packageName", error)
         }
     }
 
@@ -254,7 +285,11 @@ class ChatAccessibilityService : AccessibilityService() {
      * Không mở URL, không gửi query/token của URL sang bên thứ ba.
      * Việc phân tích hội thoại lên AI server vẫn tuân theo lựa chọn đồng ý riêng.
      */
-    private fun scanVisibleLinks(packageName: String, visibleLines: List<String>) {
+    private fun scanVisibleLinks(
+        packageName: String,
+        visibleLines: List<String>,
+        alertContextKey: String? = null
+    ) {
         val urlPattern = Regex("""(?i)\b(?:https?://|www\.)[^\s<>{}\[\]"']+""")
         val urls = visibleLines.flatMap { line -> urlPattern.findAll(line).map { it.value }.toList() }
             .map { it.trim().trimEnd('.', ',', ';', ':', '!', '?', ')', ']', '}') }
@@ -275,6 +310,8 @@ class ChatAccessibilityService : AccessibilityService() {
 
             val host = url.substringAfter("://", url)
                 .substringBefore('/').substringBefore('?').substringBefore('#').take(100)
+            val alertKey = alertContextKey?.takeIf { it.isNotBlank() }
+                ?: "visible-url|$packageName|${url.lowercase(Locale.ROOT)}"
 
             // On-device heuristics always run locally and do not upload the URL.
             val linkRisk = runCatching { linkCheck(url) }.getOrNull()
@@ -289,9 +326,15 @@ class ChatAccessibilityService : AccessibilityService() {
                         "Dấu hiệu: $reasons. Không mở liên kết hoặc nhập OTP, mật khẩu hay thông tin ngân hàng."
                     ).take(700)
 
-                Store.log(this, level, title, detail)
-                Notifier.show(this, title, detail)
-                Alerter.fire(this, level)
+                val shown = Notifier.show(
+                    this, title, detail,
+                    dedupeKey = alertKey,
+                    alertLevel = level
+                )
+                if (shown) {
+                    Store.log(this, level, title, detail)
+                    Alerter.fire(this, level)
+                }
                 Log.i(TAG, "Visible URL flagged locally: package=$packageName host=$host score=${linkRisk.score}")
             }
 
@@ -311,15 +354,27 @@ class ChatAccessibilityService : AccessibilityService() {
                     if (verdict == "malicious" || malicious > 0) {
                         val title = "Cảnh báo: VirusTotal phát hiện liên kết độc hại"
                         val detail = "$appName đang hiển thị liên kết $host. VirusTotal ghi nhận $malicious nguồn phát hiện độc hại và $suspicious nguồn nghi ngờ. Không mở liên kết.".take(700)
-                        Store.log(this, 2, title, detail)
-                        Notifier.show(this, title, detail)
-                        Alerter.fire(this, 2)
+                        val shown = Notifier.show(
+                            this, title, detail,
+                            dedupeKey = alertKey,
+                            alertLevel = 2
+                        )
+                        if (shown) {
+                            Store.log(this, 2, title, detail)
+                            Alerter.fire(this, 2)
+                        }
                     } else if (verdict == "suspicious" || suspicious > 0) {
                         val title = "VirusTotal đánh dấu liên kết cần kiểm tra"
                         val detail = "$appName đang hiển thị liên kết $host. VirusTotal ghi nhận $suspicious nguồn nghi ngờ. Hãy xác minh qua kênh chính thức.".take(700)
-                        Store.log(this, 1, title, detail)
-                        Notifier.show(this, title, detail)
-                        Alerter.fire(this, 1)
+                        val shown = Notifier.show(
+                            this, title, detail,
+                            dedupeKey = alertKey,
+                            alertLevel = 1
+                        )
+                        if (shown) {
+                            Store.log(this, 1, title, detail)
+                            Alerter.fire(this, 1)
+                        }
                     } else if (verdict == "pending") {
                         Log.i(TAG, "VirusTotal scan submitted: package=$packageName host=$host")
                     } else {

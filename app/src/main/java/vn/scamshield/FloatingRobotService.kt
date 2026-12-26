@@ -72,6 +72,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
@@ -132,7 +133,7 @@ class FloatingRobotService : Service(), LifecycleOwner, SavedStateRegistryOwner,
         private const val NOTIFICATION_ID = 4210
         const val ROBOT_DP = 64
         const val EXPANDED_WIDTH_DP = 284
-        const val EXPANDED_HEIGHT_DP = 224
+        const val EXPANDED_HEIGHT_DP = 286
 
         @Volatile
         var running: Boolean = false
@@ -149,6 +150,13 @@ class FloatingRobotService : Service(), LifecycleOwner, SavedStateRegistryOwner,
 
     private val mainHandler = Handler(android.os.Looper.getMainLooper())
     private val expandedState = mutableStateOf(false)
+    private val voiceAlertEnabledState = mutableStateOf(false)
+    private var voiceAlertListenerRegistered = false
+    private val voiceAlertPreferenceListener: (Boolean) -> Unit = { enabled ->
+        mainHandler.post {
+            if (!destroyed) voiceAlertEnabledState.value = enabled
+        }
+    }
     private val busyState = mutableStateOf(false)
     private val moodState = mutableStateOf(RobotMood.IDLE)
     private val openLeftState = mutableStateOf(false)
@@ -331,6 +339,11 @@ class FloatingRobotService : Service(), LifecycleOwner, SavedStateRegistryOwner,
     }
 
     private fun showOverlay() {
+        voiceAlertEnabledState.value = VoiceAlerter.isEnabled(this)
+        if (!voiceAlertListenerRegistered) {
+            VoiceAlerter.addEnabledListener(voiceAlertPreferenceListener)
+            voiceAlertListenerRegistered = true
+        }
         val wm = getSystemService(WindowManager::class.java)
         windowManager = wm
         val robotPx = dp(ROBOT_DP)
@@ -370,7 +383,12 @@ class FloatingRobotService : Service(), LifecycleOwner, SavedStateRegistryOwner,
                         onRobotDragEnd = { finishRobotDrag() },
                         dragTargetVisible = dragTargetVisibleState.value,
                         dragTargetActive = dragTargetActiveState.value,
-                        onAction = { action -> requestScreenshot(action) }
+                        onAction = { action -> requestScreenshot(action) },
+                        voiceAlertEnabled = voiceAlertEnabledState.value,
+                        onVoiceAlertChange = { enabled ->
+                            VoiceAlerter.setEnabled(this@FloatingRobotService, enabled)
+                            voiceAlertEnabledState.value = enabled
+                        }
                     )
                 }
             }
@@ -690,9 +708,10 @@ class FloatingRobotService : Service(), LifecycleOwner, SavedStateRegistryOwner,
                 this,
                 outcome.title,
                 outcome.details,
-                feedbackEventId = AppChatMonitor.newEventId(),
+                feedbackEventId = outcome.learningText?.let { AppChatMonitor.newEventId() },
                 feedbackCategory = "FLOATING_ROBOT_SCREENSHOT",
-                feedbackConfidence = if (outcome.riskLevel >= 2) "HIGH" else "MEDIUM"
+                feedbackConfidence = if (outcome.riskLevel >= 2) "HIGH" else "MEDIUM",
+                learningText = outcome.learningText
             )
             Alerter.fire(this, outcome.riskLevel)
         } else {
@@ -712,6 +731,10 @@ class FloatingRobotService : Service(), LifecycleOwner, SavedStateRegistryOwner,
 
     override fun onDestroy() {
         destroyed = true
+        if (voiceAlertListenerRegistered) {
+            VoiceAlerter.removeEnabledListener(voiceAlertPreferenceListener)
+            voiceAlertListenerRegistered = false
+        }
         running = false
         pendingAction = null
         runCatching { imageReader?.setOnImageAvailableListener(null, null) }
@@ -777,7 +800,9 @@ private fun FloatingRobotWindow(
     onRobotDragEnd: () -> Unit,
     dragTargetVisible: Boolean,
     dragTargetActive: Boolean,
-    onAction: (FloatingRobotAction) -> Unit
+    onAction: (FloatingRobotAction) -> Unit,
+    voiceAlertEnabled: Boolean,
+    onVoiceAlertChange: (Boolean) -> Unit
 ) {
     val progress = animateFloatAsState(
         targetValue = if (expanded) 1f else 0f,
@@ -816,12 +841,15 @@ private fun FloatingRobotWindow(
                 x = panelX,
                 y = panelY,
                 progress = progress,
+                busy = busy,
                 robotCenterX = robotCenterX,
                 robotCenterY = robotCenterY,
                 enabled = !busy && progress > 0.96f,
                 onMessage = { onAction(FloatingRobotAction.QUICK_MESSAGE) },
                 onImage = { onAction(FloatingRobotAction.IMAGE) },
-                onUrl = { onAction(FloatingRobotAction.URL) }
+                onUrl = { onAction(FloatingRobotAction.URL) },
+                voiceAlertEnabled = voiceAlertEnabled,
+                onVoiceAlertChange = onVoiceAlertChange
             )
         }
 
@@ -915,12 +943,15 @@ private fun FloatingRobotAssistivePanel(
     x: androidx.compose.ui.unit.Dp,
     y: androidx.compose.ui.unit.Dp,
     progress: Float,
+    busy: Boolean,
     robotCenterX: Float,
     robotCenterY: Float,
     enabled: Boolean,
     onMessage: () -> Unit,
     onImage: () -> Unit,
-    onUrl: () -> Unit
+    onUrl: () -> Unit,
+    voiceAlertEnabled: Boolean,
+    onVoiceAlertChange: (Boolean) -> Unit
 ) {
     val panelWidth = 220.dp
     val panelHeight = FloatingRobotService.EXPANDED_HEIGHT_DP.dp
@@ -983,6 +1014,29 @@ private fun FloatingRobotAssistivePanel(
                 enabled = enabled,
                 onClick = onUrl
             )
+            Row(
+                // Material 3 Switch needs a 48dp minimum touch target.
+                modifier = Modifier.fillMaxWidth().height(52.dp)
+                    .background(Color(0xFF1B3152), RoundedCornerShape(13.dp))
+                    .border(1.dp, Color(0xFF355578), RoundedCornerShape(13.dp))
+                    .padding(horizontal = 9.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
+                    Text("Giọng cảnh báo", color = Color.White, fontSize = 11.sp, maxLines = 1)
+                    Text(
+                        if (voiceAlertEnabled) "Đang bật · đọc tiếng Việt" else "Đang tắt · chỉ rung/viền",
+                        color = Color(0xFFB3C6DD), fontSize = 8.sp, maxLines = 1
+                    )
+                }
+                Switch(
+                    modifier = Modifier.size(width = 52.dp, height = 48.dp),
+                    checked = voiceAlertEnabled,
+                    onCheckedChange = onVoiceAlertChange,
+                    enabled = !busy
+                )
+            }
         }
     }
 }

@@ -152,6 +152,25 @@ import kotlinx.coroutines.delay
         StatusPill(on)
     }
 
+@Composable private fun FeedbackLearningStatus(c: Context) {
+    var stats by remember { mutableStateOf(LocalFeedbackLearner.stats(c)) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            stats = LocalFeedbackLearner.stats(c)
+            delay(1_500L)
+        }
+    }
+    val stateText = if (stats.isActive) {
+        "Mô hình logistic Kotlin đã cập nhật trọng số trên thiết bị: ${stats.scamExamples} mẫu nghi vấn, ${stats.normalExamples} mẫu bình thường. delta_w/delta_bias được lưu riêng."
+    } else {
+        "Chưa có phản hồi được áp dụng vào trọng số cá nhân. Chọn Đúng/Không đúng trên cảnh báo văn bản để mô hình học ngay."
+    }
+    Text(stateText, color = C.Sub, fontSize = 11.sp, lineHeight = 15.sp)
+    if (stats.pendingExamples > 0) {
+        Text("Còn ${stats.pendingExamples} cảnh báo đang chờ bạn đánh giá.", color = C.Dim, fontSize = 10.5.sp)
+    }
+}
+
 @Composable private fun VoiceStatusLine() {
     var status by remember { mutableStateOf(VoiceAlerter.statusText()) }
     LaunchedEffect(Unit) {
@@ -221,6 +240,25 @@ import kotlinx.coroutines.delay
                 }
                 Switch(Store.blockForeign(c), { Store.setBlockForeign(c, it); rev++ })
             }
+        }
+        CardX {
+            Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text("Giọng cảnh báo", color = C.Text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    Text("Tắt giọng đọc tiếng Việt khi cảnh báo nhầm; rung và viền cảnh báo vẫn hoạt động.",
+                        color = C.Dim, fontSize = 11.5.sp, lineHeight = 15.sp)
+                }
+                Switch(
+                    checked = VoiceAlerter.isEnabled(c),
+                    onCheckedChange = { VoiceAlerter.setEnabled(c, it); rev++ }
+                )
+            }
+        }
+        CardX {
+            Text("Nhận xét cảnh báo và học cá nhân", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = C.Text)
+            Text("Khi bạn chọn Đúng / Không đúng trên thông báo có văn bản, ScamShield lưu đặc trưng đã băm ngay trên thiết bị; không tải nội dung gốc lên máy chủ.",
+                color = C.Sub, fontSize = 11.5.sp, lineHeight = 16.sp)
+            FeedbackLearningStatus(c)
         }
         CardX {
             Text("Thử cảnh báo", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = C.Text)

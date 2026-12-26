@@ -14,6 +14,7 @@ import android.util.Log
 import java.util.LinkedHashMap
 import java.util.LinkedHashSet
 import java.util.Locale
+import java.util.concurrent.CopyOnWriteArraySet
 
 /**
  * Phát thông báo an toàn tiếng Việt qua TTS.
@@ -24,6 +25,62 @@ object VoiceAlerter {
     private const val CATEGORY_COOLDOWN_MS = 8_000L
     private const val CHAT_BATCH_WINDOW_MS = 1_400L
     private const val UTTERANCE_TIMEOUT_MS = 18_000L
+    private const val VOICE_PREFS = "shield"
+    private const val VOICE_ENABLED_KEY = "voice_alert_enabled"
+
+    private val enabledListeners = CopyOnWriteArraySet<(Boolean) -> Unit>()
+
+    fun addEnabledListener(listener: (Boolean) -> Unit) {
+        enabledListeners.add(listener)
+    }
+
+    fun removeEnabledListener(listener: (Boolean) -> Unit) {
+        enabledListeners.remove(listener)
+    }
+
+    /** Mặc định bật để giữ hành vi cũ; người dùng có thể tắt riêng giọng đọc. */
+    fun isEnabled(context: Context): Boolean =
+        context.getSharedPreferences(VOICE_PREFS, Context.MODE_PRIVATE)
+            .getBoolean(VOICE_ENABLED_KEY, true)
+
+    fun setEnabled(context: Context, enabled: Boolean) {
+        context.getSharedPreferences(VOICE_PREFS, Context.MODE_PRIVATE)
+            .edit().putBoolean(VOICE_ENABLED_KEY, enabled).apply()
+        synchronized(lock) {
+            appContext = context.applicationContext
+            if (enabled) {
+                beginInitializationLocked()
+            } else {
+                // OFF cancels chat batches, queued announcements and active TTS immediately.
+                clearPendingChatLocked()
+                pendingAnnouncement = null
+                pendingPriority = -1
+                activeUtteranceId = null
+                focusReleaseTask?.let(mainHandler::removeCallbacks)
+                focusReleaseTask = null
+                try {
+                    tts?.stop()
+                } catch (error: Exception) {
+                    Log.w(TAG, "Could not stop TTS after voice alerts were disabled", error)
+                }
+                releaseAudioFocusLocked()
+                statusMessage = "Giọng cảnh báo đang tắt"
+            }
+        }
+        enabledListeners.forEach { listener ->
+            runCatching { listener(enabled) }
+                .onFailure { Log.w(TAG, "Voice preference listener failed", it) }
+        }
+    }
+
+    private fun clearPendingChatLocked() {
+        chatFlushTask?.let(mainHandler::removeCallbacks)
+        chatFlushTask = null
+        pendingChatCount = 0
+        pendingChatDanger = false
+        pendingChatSenders.clear()
+        pendingChatAnnouncements.clear()
+    }
 
     private val lock = Any()
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -59,7 +116,8 @@ object VoiceAlerter {
     fun warmUp(context: Context) {
         synchronized(lock) {
             appContext = context.applicationContext
-            beginInitializationLocked()
+            if (isEnabled(context)) beginInitializationLocked()
+            else statusMessage = "Giọng cảnh báo đang tắt"
         }
     }
 
@@ -71,11 +129,13 @@ object VoiceAlerter {
      * lấy được nhãn tên hiển thị rõ ràng; không đọc nội dung tin nhắn.
      */
     fun speakChatAlert(context: Context, senderName: String?, riskLevel: Int, announcement: String?) {
+        if (!isEnabled(context)) return
         if (!ScreenState.isScreenOn(context)) {
             Log.i(TAG, "Voice alert skipped because screen is off")
             return
         }
         synchronized(lock) {
+            if (!isEnabled(context)) return
             appContext = context.applicationContext
             pendingChatCount = (pendingChatCount + 1).coerceAtMost(99)
             if (riskLevel >= 2) pendingChatDanger = true
@@ -98,6 +158,11 @@ object VoiceAlerter {
 
     private fun flushChatAlerts() {
         synchronized(lock) {
+            val context = appContext
+            if (context != null && !isEnabled(context)) {
+                clearPendingChatLocked()
+                return
+            }
             if (pendingChatCount == 0) return
             // Do not cut off another safety announcement. Wait until it finishes.
             if (activeUtteranceId != null) {
@@ -138,6 +203,7 @@ object VoiceAlerter {
     }
 
     fun speakAlert(context: Context, title: String, customAnnouncement: String? = null) {
+        if (!isEnabled(context)) return
         if (!ScreenState.isScreenOn(context)) {
             Log.i(TAG, "Voice alert skipped because screen is off")
             return
@@ -173,6 +239,7 @@ object VoiceAlerter {
             ?: defaultAnnouncement
 
         synchronized(lock) {
+            if (!isEnabled(context)) return
             appContext = context.applicationContext
             val now = System.currentTimeMillis()
             val iterator = recentCategories.entries.iterator()
@@ -220,12 +287,7 @@ object VoiceAlerter {
     /** Stop any ongoing/pending speech immediately when the display turns off. */
     fun onScreenTurnedOff() {
         synchronized(lock) {
-            chatFlushTask?.let(mainHandler::removeCallbacks)
-            chatFlushTask = null
-            pendingChatCount = 0
-            pendingChatDanger = false
-            pendingChatSenders.clear()
-            pendingChatAnnouncements.clear()
+            clearPendingChatLocked()
             pendingAnnouncement = null
             pendingPriority = -1
             activeUtteranceId = null
@@ -361,6 +423,13 @@ object VoiceAlerter {
 
                 ready = true
                 initializing = false
+                if (appContext?.let { isEnabled(it) } == false) {
+                    pendingAnnouncement = null
+                    pendingPriority = -1
+                    clearPendingChatLocked()
+                    statusMessage = "Giọng cảnh báo đang tắt"
+                    return
+                }
                 statusMessage = "Sẵn sàng đọc tiếng Việt bằng ${activeEngineName ?: "engine mặc định"}."
                 Log.i(TAG, "Vietnamese TextToSpeech is ready; languageResult=$languageResult")
                 val pending = pendingAnnouncement
@@ -465,6 +534,8 @@ object VoiceAlerter {
     }
 
     private fun speakNowLocked(announcement: String) {
+        val context = appContext
+        if (context != null && !isEnabled(context)) return
         val engine = tts
         if (!ready || engine == null) {
             pendingAnnouncement = announcement

@@ -160,11 +160,42 @@ object ScamDetector {
         rules.map { Triple(Regex(it.first), it.second, it.third) }
     }
 
-    /** Chấm thông báo bằng bộ quy tắc thuần; không gọi TFLite hoặc AI cloud. */
+    /** Quy tắc + logistic regression thuần Kotlin; không cần TFLite/AI cloud. */
     fun analyzeRulesOnly(text: String): Result {
         val normalized = norm(text)
         if (isRetrospectiveScamStory(normalized)) return Result(0, emptyList())
-        return analyzeRules(text)
+        return applyLocalLogisticModel(analyzeRules(text), text)
+    }
+
+    private fun applyLocalLogisticModel(base: Result, text: String): Result {
+        val prediction = TextModel.predictDetailed(text) ?: return base
+
+        // Keep the original base-model behavior: only a >=50% probability adds risk.
+        val baseBonus = if (prediction.baseProbability >= 0.5f) {
+            ((prediction.baseProbability - 0.5f) * 60f).toInt().coerceIn(0, 30)
+        } else 0
+
+        // Only the learned delta can lower risk; a low base probability alone never does.
+        val personalDelta = (
+            (prediction.personalizedProbability - prediction.baseProbability) * 60f
+        ).toInt().coerceIn(-8, 8)
+
+        var score = (base.score + baseBonus).coerceIn(0, 100)
+        val reasons = base.reasons.toMutableList()
+        if (baseBonus > 0) {
+            reasons += "Mô hình logistic Kotlin: ${(prediction.baseProbability * 100).toInt()}% giống mẫu lừa đảo"
+        }
+        if (personalDelta != 0 && !(score >= 60 && personalDelta < 0)) {
+            score = (score + personalDelta).coerceIn(0, 100)
+            val note = if (personalDelta > 0) {
+                "Phản hồi cá nhân tăng điểm +$personalDelta"
+            } else {
+                "Phản hồi cá nhân giảm điểm $personalDelta"
+            }
+            reasons += note
+        }
+        return if (score == base.score && reasons == base.reasons) base
+        else Result(score, reasons.distinct())
     }
 
     private fun analyzeRules(text: String): Result {
@@ -175,16 +206,6 @@ object ScamDetector {
         return Result(score.coerceAtMost(100), why)
     }
 
-    fun analyze(text: String): Result {
-        val base = analyzeRules(text)
-        var score = base.score
-        val why = base.reasons.toMutableList()
-        // Mô hình học máy TFLite: chỉ CỘNG điểm khi tin chắc là lừa đảo (tối đa +30), không bao giờ trừ điểm của bộ quy tắc
-        val p = TextModel.predict(text)
-        if (p != null && p >= 0.5f) {
-            score += ((p - 0.5f) * 60f).toInt()
-            why += "Mô hình học máy (TFLite): ${(p * 100).toInt()}% giống mẫu lừa đảo"
-        }
-        return Result(score.coerceAtMost(100), why)
-    }
+    fun analyze(text: String): Result =
+        applyLocalLogisticModel(analyzeRules(text), text)
 }

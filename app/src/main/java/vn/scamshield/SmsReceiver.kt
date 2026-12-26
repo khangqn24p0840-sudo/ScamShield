@@ -31,7 +31,16 @@ class SmsReceiver : BroadcastReceiver() {
                 val t = when { recent -> "🚨 Số lạ vừa gọi đã nhắn tin đáng ngờ"; r.level == 2 -> "🚨 Tin nhắn có dấu hiệu LỪA ĐẢO"; else -> "⚠️ Tin nhắn đáng ngờ" }
                 Store.log(c, if (high) 2 else 1, "$t từ $from", body)
                 val advice = if (recent) " Số này vừa gọi cho bạn – nên CHẶN ngay, không bấm link." else " Không bấm link, không cung cấp OTP."
-                Notifier.show(c, t, "Từ $from: " + r.reasons.joinToString(", ") + "." + advice, from.takeIf { Store.digits(it).length >= 7 })
+                Notifier.show(
+                    c,
+                    t,
+                    "Từ $from: " + r.reasons.joinToString(", ") + "." + advice,
+                    from.takeIf { Store.digits(it).length >= 7 },
+                    feedbackEventId = if (r.level >= 1 || recent) AppChatMonitor.newEventId() else null,
+                    feedbackCategory = r.reasons.take(3).joinToString("|").ifBlank { "SMS_CONTEXT" },
+                    feedbackConfidence = if (high) "HIGH" else "MEDIUM",
+                    learningText = body.takeIf { r.level >= 1 || recent }
+                )
                 Alerter.fire(c, if (high) 2 else 1)
             }
         }
