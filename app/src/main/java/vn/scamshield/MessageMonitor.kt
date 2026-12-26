@@ -171,15 +171,29 @@ fun MessageMonitorScreen(c: Context, openSocialSettings: () -> Unit, back: () ->
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Bảo vệ chat tự động qua Trợ năng", color = C.Text, fontWeight = FontWeight.Bold)
                 Text(
-                    "Không cần chọn từng ứng dụng hay từng người. Khi bật và cấp quyền Trợ năng Android, ScamShield đọc văn bản không phải ô nhập đang hiển thị trong các ứng dụng chat/mạng xã hội được hỗ trợ. Không chụp màn hình.",
+                    "Không cần chọn từng ứng dụng hay từng người. ScamShield chỉ phân tích khi nhận diện được một cuộc trò chuyện đang mở; trang sản phẩm, TikTok Shop, bảng tin, quảng cáo và trang mua hàng sẽ được bỏ qua. Không chụp màn hình.",
                     color = C.Sub, fontSize = 11.sp
+                )
+                Text(
+                    "Ứng dụng ngân hàng và VNeID không nằm trong danh sách nội dung được quét. Tuy nhiên, một số ứng dụng có thể yêu cầu tắt mọi dịch vụ Trợ năng bên thứ ba chỉ vì dịch vụ đang được bật.",
+                    color = C.Sub, fontSize = 10.sp, lineHeight = 14.sp
                 )
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text("Quét các ứng dụng được hỗ trợ", color = C.Text, fontWeight = FontWeight.SemiBold)
                         Text(
-                            if (installedSocialApps.isEmpty()) "Chưa tìm thấy ứng dụng được hỗ trợ đã cài."
-                            else "Đã phát hiện ${installedSocialApps.size} ứng dụng được hỗ trợ trên thiết bị.",
+                            when {
+                                !accessibilityServiceEnabled && appChatMonitoringEnabled ->
+                                    "Chế độ quét trong ScamShield vẫn bật, nhưng quyền Trợ năng Android đang tắt."
+                                !accessibilityServiceEnabled ->
+                                    "Quyền Trợ năng Android đang tắt."
+                                appChatMonitoringEnabled ->
+                                    "Đang bật quét hội thoại trong các ứng dụng được hỗ trợ."
+                                installedSocialApps.isEmpty() ->
+                                    "Chưa tìm thấy ứng dụng được hỗ trợ đã cài."
+                                else ->
+                                    "Đã phát hiện ${installedSocialApps.size} ứng dụng được hỗ trợ trên thiết bị."
+                            },
                             color = C.Sub, fontSize = 10.sp
                         )
                     }
@@ -196,9 +210,18 @@ fun MessageMonitorScreen(c: Context, openSocialSettings: () -> Unit, back: () ->
                     )
                 }
                 if (!accessibilityServiceEnabled) {
+                    Text(
+                        "ScamShield không thể tự cấp lại quyền Trợ năng. Nếu bạn đã tắt quyền để mở ứng dụng ngân hàng/VNeID, hãy tự bật lại trong Cài đặt sau khi dùng xong. Khi quyền được bật lại, dịch vụ có thể tiếp tục tự động nếu công tắc quét trong ScamShield vẫn đang bật.",
+                        color = C.Sub, fontSize = 10.sp, lineHeight = 14.sp
+                    )
                     OutlinedButton(onClick = { c.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }) {
                         Text("Mở cài đặt Trợ năng Android")
                     }
+                } else {
+                    Text(
+                        "Nếu ứng dụng ngân hàng/VNeID yêu cầu tắt Trợ năng, hãy tự tắt ScamShield trong Cài đặt Android khi sử dụng ứng dụng đó. ScamShield không tự bật lại quyền thay bạn.",
+                        color = C.Sub, fontSize = 10.sp, lineHeight = 14.sp
+                    )
                 }
             }
         }
