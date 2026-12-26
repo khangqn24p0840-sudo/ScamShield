@@ -223,7 +223,8 @@ class ChatAccessibilityService : AccessibilityService() {
                 if (!AppChatMonitor.isEnabled(this, packageName)) return@execute
 
                 // URL monitoring is deliberately limited to recognized conversation bubbles.
-                scanVisibleLinks(packageName, visibleIncoming)
+                val screenAlertKey = "accessibility-screen|$packageName|$fingerprint"
+                scanVisibleLinks(packageName, visibleIncoming, screenAlertKey)
 
                 // Cloud AI remains a separate opt-in; only the same incoming conversation
                 // messages that passed the chat-surface check are placed in its local queue.
@@ -264,7 +265,7 @@ class ChatAccessibilityService : AccessibilityService() {
                     chatRiskLevel = risk.level,
                     chatAnnouncement = warning.message,
                     learningText = transcript,
-                    dedupeKey = "accessibility-chat|$packageName|$fingerprint",
+                    dedupeKey = screenAlertKey,
                     alertLevel = risk.level
                 )
                 if (shown) {
@@ -284,7 +285,11 @@ class ChatAccessibilityService : AccessibilityService() {
      * Không mở URL, không gửi query/token của URL sang bên thứ ba.
      * Việc phân tích hội thoại lên AI server vẫn tuân theo lựa chọn đồng ý riêng.
      */
-    private fun scanVisibleLinks(packageName: String, visibleLines: List<String>) {
+    private fun scanVisibleLinks(
+        packageName: String,
+        visibleLines: List<String>,
+        alertContextKey: String? = null
+    ) {
         val urlPattern = Regex("""(?i)\b(?:https?://|www\.)[^\s<>{}\[\]"']+""")
         val urls = visibleLines.flatMap { line -> urlPattern.findAll(line).map { it.value }.toList() }
             .map { it.trim().trimEnd('.', ',', ';', ':', '!', '?', ')', ']', '}') }
@@ -305,7 +310,8 @@ class ChatAccessibilityService : AccessibilityService() {
 
             val host = url.substringAfter("://", url)
                 .substringBefore('/').substringBefore('?').substringBefore('#').take(100)
-            val alertKey = "visible-url|$packageName|${url.lowercase(Locale.ROOT)}"
+            val alertKey = alertContextKey?.takeIf { it.isNotBlank() }
+                ?: "visible-url|$packageName|${url.lowercase(Locale.ROOT)}"
 
             // On-device heuristics always run locally and do not upload the URL.
             val linkRisk = runCatching { linkCheck(url) }.getOrNull()
