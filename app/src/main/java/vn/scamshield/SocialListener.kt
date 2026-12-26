@@ -69,6 +69,19 @@ class SocialListener : NotificationListenerService() {
             .ifBlank { fallback }
     }
 
+    private fun isMessageNotification(
+        sbn: StatusBarNotification,
+        extras: android.os.Bundle
+    ): Boolean {
+        if (sbn.notification.category == Notification.CATEGORY_MESSAGE) return true
+        if (extras.containsKey(Notification.EXTRA_MESSAGES) ||
+            extras.containsKey(Notification.EXTRA_HISTORIC_MESSAGES)
+        ) return true
+        return !extras.getCharSequence(Notification.EXTRA_CONVERSATION_TITLE)
+            ?.toString()
+            .isNullOrBlank()
+    }
+
     @Synchronized
     private fun markIfNew(key: String): Boolean {
         val now = System.currentTimeMillis()
@@ -98,6 +111,10 @@ class SocialListener : NotificationListenerService() {
         preferredBody: String? = null
     ) {
         if (sbn.packageName == packageName) return
+        if (!isMessageNotification(sbn, extras)) {
+            Log.d("ScamShieldNotificationScan", "Skip non-message notification package=" + sbn.packageName)
+            return
+        }
         val messagingText = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             val current = Notification.MessagingStyle.Message.getMessagesFromBundleArray(
                 extras.getParcelableArray(Notification.EXTRA_MESSAGES)
@@ -142,15 +159,19 @@ class SocialListener : NotificationListenerService() {
         val title = warning.title + " trong thông báo"
         val details = "Ứng dụng: " + appLabel + ". " + warning.message
 
-        Store.log(this, risk.level, title, details.take(700))
-        Notifier.show(
+        val shown = Notifier.show(
             this, title, details.take(700),
             feedbackEventId = AppChatMonitor.newEventId(),
             feedbackCategory = risk.reasons.take(3).joinToString("|").ifBlank { "NOTIFICATION_TEXT" },
             feedbackConfidence = if (risk.level >= 2) "HIGH" else "MEDIUM",
-            learningText = text
+            learningText = text,
+            dedupeKey = "generic-message|\${sbn.packageName}|\${text.hashCode()}",
+            alertLevel = risk.level
         )
-        Alerter.fire(this, risk.level)
+        if (shown) {
+            Store.log(this, risk.level, title, details.take(700))
+            Alerter.fire(this, risk.level)
+        }
         Log.i("ScamShieldNotificationScan", "Rule alert package=" + sbn.packageName + " score=" + risk.score)
     }
 
@@ -162,14 +183,24 @@ class SocialListener : NotificationListenerService() {
             val text = (extras.getCharSequence(Notification.EXTRA_TEXT)
                 ?: extras.getCharSequence(Notification.EXTRA_BIG_TEXT)
                 ?: "").toString()
-            scanGenericNotification(sbn, extras, text)
+            // Bank transaction notifications are not chat messages. Keep only the
+            // dedicated local spending-habit analysis; never run generic scam chat rules.
             if (text.isNotBlank()) Habit.onText(this, text)
             return
         }
 
         val app = apps[sbn.packageName]
         if (app == null) {
-            scanGenericNotification(sbn, extras)
+            if (isMessageNotification(sbn, extras)) scanGenericNotification(sbn, extras)
+            return
+        }
+
+        // TikTok also posts Shop, promotion, order and product notifications. Only
+        // accept explicit messaging-style notifications as chat input.
+        val isTikTokPackage = sbn.packageName == "com.zhiliaoapp.musically" ||
+            sbn.packageName == "com.ss.android.ugc.trill"
+        if (isTikTokPackage && !isMessageNotification(sbn, extras)) {
+            Log.d("ScamShieldNotificationScan", "Skip TikTok non-chat notification")
             return
         }
         // Bỏ thông báo tổng hợp của nhóm; từng thông báo con mới chứa tin nhắn cụ thể.
@@ -307,13 +338,8 @@ class SocialListener : NotificationListenerService() {
                 val warning = ScamWarningCopy.fromReasons(risk.reasons)
                 val alertTitle = warning.title + " trên " + app
                 val alertDetails = "Từ " + newest.sender + ": " + warning.message
-                Store.log(
-                    this,
-                    if (risk.level == 2) 2 else 1,
-                    alertTitle + " từ " + newest.sender,
-                    alertDetails
-                )
-                Notifier.show(
+                val alertKey = "social-message|\${sbn.packageName}|\${conversationKey}|\${newest.timestamp}|\${newest.body.hashCode()}"
+                val shown = Notifier.show(
                     this,
                     alertTitle,
                     alertDetails,
@@ -324,9 +350,19 @@ class SocialListener : NotificationListenerService() {
                     feedbackEventId = AppChatMonitor.newEventId(),
                     feedbackCategory = risk.reasons.take(3).joinToString("|").ifBlank { "SOCIAL_NOTIFICATION" },
                     feedbackConfidence = if (risk.level >= 2) "HIGH" else "MEDIUM",
-                    learningText = contextText
+                    learningText = contextText,
+                    dedupeKey = alertKey,
+                    alertLevel = risk.level
                 )
-                Alerter.fire(this, risk.level)
+                if (shown) {
+                    Store.log(
+                        this,
+                        if (risk.level == 2) 2 else 1,
+                        alertTitle + " từ " + newest.sender,
+                        alertDetails
+                    )
+                    Alerter.fire(this, risk.level)
+                }
             }
         }
     }
