@@ -133,7 +133,7 @@ class FloatingRobotService : Service(), LifecycleOwner, SavedStateRegistryOwner,
         private const val NOTIFICATION_ID = 4210
         const val ROBOT_DP = 64
         const val EXPANDED_WIDTH_DP = 284
-        const val EXPANDED_HEIGHT_DP = 270
+        const val EXPANDED_HEIGHT_DP = 286
 
         @Volatile
         var running: Boolean = false
@@ -151,6 +151,12 @@ class FloatingRobotService : Service(), LifecycleOwner, SavedStateRegistryOwner,
     private val mainHandler = Handler(android.os.Looper.getMainLooper())
     private val expandedState = mutableStateOf(false)
     private val voiceAlertEnabledState = mutableStateOf(false)
+    private var voiceAlertListenerRegistered = false
+    private val voiceAlertPreferenceListener: (Boolean) -> Unit = { enabled ->
+        mainHandler.post {
+            if (!destroyed) voiceAlertEnabledState.value = enabled
+        }
+    }
     private val busyState = mutableStateOf(false)
     private val moodState = mutableStateOf(RobotMood.IDLE)
     private val openLeftState = mutableStateOf(false)
@@ -334,6 +340,10 @@ class FloatingRobotService : Service(), LifecycleOwner, SavedStateRegistryOwner,
 
     private fun showOverlay() {
         voiceAlertEnabledState.value = VoiceAlerter.isEnabled(this)
+        if (!voiceAlertListenerRegistered) {
+            VoiceAlerter.addEnabledListener(voiceAlertPreferenceListener)
+            voiceAlertListenerRegistered = true
+        }
         val wm = getSystemService(WindowManager::class.java)
         windowManager = wm
         val robotPx = dp(ROBOT_DP)
@@ -721,6 +731,10 @@ class FloatingRobotService : Service(), LifecycleOwner, SavedStateRegistryOwner,
 
     override fun onDestroy() {
         destroyed = true
+        if (voiceAlertListenerRegistered) {
+            VoiceAlerter.removeEnabledListener(voiceAlertPreferenceListener)
+            voiceAlertListenerRegistered = false
+        }
         running = false
         pendingAction = null
         runCatching { imageReader?.setOnImageAvailableListener(null, null) }
@@ -1001,7 +1015,8 @@ private fun FloatingRobotAssistivePanel(
                 onClick = onUrl
             )
             Row(
-                modifier = Modifier.fillMaxWidth().height(34.dp)
+                // Material 3 Switch needs a 48dp minimum touch target.
+                modifier = Modifier.fillMaxWidth().height(52.dp)
                     .background(Color(0xFF1B3152), RoundedCornerShape(13.dp))
                     .border(1.dp, Color(0xFF355578), RoundedCornerShape(13.dp))
                     .padding(horizontal = 9.dp),
@@ -1016,6 +1031,7 @@ private fun FloatingRobotAssistivePanel(
                     )
                 }
                 Switch(
+                    modifier = Modifier.size(width = 52.dp, height = 48.dp),
                     checked = voiceAlertEnabled,
                     onCheckedChange = onVoiceAlertChange,
                     enabled = !busy
