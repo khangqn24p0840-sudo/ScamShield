@@ -14,6 +14,7 @@ import android.util.Log
 import java.util.LinkedHashMap
 import java.util.LinkedHashSet
 import java.util.Locale
+import java.util.concurrent.CopyOnWriteArraySet
 
 /**
  * Phát thông báo an toàn tiếng Việt qua TTS.
@@ -26,6 +27,16 @@ object VoiceAlerter {
     private const val UTTERANCE_TIMEOUT_MS = 18_000L
     private const val VOICE_PREFS = "shield"
     private const val VOICE_ENABLED_KEY = "voice_alert_enabled"
+
+    private val enabledListeners = CopyOnWriteArraySet<(Boolean) -> Unit>()
+
+    fun addEnabledListener(listener: (Boolean) -> Unit) {
+        enabledListeners.add(listener)
+    }
+
+    fun removeEnabledListener(listener: (Boolean) -> Unit) {
+        enabledListeners.remove(listener)
+    }
 
     /** Mặc định bật để giữ hành vi cũ; người dùng có thể tắt riêng giọng đọc. */
     fun isEnabled(context: Context): Boolean =
@@ -40,6 +51,7 @@ object VoiceAlerter {
             if (enabled) {
                 beginInitializationLocked()
             } else {
+                // OFF cancels chat batches, queued announcements and active TTS immediately.
                 clearPendingChatLocked()
                 pendingAnnouncement = null
                 pendingPriority = -1
@@ -54,6 +66,10 @@ object VoiceAlerter {
                 releaseAudioFocusLocked()
                 statusMessage = "Giọng cảnh báo đang tắt"
             }
+        }
+        enabledListeners.forEach { listener ->
+            runCatching { listener(enabled) }
+                .onFailure { Log.w(TAG, "Voice preference listener failed", it) }
         }
     }
 
@@ -119,6 +135,7 @@ object VoiceAlerter {
             return
         }
         synchronized(lock) {
+            if (!isEnabled(context)) return
             appContext = context.applicationContext
             pendingChatCount = (pendingChatCount + 1).coerceAtMost(99)
             if (riskLevel >= 2) pendingChatDanger = true
@@ -222,6 +239,7 @@ object VoiceAlerter {
             ?: defaultAnnouncement
 
         synchronized(lock) {
+            if (!isEnabled(context)) return
             appContext = context.applicationContext
             val now = System.currentTimeMillis()
             val iterator = recentCategories.entries.iterator()
@@ -405,6 +423,13 @@ object VoiceAlerter {
 
                 ready = true
                 initializing = false
+                if (appContext?.let { isEnabled(it) } == false) {
+                    pendingAnnouncement = null
+                    pendingPriority = -1
+                    clearPendingChatLocked()
+                    statusMessage = "Giọng cảnh báo đang tắt"
+                    return
+                }
                 statusMessage = "Sẵn sàng đọc tiếng Việt bằng ${activeEngineName ?: "engine mặc định"}."
                 Log.i(TAG, "Vietnamese TextToSpeech is ready; languageResult=$languageResult")
                 val pending = pendingAnnouncement
