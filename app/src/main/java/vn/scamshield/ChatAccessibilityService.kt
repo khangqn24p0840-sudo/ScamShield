@@ -259,6 +259,8 @@ class ChatAccessibilityService : AccessibilityService() {
                 val appName = SocialListener.apps[packageName] ?: "ứng dụng nhắn tin"
                 val warning = ScamWarningCopy.fromReasons(risk.reasons)
                 val titleText = warning.title
+                // Sender name is optional and is used only for the spoken announcement;
+                // message-side classification above does not depend on a visible sender label.
                 val senderName = findLikelySenderName(snapshot)
                 val detail = ("Trên " + appName + ": " + warning.message).take(700)
                 val shown = Notifier.show(
@@ -524,8 +526,14 @@ class ChatAccessibilityService : AccessibilityService() {
             depth++
         }
 
+        val leftRatio = textBounds.left.toFloat() / safeWidth
+        val rightRatio = textBounds.right.toFloat() / safeWidth
         val centerRatio = textBounds.centerX().toFloat() / safeWidth
         return when {
+            // Long incoming Messenger bubbles can reach the screen center even though
+            // their left edge is clearly aligned with the incoming-message column.
+            leftRatio <= 0.22f && centerRatio <= 0.60f -> "OTHER" to 0.58
+            rightRatio >= 0.78f && centerRatio >= 0.40f -> "SELF" to 0.58
             centerRatio >= 0.70f -> "SELF" to 0.62
             centerRatio <= 0.30f -> "OTHER" to 0.62
             else -> "UNKNOWN" to 0.0
