@@ -338,7 +338,13 @@ class SocialListener : NotificationListenerService() {
                 val warning = ScamWarningCopy.fromReasons(risk.reasons)
                 val alertTitle = warning.title + " trên " + app
                 val alertDetails = "Từ " + newest.sender + ": " + warning.message
-                val alertKey = "social-conversation|${sbn.packageName}|${conversationKey}"
+                // Use the same per-message key as Accessibility so both sources collapse
+                // duplicate detection of one bubble, while later messages in this chat alert.
+                val alertKey = Notifier.chatMessageDedupeKey(
+                    sbn.packageName,
+                    conversationTitle.ifBlank { title },
+                    newest.body
+                )
                 val shown = Notifier.show(
                     this,
                     alertTitle,
