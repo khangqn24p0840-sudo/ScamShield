@@ -85,6 +85,8 @@ class ChatAccessibilityService : AccessibilityService() {
     private val recentlyReminded = LinkedHashMap<String, Long>()
     private val screenshotInFlight = AtomicBoolean(false)
     private var lastScreenshotAt = 0L
+    private var pendingScreenshotPackage: String? = null
+    private var pendingScreenshotTask: Runnable? = null
     private val textRecognizerDelegate = lazy { TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS) }
     private val textRecognizer by textRecognizerDelegate
     @Volatile private var allowedPackages: Set<String> = emptySet()
@@ -204,7 +206,7 @@ class ChatAccessibilityService : AccessibilityService() {
 
                         val captured = bitmap
                         if (captured == null) {
-                            screenshotInFlight.set(false)
+                            finishScreenshotCapture()
                             return
                         }
                         try {
@@ -217,26 +219,46 @@ class ChatAccessibilityService : AccessibilityService() {
                                     Log.e(TAG, "Screenshot chat analysis failed for package=$packageName", error)
                                 } finally {
                                     captured.recycle()
-                                    screenshotInFlight.set(false)
+                                    mainHandler.post { finishScreenshotCapture() }
                                 }
                             }
                         } catch (error: Exception) {
                             captured.recycle()
-                            screenshotInFlight.set(false)
+                            finishScreenshotCapture()
                             Log.w(TAG, "Could not queue screenshot OCR", error)
                         }
                     }
 
                     override fun onFailure(errorCode: Int) {
-                        screenshotInFlight.set(false)
+                        finishScreenshotCapture()
                         Log.w(TAG, "Accessibility screenshot failed: code=$errorCode")
                     }
                 }
             )
         } catch (error: Exception) {
-            screenshotInFlight.set(false)
+            finishScreenshotCapture()
             Log.w(TAG, "Could not request Accessibility screenshot", error)
         }
+    }
+
+    private fun schedulePendingScreenshot(packageName: String, delayMs: Long) {
+        pendingScreenshotPackage = packageName
+        pendingScreenshotTask?.let(mainHandler::removeCallbacks)
+        val task = Runnable {
+            pendingScreenshotTask = null
+            val nextPackage = pendingScreenshotPackage
+            pendingScreenshotPackage = null
+            if (nextPackage != null) captureConversationScreenshot(nextPackage)
+        }
+        pendingScreenshotTask = task
+        mainHandler.postDelayed(task, delayMs.coerceAtLeast(100L))
+    }
+
+    private fun finishScreenshotCapture() {
+        screenshotInFlight.set(false)
+        val pending = pendingScreenshotPackage ?: return
+        pendingScreenshotPackage = null
+        schedulePendingScreenshot(pending, 1_000L)
     }
 
     private data class OcrLine(val value: String, val bounds: Rect)
@@ -962,6 +984,9 @@ class ChatAccessibilityService : AccessibilityService() {
 
     override fun onDestroy() {
         pendingScan?.let(mainHandler::removeCallbacks)
+        pendingScreenshotTask?.let(mainHandler::removeCallbacks)
+        pendingScreenshotTask = null
+        pendingScreenshotPackage = null
         if (activeService === this) activeService = null
         scanner.shutdownNow()
         if (textRecognizerDelegate.isInitialized()) {
