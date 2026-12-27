@@ -223,7 +223,15 @@ class ChatAccessibilityService : AccessibilityService() {
                 if (!AppChatMonitor.isEnabled(this, packageName)) return@execute
 
                 // URL monitoring is deliberately limited to recognized conversation bubbles.
+                // URL alerts remain scoped to the conversation. Message alerts use the
+                // shared per-message key so NotificationListener + Accessibility do not
+                // suppress later messages in the same thread.
                 val screenAlertKey = "accessibility-chat|$packageName|${normalize(conversationTitle)}"
+                val messageAlertKey = Notifier.chatMessageDedupeKey(
+                    packageName,
+                    conversationTitle,
+                    visibleIncoming.last()
+                )
                 scanVisibleLinks(packageName, visibleIncoming, screenAlertKey)
 
                 // Cloud AI remains a separate opt-in; only the same incoming conversation
@@ -265,7 +273,7 @@ class ChatAccessibilityService : AccessibilityService() {
                     chatRiskLevel = risk.level,
                     chatAnnouncement = warning.message,
                     learningText = transcript,
-                    dedupeKey = screenAlertKey,
+                    dedupeKey = messageAlertKey,
                     alertLevel = risk.level
                 )
                 if (shown) {
