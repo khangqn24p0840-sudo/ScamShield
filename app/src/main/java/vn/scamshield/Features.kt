@@ -534,7 +534,7 @@ fun linkCheck(u: String): Result {
                 }
             }
             Text(
-                "ScamShield dùng micro để nhận dạng lời nói. Để nghe rõ người gọi, bạn cần bật loa ngoài trong ứng dụng Điện thoại.",
+                "ScamShield nhận dạng âm thanh phát ra loa ngoài bằng micro điện thoại. Với cuộc gọi SIM hoặc cuộc gọi Zalo, Messenger, WhatsApp, hãy bật loa ngoài để thu được lời thoại của người bên kia.",
                 fontSize = 13.sp, color = C.Sub, lineHeight = 18.sp
             )
             Text(
@@ -565,9 +565,9 @@ fun linkCheck(u: String): Result {
             Divider(color = C.Stroke)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Text("Tự động nghe khi có cuộc gọi", color = C.Text, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                    Text("Tự động nghe cuộc gọi SIM", color = C.Text, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
                     Text(
-                        "Bật một lần khi ScamShield đang mở. Dịch vụ sẽ chờ cuộc gọi và chỉ mở micro khi cuộc gọi kết nối.",
+                        "Chỉ áp dụng cho cuộc gọi qua SIM. Bật một lần khi ScamShield đang mở; dịch vụ chờ cuộc gọi và chỉ mở micro khi bạn bắt máy.",
                         color = C.Sub, fontSize = 11.sp, lineHeight = 15.sp
                     )
                 }
@@ -587,15 +587,27 @@ fun linkCheck(u: String): Result {
                     fontWeight = FontWeight.SemiBold
                 )
             }
+            Divider(color = C.Stroke)
+            Text("Nghe cuộc gọi Zalo / Messenger / WhatsApp", color = C.Text, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+            Text(
+                "Android không cung cấp trạng thái cuộc gọi của các ứng dụng này cho ScamShield, nên không thể tự bật micro đúng lúc. Bạn có thể bắt đầu nghe thủ công tại đây, sau đó quay lại ứng dụng gọi và bật loa ngoài. Khi cuộc gọi kết thúc, quay lại ScamShield để dừng nghe.",
+                color = C.Sub, fontSize = 11.sp, lineHeight = 15.sp
+            )
             if (autoEnabled) {
                 Text(
-                    "ScamShield sẽ tự ngừng nhận dạng khi cuộc gọi kết thúc. Thông báo thường trực cho biết chế độ tự động đang bật; chạm công tắc để tắt hoàn toàn.",
-                    color = C.Sub, fontSize = 10.5.sp, lineHeight = 15.sp
+                    "Bạn đang bật chế độ tự động cho cuộc gọi SIM. Hãy tắt chế độ này trước khi bắt đầu nghe cuộc gọi mạng xã hội.",
+                    color = C.Warn, fontSize = 10.5.sp, lineHeight = 15.sp
                 )
             } else if (listening) {
-                DangerButton("Dừng nghe", leading = Icons.Rounded.Stop) { h.toggleListen() }
+                DangerButton("Dừng nghe thủ công", leading = Icons.Rounded.Stop) { h.toggleListen() }
             } else {
-                GoldButton("Bắt đầu nghe thủ công", leading = Icons.Rounded.Mic) { h.toggleListen() }
+                GoldButton("Bắt đầu nghe cuộc gọi mạng xã hội", leading = Icons.Rounded.Mic) { h.toggleListen() }
+            }
+            if (autoEnabled) {
+                Text(
+                    "ScamShield sẽ tự ngừng nhận dạng khi cuộc gọi SIM kết thúc. Chạm công tắc tự động để tắt chế độ này.",
+                    color = C.Sub, fontSize = 10.5.sp, lineHeight = 15.sp
+                )
             }
         }
         TipBanner("Nếu người gọi yêu cầu cài ứng dụng, cung cấp mã xác thực hoặc chuyển tiền — hãy dừng lại và xác minh qua kênh chính thức.")
