@@ -590,7 +590,7 @@ fun linkCheck(u: String): Result {
             Divider(color = C.Stroke)
             Text("Nghe cuộc gọi Zalo / Messenger / WhatsApp", color = C.Text, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
             Text(
-                "Android không cung cấp trạng thái cuộc gọi của các ứng dụng này cho ScamShield, nên không thể tự bật micro đúng lúc. Bạn có thể bắt đầu nghe thủ công tại đây, sau đó quay lại ứng dụng gọi và bật loa ngoài. Khi cuộc gọi kết thúc, quay lại ScamShield để dừng nghe.",
+                "ScamShield không đọc được trạng thái hoặc luồng âm thanh nội bộ của các cuộc gọi này. Bạn có thể thử nghe qua micro: bật loa ngoài, bắt đầu nghe tại đây rồi quay lại ứng dụng gọi. Tùy điện thoại và ứng dụng, Android có thể ưu tiên micro cho cuộc gọi và khiến ScamShield không nhận được âm thanh. Khi kết thúc, quay lại đây để dừng nghe.",
                 color = C.Sub, fontSize = 11.sp, lineHeight = 15.sp
             )
             if (autoEnabled) {
@@ -601,7 +601,7 @@ fun linkCheck(u: String): Result {
             } else if (listening) {
                 DangerButton("Dừng nghe thủ công", leading = Icons.Rounded.Stop) { h.toggleListen() }
             } else {
-                GoldButton("Bắt đầu nghe cuộc gọi mạng xã hội", leading = Icons.Rounded.Mic) { h.toggleListen() }
+                GoldButton("Thử nghe cuộc gọi mạng xã hội", leading = Icons.Rounded.Mic) { h.toggleListen() }
             }
             if (autoEnabled) {
                 Text(
