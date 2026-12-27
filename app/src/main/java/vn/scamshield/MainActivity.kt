@@ -172,7 +172,9 @@ class MainActivity : ComponentActivity() {
                     ListenService.stopAll(this)
                     tick++
                 } else {
-                    val missing = listOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.READ_PHONE_STATE)
+                    // Nghe thủ công (kể cả cuộc gọi mạng xã hội) chỉ cần quyền micro.
+                    // READ_PHONE_STATE chỉ cần cho chế độ tự động nhận biết cuộc gọi SIM.
+                    val missing = listOf(Manifest.permission.RECORD_AUDIO)
                         .filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
                     if (missing.isEmpty()) {
                         startListen()
@@ -272,12 +274,10 @@ class MainActivity : ComponentActivity() {
             } else {
                 android.widget.Toast.makeText(this, "Cần cấp quyền micro và trạng thái cuộc gọi để bật tự động nghe.", android.widget.Toast.LENGTH_LONG).show()
             }
-        } else if (audioGranted &&
-            checkSelfPermission(Manifest.permission.READ_PHONE_STATE) == PackageManager.PERMISSION_GRANTED
-        ) {
+        } else if (audioGranted) {
             startListen()
-        } else if (!pendingAutoListenStart) {
-            android.widget.Toast.makeText(this, "Cần cấp quyền micro và trạng thái cuộc gọi để tự dừng khi cuộc gọi kết thúc.", android.widget.Toast.LENGTH_LONG).show()
+        } else {
+            android.widget.Toast.makeText(this, "Cần cấp quyền micro để nghe cuộc gọi thủ công.", android.widget.Toast.LENGTH_LONG).show()
         }
     }
 
