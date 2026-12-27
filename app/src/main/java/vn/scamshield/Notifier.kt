@@ -15,6 +15,8 @@ import java.util.Locale
 
 object Notifier {
     private const val DEDUPE_WINDOW_MS = 90_000L
+    // Cross-source chat dedupe only needs to cover near-simultaneous notification/accessibility scans.
+    private const val CHAT_MESSAGE_DEDUPE_WINDOW_MS = 15_000L
 
     /**
      * Shared key for the same visible incoming message detected by notification and
@@ -53,6 +55,11 @@ object Notifier {
 
     private fun claimAlert(key: String, level: Int): Int? = synchronized(recentAlerts) {
         val now = SystemClock.elapsedRealtime()
+        val dedupeWindowMs = if (key.startsWith("chat-message|")) {
+            CHAT_MESSAGE_DEDUPE_WINDOW_MS
+        } else {
+            DEDUPE_WINDOW_MS
+        }
         val iterator = recentAlerts.entries.iterator()
         while (iterator.hasNext()) {
             if (now - iterator.next().value.atElapsedMs > DEDUPE_WINDOW_MS) iterator.remove()
@@ -60,7 +67,7 @@ object Notifier {
 
         val previous = recentAlerts[key]
         if (previous != null &&
-            now - previous.atElapsedMs <= DEDUPE_WINDOW_MS &&
+            now - previous.atElapsedMs <= dedupeWindowMs &&
             level <= previous.level
         ) {
             return@synchronized null
