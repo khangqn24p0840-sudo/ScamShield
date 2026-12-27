@@ -4,7 +4,9 @@ import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.AccessibilityServiceInfo
 import android.content.ComponentName
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.Rect
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -12,7 +14,14 @@ import android.provider.Settings
 import android.util.Log
 import org.json.JSONObject
 import android.view.accessibility.AccessibilityEvent
+import android.view.Display
 import android.view.accessibility.AccessibilityNodeInfo
+import com.google.android.gms.tasks.Tasks
+import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.text.TextRecognition
+import com.google.mlkit.vision.text.latin.TextRecognizerOptions
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import java.text.Normalizer
 import java.util.ArrayDeque
 import java.util.LinkedHashMap
@@ -20,9 +29,10 @@ import java.util.Locale
 import java.util.concurrent.Executors
 
 /**
- * Reads visible message text only after explicit in-app consent and Android Accessibility approval.
- * It never takes screenshots, reads editable/password nodes, or accesses hidden app databases.
- * Cloud AI upload is a separate opt-in and is queued only for a chat with a recognizable title.
+ * Uses Accessibility events only as triggers. On Android 11+, the main chat-analysis path
+ * captures a screen image and runs on-device ML Kit OCR; it does not read message text from
+ * AccessibilityNodeInfo. Android 9-10 retain a tree-reading fallback because screenshot capture
+ * is not exposed by the Accessibility API on those releases. Cloud AI remains a separate opt-in.
  */
 class ChatAccessibilityService : AccessibilityService() {
     companion object {
@@ -73,6 +83,10 @@ class ChatAccessibilityService : AccessibilityService() {
     private val recentlyScannedLinks = LinkedHashMap<String, Long>()
     private val recentlyAlerted = LinkedHashMap<String, Long>()
     private val recentlyReminded = LinkedHashMap<String, Long>()
+    private val screenshotInFlight = AtomicBoolean(false)
+    private var lastScreenshotAt = 0L
+    private val textRecognizerDelegate = lazy { TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS) }
+    private val textRecognizer by textRecognizerDelegate
     @Volatile private var allowedPackages: Set<String> = emptySet()
     @Volatile private var activeVisitPackage: String? = null
     @Volatile private var activeVisitConversationKey: String? = null
@@ -142,6 +156,278 @@ class ChatAccessibilityService : AccessibilityService() {
 
     private fun scanSelectedConversation(packageName: String) {
         if (!AppChatMonitor.isEnabled(this, packageName)) return
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            captureConversationScreenshot(packageName)
+        } else {
+            // API 24-29 do not expose AccessibilityService.takeScreenshot().
+            scanSelectedConversationTree(packageName)
+        }
+    }
+
+    /**
+     * Android 11+: Accessibility events only trigger one rate-limited screenshot.
+     * OCR and scam analysis run on the worker thread; screenshots are never uploaded.
+     */
+    private fun captureConversationScreenshot(packageName: String) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R ||
+            !screenshotInFlight.compareAndSet(false, true)
+        ) return
+
+        val now = SystemClock.elapsedRealtime()
+        if (now - lastScreenshotAt < 1_000L) {
+            screenshotInFlight.set(false)
+            return
+        }
+        lastScreenshotAt = now
+
+        try {
+            takeScreenshot(
+                Display.DEFAULT_DISPLAY,
+                { command -> mainHandler.post(command) },
+                object : AccessibilityService.TakeScreenshotCallback {
+                    override fun onSuccess(screenshot: AccessibilityService.ScreenshotResult) {
+                        var hardwareBitmap: Bitmap? = null
+                        var bitmap: Bitmap? = null
+                        try {
+                            val buffer = screenshot.hardwareBuffer
+                            try {
+                                hardwareBitmap = Bitmap.wrapHardwareBuffer(buffer, screenshot.colorSpace)
+                                bitmap = hardwareBitmap?.copy(Bitmap.Config.ARGB_8888, false)
+                            } finally {
+                                buffer.close()
+                            }
+                        } catch (error: Exception) {
+                            Log.w(TAG, "Could not materialize Accessibility screenshot", error)
+                        } finally {
+                            hardwareBitmap?.recycle()
+                        }
+
+                        val captured = bitmap
+                        if (captured == null) {
+                            screenshotInFlight.set(false)
+                            return
+                        }
+                        try {
+                            scanner.execute {
+                                try {
+                                    if (AppChatMonitor.isEnabled(this@ChatAccessibilityService, packageName)) {
+                                        analyzeConversationScreenshot(packageName, captured)
+                                    }
+                                } catch (error: Exception) {
+                                    Log.e(TAG, "Screenshot chat analysis failed for package=$packageName", error)
+                                } finally {
+                                    captured.recycle()
+                                    screenshotInFlight.set(false)
+                                }
+                            }
+                        } catch (error: Exception) {
+                            captured.recycle()
+                            screenshotInFlight.set(false)
+                            Log.w(TAG, "Could not queue screenshot OCR", error)
+                        }
+                    }
+
+                    override fun onFailure(errorCode: Int) {
+                        screenshotInFlight.set(false)
+                        Log.w(TAG, "Accessibility screenshot failed: code=$errorCode")
+                    }
+                }
+            )
+        } catch (error: Exception) {
+            screenshotInFlight.set(false)
+            Log.w(TAG, "Could not request Accessibility screenshot", error)
+        }
+    }
+
+    private data class OcrLine(val value: String, val bounds: Rect)
+
+    /**
+     * Analyze a static screenshot only when OCR finds a conversation header and composer.
+     * Incoming message bubbles are identified by their left-side alignment; the sender name
+     * is optional for detection and is used as context for the alert announcement.
+     */
+    private fun analyzeConversationScreenshot(packageName: String, bitmap: Bitmap) {
+        val recognized = try {
+            Tasks.await(
+                textRecognizer.process(InputImage.fromBitmap(bitmap, 0)),
+                8,
+                TimeUnit.SECONDS
+            )
+        } catch (error: Exception) {
+            Log.w(TAG, "ML Kit could not recognize chat screenshot", error)
+            return
+        }
+
+        val lines = recognized.textBlocks
+            .flatMap { it.lines }
+            .mapNotNull { line ->
+                val bounds = line.boundingBox ?: return@mapNotNull null
+                val value = line.text.trim()
+                if (value.isBlank()) null else OcrLine(value, Rect(bounds))
+            }
+            .sortedBy { it.bounds.top }
+
+        if (lines.isEmpty()) return
+        val width = bitmap.width.coerceAtLeast(1)
+        val height = bitmap.height.coerceAtLeast(1)
+        val conversationTitle = findScreenshotConversationTitle(lines, width, height, packageName)
+        if (conversationTitle.isNullOrBlank()) {
+            Log.d(TAG, "OCR skip: no conversation name in header package=$packageName")
+            return
+        }
+
+        val composerTop = lines
+            .filter { it.bounds.top >= (height * 0.80f).toInt() && isComposerCue(it.value) }
+            .minOfOrNull { it.bounds.top }
+        if (composerTop == null) {
+            Log.d(TAG, "OCR skip: no message composer package=$packageName title=$conversationTitle")
+            return
+        }
+
+        val incomingLines = lines.filter { line ->
+            val value = line.value.trim()
+            val leftRatio = line.bounds.left.toFloat() / width
+            val centerRatio = line.bounds.centerX().toFloat() / width
+            line.bounds.top >= (height * 0.13f).toInt() &&
+                line.bounds.bottom <= composerTop &&
+                value.length in 2..1_200 &&
+                !isCommonUiText(value) &&
+                !MonitorStore.isScreenUiArtifact(value) &&
+                normalize(value) != normalize(conversationTitle) &&
+                // Incoming bubbles start on the left. Long bubbles may extend past center.
+                leftRatio <= 0.30f && centerRatio <= 0.70f
+        }.sortedBy { it.bounds.top }
+
+        if (incomingLines.isEmpty()) {
+            Log.d(TAG, "OCR skip: no left-aligned incoming message bubbles package=$packageName")
+            return
+        }
+
+        // Merge OCR lines belonging to the same bubble while preserving separate messages.
+        val messageBlocks = mutableListOf<MutableList<OcrLine>>()
+        incomingLines.forEach { line ->
+            val current = messageBlocks.lastOrNull()
+            val previous = current?.lastOrNull()
+            val sameBubble = previous != null &&
+                line.bounds.top - previous.bounds.bottom <= (height * 0.035f).toInt().coerceAtLeast(28) &&
+                kotlin.math.abs(line.bounds.left - previous.bounds.left) <= (width * 0.08f).toInt().coerceAtLeast(24)
+            if (sameBubble) current!!.add(line) else messageBlocks.add(mutableListOf(line))
+        }
+        val visibleIncoming = messageBlocks
+            .map { block -> block.joinToString(" ") { it.value }.trim() }
+            .filter { it.length in 2..2_400 }
+            .takeLast(8)
+        val transcript = visibleIncoming.joinToString("\n")
+        if (transcript.isBlank()) return
+
+        val fingerprint = normalize(
+            packageName + "|" + conversationTitle + "|" + visibleIncoming.joinToString("|").takeLast(2_400)
+        )
+        if (!markIfNew(
+                recentlyCaptured,
+                packageName + "|" + fingerprint,
+                SystemClock.elapsedRealtime(),
+                90_000L
+            )
+        ) return
+
+        val conversationKey = "accessibility-screenshot|$packageName|" + normalize(conversationTitle)
+        scanVisibleLinks(packageName, visibleIncoming, conversationKey)
+
+        if (ConversationAiMonitor.isEnabled(this) && Store.str(this, "token").isNotBlank()) {
+            val aiMessages = visibleIncoming.map {
+                AccessibilityConversationMessage(
+                    text = it,
+                    senderRole = "OTHER",
+                    senderConfidence = 0.58
+                )
+            }
+            MonitorStore.captureAccessibilitySnapshot(
+                this,
+                packageName,
+                conversationTitle,
+                aiMessages
+            )
+        }
+
+        val risk = ScamDetector.analyzeConversation(transcript)
+        if (risk.level < 1) return
+
+        val warning = ScamWarningCopy.fromReasons(risk.reasons)
+        val title = warning.title
+        val appName = SocialListener.apps[packageName] ?: "ứng dụng nhắn tin"
+        val detail = ("Trên " + appName + ", cuộc trò chuyện với " + conversationTitle + ": " + warning.message).take(700)
+        val eventId = AppChatMonitor.newEventId()
+        val newestMessage = visibleIncoming.last()
+        val dedupeKey = Notifier.chatMessageDedupeKey(packageName, conversationTitle, newestMessage)
+        val shown = Notifier.show(
+            this,
+            title,
+            detail,
+            feedbackEventId = eventId,
+            feedbackCategory = risk.reasons.take(3).joinToString("|"),
+            feedbackConfidence = if (risk.level >= 2) "HIGH" else "MEDIUM",
+            chatAlert = true,
+            chatSenderName = conversationTitle,
+            chatRiskLevel = risk.level,
+            chatAnnouncement = warning.message,
+            learningText = transcript,
+            dedupeKey = dedupeKey,
+            alertLevel = risk.level
+        )
+        if (shown) {
+            Store.log(this, if (risk.level >= 2) 2 else 1, title, detail)
+            Store.putStr(this, "last_chat_review_event", eventId)
+            Alerter.fire(this, risk.level)
+        }
+    }
+
+    private fun findScreenshotConversationTitle(
+        lines: List<OcrLine>,
+        screenWidth: Int,
+        screenHeight: Int,
+        packageName: String
+    ): String? {
+        val appLabel = normalize(SocialListener.apps[packageName].orEmpty())
+        val knownAppLabels = setOf(
+            "zalo", "messenger", "messenger lite", "facebook",
+            "telegram", "viber", "instagram", "whatsapp", "tiktok"
+        )
+        return lines.asSequence()
+            .filter { line ->
+                val value = line.value.trim()
+                val normalized = normalize(value)
+                value.length in 2..70 &&
+                    value.split(Regex("\\s+")).size <= 7 &&
+                    line.bounds.top >= (screenHeight * 0.025f).toInt() &&
+                    line.bounds.top <= (screenHeight * 0.17f).toInt() &&
+                    line.bounds.left >= (screenWidth * 0.06f).toInt() &&
+                    line.bounds.left <= (screenWidth * 0.45f).toInt() &&
+                    !isCommonUiText(value) &&
+                    !MonitorStore.isScreenUiArtifact(value) &&
+                    normalized !in knownAppLabels &&
+                    normalized != appLabel &&
+                    !value.contains("http", ignoreCase = true) &&
+                    !value.matches(Regex("^[+0-9() .:-]{5,}$"))
+            }
+            .minByOrNull { it.bounds.top }
+            ?.value
+            ?.trim()
+            ?.take(70)
+    }
+
+    private fun isComposerCue(value: String): Boolean {
+        val normalized = normalize(value)
+        return normalized in setOf(
+            "nhan tin", "nhap tin nhan", "soan tin nhan",
+            "message", "type a message", "send a message", "write a message",
+            "nhan tin nhan"
+        ) || normalized.startsWith("nhap tin nhan ")
+    }
+
+    /** Fallback for Android 9-10, where Accessibility screenshot APIs are unavailable. */
+    private fun scanSelectedConversationTree(packageName: String) {
+        if (!AppChatMonitor.isEnabled(this, packageName)) return
         val root = findAppWindowRoot(packageName)
         if (root == null) {
             Log.w(TAG, "No accessibility root for package=$packageName")
@@ -154,7 +440,7 @@ class ChatAccessibilityService : AccessibilityService() {
         }
 
         val snapshot = collectVisibleText(root)
-        Log.d(TAG, "Snapshot package=$packageName nodes=${snapshot.nodes.size} composer=${snapshot.hasComposer}")
+        Log.d(TAG, "Fallback tree snapshot package=$packageName nodes=${snapshot.nodes.size} composer=${snapshot.hasComposer}")
         analyzeAppVisibleSnapshot(packageName, snapshot)
     }
 
@@ -678,6 +964,9 @@ class ChatAccessibilityService : AccessibilityService() {
         pendingScan?.let(mainHandler::removeCallbacks)
         if (activeService === this) activeService = null
         scanner.shutdownNow()
+        if (textRecognizerDelegate.isInitialized()) {
+            runCatching { textRecognizer.close() }
+        }
         super.onDestroy()
     }
 }
