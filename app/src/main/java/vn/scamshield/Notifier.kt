@@ -8,10 +8,39 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.os.SystemClock
 import android.widget.Toast
+import java.security.MessageDigest
+import java.text.Normalizer
 import java.util.LinkedHashMap
+import java.util.Locale
 
 object Notifier {
     private const val DEDUPE_WINDOW_MS = 90_000L
+
+    /**
+     * Shared key for the same visible incoming message detected by notification and
+     * Accessibility. Dedupe one message, never the entire conversation.
+     */
+    fun chatMessageDedupeKey(packageName: String, conversationTitle: String, messageText: String): String {
+        fun normalizePart(value: String): String {
+            val decomposed = Normalizer.normalize(value.lowercase(Locale.ROOT), Normalizer.Form.NFD)
+            return decomposed.replace(Regex("\\p{Mn}+"), "")
+                .replace('đ', 'd')
+                .replace(Regex("[^a-z0-9 ]"), " ")
+                .replace(Regex("\\s+"), " ")
+                .trim()
+        }
+
+        val identity = listOf(
+            packageName.trim().lowercase(Locale.ROOT),
+            normalizePart(conversationTitle),
+            normalizePart(messageText)
+        ).joinToString("|")
+        val digest = MessageDigest.getInstance("SHA-256")
+            .digest(identity.toByteArray(Charsets.UTF_8))
+            .take(16)
+            .joinToString("") { "%02x".format(it) }
+        return "chat-message|$digest"
+    }
 
     private data class RecentAlert(
         val atElapsedMs: Long,
@@ -77,9 +106,10 @@ object Notifier {
         if (chatAlert) VoiceAlerter.speakChatAlert(c, chatSenderName, chatRiskLevel, chatAnnouncement)
         else VoiceAlerter.speakAlert(c, title, speechText)
         if (Build.VERSION.SDK_INT >= 33 && c.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return true
-        // Store a candidate only when a notification with feedback actions can actually be shown.
-        if (!feedbackEventId.isNullOrBlank() && !learningText.isNullOrBlank()) {
-            LocalFeedbackLearner.recordCandidate(c, feedbackEventId, learningText, feedbackCategory)
+        // Feedback buttons are useful only when a matching local-learning candidate exists.
+        val canOfferFeedback = !feedbackEventId.isNullOrBlank() && !learningText.isNullOrBlank()
+        if (canOfferFeedback) {
+            LocalFeedbackLearner.recordCandidate(c, feedbackEventId!!, learningText!!, feedbackCategory)
         }
         val nm = c.getSystemService(NotificationManager::class.java)
         if (Build.VERSION.SDK_INT >= 26) nm.createNotificationChannel(NotificationChannel("scam", "Cảnh báo lừa đảo", NotificationManager.IMPORTANCE_HIGH))
@@ -87,11 +117,14 @@ object Notifier {
         val b = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(c, "scam") else Notification.Builder(c).setPriority(Notification.PRIORITY_HIGH).setDefaults(Notification.DEFAULT_ALL)
         b.setSmallIcon(android.R.drawable.ic_dialog_alert).setContentTitle(title).setContentText(text)
             .setStyle(Notification.BigTextStyle().bigText(text)).setContentIntent(pi).setAutoCancel(true)
+        if (canOfferFeedback) {
+            b.setSubText("Mở rộng thông báo để chọn Đúng hoặc Không đúng")
+        }
         if (blockNum != null) {
             val ai = Intent(c, ActionReceiver::class.java).putExtra("num", blockNum).putExtra("nid", nid)
             b.addAction(android.R.drawable.ic_menu_close_clear_cancel, "Chặn số này", PendingIntent.getBroadcast(c, nid, ai, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
         }
-        if (!feedbackEventId.isNullOrBlank()) {
+        if (canOfferFeedback) {
             val correct = Intent(c, ActionReceiver::class.java)
                 .putExtra("feedback_event_id", feedbackEventId)
                 .putExtra("feedback_correct", true)
