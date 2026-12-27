@@ -171,13 +171,20 @@ class ChatAccessibilityService : AccessibilityService() {
      * OCR and scam analysis run on the worker thread; screenshots are never uploaded.
      */
     private fun captureConversationScreenshot(packageName: String) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R ||
-            !screenshotInFlight.compareAndSet(false, true)
+        if (!AppChatMonitor.isEnabled(this, packageName) ||
+            Build.VERSION.SDK_INT < Build.VERSION_CODES.R
         ) return
+        if (!screenshotInFlight.compareAndSet(false, true)) {
+            // Keep the latest event; a new message may arrive while OCR is processing.
+            pendingScreenshotPackage = packageName
+            return
+        }
 
         val now = SystemClock.elapsedRealtime()
-        if (now - lastScreenshotAt < 1_000L) {
+        val waitMs = 1_000L - (now - lastScreenshotAt)
+        if (waitMs > 0L) {
             screenshotInFlight.set(false)
+            schedulePendingScreenshot(packageName, waitMs)
             return
         }
         lastScreenshotAt = now
