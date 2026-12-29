@@ -321,7 +321,7 @@ class ChatAccessibilityService : AccessibilityService() {
             return
         }
 
-        val transcript = visibleLines.joinToString("\n").takeLast(5_000)
+        val transcript = visibleLines.joinToString(" ").takeLast(5_000)
         if (transcript.length < 8) return
         val fingerprint = normalize(packageName + "|" + transcript)
         if (!markIfNew(
@@ -440,7 +440,7 @@ class ChatAccessibilityService : AccessibilityService() {
             .takeLast(40)
         if (visibleLines.isEmpty()) return
 
-        val transcript = visibleLines.joinToString("\n").takeLast(5_000)
+        val transcript = visibleLines.joinToString(" ").takeLast(5_000)
         if (transcript.length < 8) return
         val fingerprint = normalize(packageName + "|" + transcript)
         if (!markIfNew(
