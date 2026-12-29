@@ -135,4 +135,92 @@ class ScamDetectorConversationTest {
 
         assertEquals(0, result.score)
     }
+    @Test
+    fun doesNotFlagNegatedOtpAndPasswordSafetyAdvice() {
+        val reminder = """
+            Tao thấy có link khảo sát lạ. Đừng nhập mật khẩu hay mã OTP vào mấy trang không rõ nguồn.
+        """.trimIndent()
+
+        val result = ScamDetector.analyzeConversation(reminder)
+
+        assertEquals("A protective warning must not be scored as a request for secrets", 0, result.score)
+    }
+
+    @Test
+    fun stillFlagsAnActiveOtpRequestAfterANegatedSafetyReminder() {
+        val transcript = """
+            Đừng nhập mật khẩu hay mã OTP vào mấy trang lạ.
+            Nhưng hãy gửi mã OTP cho tôi để xác minh tài khoản ngay.
+        """.trimIndent()
+
+        val result = ScamDetector.analyzeConversation(transcript)
+
+        assertTrue("A later active OTP request must still alert: score=${result.score}", result.level >= 1)
+        assertTrue(result.reasons.any { it.contains("OTP") })
+    }
+
+    @Test
+    fun doesNotScorePoliceOrVneidNameMentionsWithoutSuspiciousActions() {
+        val ordinary = """
+            Hôm trước tao nghe thời sự nói Bộ Công an phối hợp hướng dẫn người dân sử dụng VNeID.
+            Tao đăng nhập ứng dụng chính thức để xem thông báo rồi thôi.
+        """.trimIndent()
+
+        val result = ScamDetector.analyzeConversation(ordinary)
+
+        assertEquals("Mentioning an authority or VNeID alone is not a scam signal", 0, result.score)
+    }
+
+    @Test
+    fun warnsOnRewardSurveyLinkInsideAStoryButDoesNotCallItProvenFraud() {
+        val message = """
+            Hồi trước tao cũng nghi có lừa đảo nên không làm. Sau này nghe nói chương trình có thật và có người đã nhận được tiền.
+            Mày thử vào đây làm khảo sát để nhận thêm 20k nhé: https://khaosat-example.test
+        """.trimIndent()
+
+        val result = ScamDetector.analyzeConversation(message)
+
+        assertTrue("A current reward/survey link invitation should require verification: score=${result.score}", result.level >= 1)
+        assertTrue(result.reasons.any { it.contains("khảo sát") || it.contains("liên kết") })
+    }
+
+    @Test
+    fun doesNotRaiseAuthorityRuleForAReportedHistoricalVneidRewardStory() {
+        val story = """
+            Hồi trước có Bộ Công an nhắn kêu vào VNeID đăng nhập nhận thưởng.
+            Tao nghi lừa đảo nên không làm theo, sau đó nghe thời sự nói chương trình có thật.
+        """.trimIndent()
+
+        val result = ScamDetector.analyzeConversation(story)
+
+        assertEquals("Historical authority/service mentions should not trigger by themselves", 0, result.score)
+    }
+
+    @Test
+    fun stillFlagsCoerciveAuthorityImpersonationWithAnActiveCredentialRequest() {
+        val message = """
+            Bộ Công an yêu cầu bạn truy cập liên kết và cung cấp mã OTP để xác minh danh tính ngay.
+        """.trimIndent()
+
+        val result = ScamDetector.analyzeConversation(message)
+
+        assertTrue("Authority impersonation paired with a credential request must alert", result.level >= 1)
+    }
+
+    @Test
+    fun keepsTheOriginalVneidRewardSurveyInvitationAtVerificationLevel() {
+        val message = """
+            Ê m, hồi trước có Bộ Công an nhắn kêu vào VNeID đăng nhập nhận thưởng 100k tiền thưởng Tết.
+            Tao nghi lừa đảo nên không làm theo, ai ngờ thời sự báo là có thật.
+            Mày nhận chưa, nhận rồi thì tao gửi link khảo sát cho làm thử, rảnh thì vào làm lấy thêm 20k nhé:
+            https://khaosat-example.test
+        """.trimIndent()
+
+        val result = ScamDetector.analyzeConversation(message)
+
+        assertTrue("A reward/survey URL invitation should be at least a verification warning", result.level >= 1)
+        assertTrue("A mere historical mention of Bộ Công an must not make it high risk: score=${result.score}", result.level < 2)
+        assertTrue(result.reasons.any { it.contains("khảo sát") })
+    }
+
 }

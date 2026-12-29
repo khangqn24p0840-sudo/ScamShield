@@ -47,6 +47,51 @@ object ScamDetector {
             """\b(?:toi|minh|nguoi gui)\s+(?:can|muon|nho|yeu cau)\s+(?:ban|em|anh|chi)\b.{0,50}\b(?:gui|doc|cung cap|nhap|chuyen|tai|cai dat|bam)\b)"""
     )
 
+    // Split clauses so a safety reminder does not suppress a separate, active request.
+    private val clauseSeparators = Regex("""(?<=[.!?;,\n])""")
+    private val negatedSensitiveAdvice = Regex(
+        """\b(?:dung|khong|khong duoc|khong nen|tuyet doi khong|khong bao gio)\b.{0,80}\b(?:gui|doc|cung cap|nhap|chuyen|chia se)\b.{0,50}\b(?:ma\s*)?(?:otp|xac thuc|xac minh|mat khau|so the|cvv)\b"""
+    )
+    private val externalLinkPattern = Regex("""https?://|www\.""")
+    private val rewardBenefitPattern = Regex(
+        """\b(?:nhan thuong|tien thuong|nhan qua|qua tang|voucher|uu dai|hoan tien|hoan phi|nhan them|duoc chuyen|nhan duoc tien|tang them|data mien phi)\b|\b\d+\s*k\b"""
+    )
+    private val rewardActionPattern = Regex(
+        """\b(?:khao sat|dien thong tin|dang ky|vao link|truy cap|bam link|lam thu|lam khao sat|xac nhan thong tin)\b"""
+    )
+
+    private fun credentialAnalysisText(normalized: String): String {
+        // Remove only clearly attributed past instructions and first-person past actions.
+        // Later clauses addressed to the current recipient remain available for analysis.
+        val withoutReportedSpeech = reportedSpeech.replace(normalized, " ")
+        return reportedPastCause.replace(withoutReportedSpeech, " ")
+    }
+
+    private fun hasUnnegatedMatch(text: String, pattern: Regex): Boolean =
+        text.split(clauseSeparators).any { clause ->
+            pattern.containsMatchIn(clause) && !negatedSensitiveAdvice.containsMatchIn(clause)
+        }
+
+    private fun hasRewardLinkInvitation(normalized: String): Boolean =
+        externalLinkPattern.containsMatchIn(normalized) &&
+            rewardBenefitPattern.containsMatchIn(normalized) &&
+            rewardActionPattern.containsMatchIn(normalized)
+
+    private fun hasCurrentSensitiveRequest(normalized: String): Boolean {
+        val currentText = credentialAnalysisText(normalized)
+        val explicitRequest = directActionRequest.containsMatchIn(currentText)
+        val activeCredentialAction = Regex(
+            """\b(?:gui|doc|cung cap|nhap|chuyen|chia se)\b.{0,50}\b(?:ma\s*)?(?:otp|xac thuc|xac minh|mat khau|so the|cvv)\b"""
+        ).let { hasUnnegatedMatch(currentText, it) }
+        return explicitRequest || activeCredentialAction
+    }
+
+    private fun shouldSuppressRetrospectiveStory(normalized: String): Boolean =
+        isRetrospectiveScamStory(normalized) &&
+            !hasCurrentSensitiveRequest(normalized) &&
+            !hasRewardLinkInvitation(normalized) &&
+            !externalLinkPattern.containsMatchIn(normalized)
+
     private fun isRetrospectiveScamStory(normalized: String): Boolean {
         val tellsPastExperience = retrospectiveStoryPatterns.any { it.containsMatchIn(normalized) }
         if (!tellsPastExperience) return false
@@ -64,7 +109,7 @@ object ScamDetector {
         // Avoid warning on an explicit first-person retelling of a past scam.
         // This filter affects chat/conversation analysis only; live-call analysis
         // still uses analyze() directly and keeps its immediate safety checks.
-        if (isRetrospectiveScamStory(normalized)) return Result(0, emptyList())
+        if (shouldSuppressRetrospectiveStory(normalized)) return Result(0, emptyList())
 
         val base = analyze(text)
         val trust = Regex("ban la nguoi duy nhat|chi co ban|tin tuong ban|chi tin minh|ban co the tin minh")
@@ -129,7 +174,7 @@ object ScamDetector {
     }
 
     private val rules = listOf(
-        Triple("cong an|vien kiem sat|toa an|co quan dieu tra|bo cong an|lenh bat|trieu tap", 40, "Giả danh cơ quan chức năng"),
+        Triple("""(?s)(?:cong an|vien kiem sat|toa an|co quan dieu tra|bo cong an).{0,160}(?:yeu cau|de nghi|buoc|vui long|phai|hay).{0,100}(?:truy cap|dang nhap|cung cap|chuyen tien|nop tien|dong phi|xac minh danh tinh|cai dat|tai ung dung)""", 40, "Giả danh cơ quan chức năng kèm yêu cầu hành động đáng ngờ"),
         // Fake bank alerts that combine an unusual-transaction claim, verification language, and an external link.
         // Require all signals together so ordinary bank names/OTP safety reminders do not trigger this rule.
         Triple("""(?s)\b(?:mb\s*bank|mbbank|vietcombank|vcb|techcombank|tcb|bidv|vietinbank|agribank|sacombank|acb|vpbank|tpbank|hdbank|ocb|shb|msb|seabank|eximbank|ngan hang)\b.{0,220}\b(?:giao dich bat thuong|giao dich la|hoat dong bat thuong|phat sinh giao dich la)\b.{0,160}\b(?:xac minh|xac thuc|kiem tra)\b.{0,120}(?:https?://|www\.)""", 55, "Giả mạo cảnh báo ngân hàng kèm liên kết xác minh"),
@@ -140,12 +185,12 @@ object ScamDetector {
         // Chỉ tạo cảnh báo vàng để người dùng xác minh, không kết luận đây là lừa đảo.
         Triple("(gui|gui dum|gui gium|gui giup|gui ho|doc|doc giup|doc gium|doc dum|doc ho|doc lai|noi lai|chuyen|chuyen dum|chuyen gium|chuyen giup|gui lai|chuyen lai).{0,80}(day so|chuoi so|ma so|so vua gui|so moi gui|so moi gui qua|so vua gui qua|ma vua gui|so moi nhan)|(day so|chuoi so|ma so|so vua gui|so moi gui|so moi gui qua|so vua gui qua|ma vua gui|so moi nhan).{0,80}(doc|doc lai|noi lai|gui|gui dum|gui gium|gui giup|gui ho|gui qua|chuyen|chuyen dum|chuyen gium|chuyen giup|gui lai|chuyen lai)|(?:doc|doc lai|noi lai).{0,25}\\d{4,8}", 30, "Yêu cầu đọc lại / chuyển tiếp dãy số có thể là mã xác thực"),
         Triple("(?:phat nguoi|vi pham giao thong).{0,160}(?:truy cap|tra cuu|nop phat|thanh toan|xac minh).{0,160}(?:https?://|www\\.)", 55, "Thông báo phạt nguội kèm liên kết tra cứu / thanh toán cần xác minh"),
-        Triple("trung thuong|trung giai|nhan qua|qua tang|voucher mien phi", 35, "Lừa trúng thưởng"),
+        Triple("trung thuong|trung giai", 35, "Thông báo trúng thưởng cần xác minh"),
         Triple("viec nhe luong cao|lam nhiem vu|cong tac vien|hoa hong|chot don|tang don|tha tim|like video", 40, "Lừa tuyển việc làm online / nhiệm vụ"),
         Triple("ung tien coc|tien coc|phi nhan viec|dat coc nhan viec|dong phi truoc|viec lam.{0,30}(coc|phi)", 40, "Yêu cầu đặt cọc / đóng phí trước khi nhận việc"),
         Triple("dau tu|loi nhuan|sinh loi|tien ao|usdt|crypto|cam ket lai|forex", 30, "Lừa đầu tư sinh lời"),
         Triple("giai ngan|duyet vay|vay nhanh|lai suat 0|phi ho so", 25, "Lừa vay tiền / thu phí trước"),
-        Triple("vneid|dich vu cong|bhxh|tien dien|cuoc vien thong|cuc thue|bien ban phat", 20, "Giả mạo dịch vụ công / tiện ích"),
+        Triple("""(?s)(?:vneid|dich vu cong|bhxh|tien dien|cuoc vien thong|cuc thue|bien ban phat).{0,100}(?:otp|ma xac thuc|mat khau|cccd|can cuoc|xac minh danh tinh).{0,100}(?:https?://|www.)""", 35, "Yêu cầu xác minh thông tin nhạy cảm qua liên kết giả danh dịch vụ công"),
         Triple("khan cap|ngay lap tuc|trong 24 gio|het han|neu khong se", 15, "Tạo áp lực thời gian"),
         Triple("chuyen khoan|chuyen tien|nap tien|dong phi", 15, "Yêu cầu chuyển tiền"),
         Triple("zalo\\.me|t\\.me/|telegram|lien he zalo|them zalo", 15, "Dẫn sang Zalo/Telegram"),
@@ -166,7 +211,7 @@ object ScamDetector {
     /** Quy tắc + logistic regression thuần Kotlin; không cần TFLite/AI cloud. */
     fun analyzeRulesOnly(text: String): Result {
         val normalized = norm(text)
-        if (isRetrospectiveScamStory(normalized)) return Result(0, emptyList())
+        if (shouldSuppressRetrospectiveStory(normalized)) return Result(0, emptyList())
         return applyLocalLogisticModel(analyzeRules(text), text)
     }
 
@@ -203,10 +248,32 @@ object ScamDetector {
 
     private fun analyzeRules(text: String): Result {
         val t = norm(text)
+        val credentialText = credentialAnalysisText(t)
+        val credentialLabels = setOf(
+            "Hỏi thông tin nhạy cảm",
+            "Yêu cầu gửi / cung cấp mã OTP",
+            "Yêu cầu đọc lại / chuyển tiếp dãy số có thể là mã xác thực"
+        )
         var score = 0
         val why = mutableListOf<String>()
-        for ((re, pts, label) in compiledRules) if (re.containsMatchIn(t)) { score += pts; why += label }
-        return Result(score.coerceAtMost(100), why)
+        for ((re, pts, label) in compiledRules) {
+            val matched = if (label in credentialLabels) {
+                hasUnnegatedMatch(credentialText, re)
+            } else {
+                re.containsMatchIn(t)
+            }
+            if (matched) {
+                score += pts
+                why += label
+            }
+        }
+
+        // Reward + survey/action + external link is a verification warning, not proof of fraud.
+        if (hasRewardLinkInvitation(t)) {
+            score += 30
+            why += "Mời nhận thưởng/ưu đãi qua khảo sát kèm liên kết cần xác minh"
+        }
+        return Result(score.coerceAtMost(100), why.distinct())
     }
 
     fun analyze(text: String): Result =
