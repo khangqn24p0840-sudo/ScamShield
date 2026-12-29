@@ -77,20 +77,6 @@ fun MessageMonitorScreen(c: Context, openSocialSettings: () -> Unit, back: () ->
             c.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) &&
             androidx.core.app.NotificationManagerCompat.from(c).areNotificationsEnabled()
     var openAccessibilityAfterNotificationPermission by remember { mutableStateOf(false) }
-    val notificationPermissionLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission()
-    ) { granted ->
-        refresh++
-        if (!granted) {
-            message = "Chưa cấp quyền thông báo; ScamShield có thể không hiển thị cảnh báo trên điện thoại."
-        }
-        if (openAccessibilityAfterNotificationPermission) {
-            openAccessibilityAfterNotificationPermission = false
-            if (granted && !ChatAccessibilityService.isServiceEnabled(c)) {
-                c.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
-            }
-        }
-    }
     val journalMessages = remember(journalTarget?.id, refresh) {
         journalTarget?.let { MonitorStore.messages(c, it.id).takeLast(500) }.orEmpty()
     }
@@ -141,6 +127,12 @@ fun MessageMonitorScreen(c: Context, openSocialSettings: () -> Unit, back: () ->
             "Chưa được cấp quyền hiển thị thông báo; ScamShield không thể hiện cảnh báo trên thanh thông báo."
         }
         refresh++
+        if (openAccessibilityAfterNotificationPermission) {
+            openAccessibilityAfterNotificationPermission = false
+            if (granted && !ChatAccessibilityService.isServiceEnabled(c)) {
+                c.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+            }
+        }
     }
 
     LaunchedEffect(Unit) {
