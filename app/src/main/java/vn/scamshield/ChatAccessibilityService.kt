@@ -428,8 +428,8 @@ class ChatAccessibilityService : AccessibilityService() {
             .sortedBy { it.bounds.top }
             .distinctBy { normalize(it.value) }
             .map { it.value.trim() }
-            .takeLast(40)
             .toList()
+            .takeLast(40)
         if (visibleLines.isEmpty()) return
 
         val transcript = visibleLines.joinToString("\n").takeLast(5_000)
