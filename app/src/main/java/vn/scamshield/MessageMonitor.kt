@@ -72,8 +72,10 @@ fun MessageMonitorScreen(c: Context, openSocialSettings: () -> Unit, back: () ->
     val targetMessageCounts = remember(refresh, allTargets) {
         allTargets.associate { it.id to MonitorStore.messageCount(c, it.id) }
     }
-    val notificationPermissionGranted = Build.VERSION.SDK_INT < 33 ||
-        c.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+    val notificationPermissionGranted =
+        (Build.VERSION.SDK_INT < 33 ||
+            c.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) &&
+            androidx.core.app.NotificationManagerCompat.from(c).areNotificationsEnabled()
     var openAccessibilityAfterNotificationPermission by remember { mutableStateOf(false) }
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -84,7 +86,7 @@ fun MessageMonitorScreen(c: Context, openSocialSettings: () -> Unit, back: () ->
         }
         if (openAccessibilityAfterNotificationPermission) {
             openAccessibilityAfterNotificationPermission = false
-            if (!ChatAccessibilityService.isServiceEnabled(c)) {
+            if (granted && !ChatAccessibilityService.isServiceEnabled(c)) {
                 c.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
             }
         }
@@ -221,18 +223,27 @@ fun MessageMonitorScreen(c: Context, openSocialSettings: () -> Unit, back: () ->
                         }
                     )
                 }
-                if (Build.VERSION.SDK_INT >= 33 && !notificationPermissionGranted) {
+                if (!notificationPermissionGranted) {
+                    val runtimePermissionMissing = Build.VERSION.SDK_INT >= 33 &&
+                        c.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
                     Text(
-                        "Chưa cấp quyền Thông báo của Android. ScamShield vẫn có thể phân tích trên máy nhưng không thể hiện cảnh báo dạng thông báo.",
+                        if (runtimePermissionMissing)
+                            "Chưa cấp quyền Thông báo của Android. ScamShield vẫn có thể phân tích trên máy nhưng không thể hiện cảnh báo dạng thông báo."
+                        else
+                            "Thông báo của ScamShield đang bị tắt trong cài đặt Android.",
                         color = C.Warn, fontSize = 10.sp, lineHeight = 14.sp
                     )
                     OutlinedButton(onClick = {
-                        c.startActivity(
-                            Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
-                                .putExtra(Settings.EXTRA_APP_PACKAGE, c.packageName)
-                        )
+                        if (runtimePermissionMissing) {
+                            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        } else {
+                            c.startActivity(
+                                Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                                    .putExtra(Settings.EXTRA_APP_PACKAGE, c.packageName)
+                            )
+                        }
                     }) {
-                        Text("Mở cài đặt thông báo")
+                        Text("Bật thông báo cảnh báo")
                     }
                 }
                 if (!accessibilityServiceEnabled) {
@@ -257,7 +268,7 @@ fun MessageMonitorScreen(c: Context, openSocialSettings: () -> Unit, back: () ->
                 title = { Text("Bật quét toàn màn hình tự động?") },
                 text = {
                     Text(
-                        "Khi bạn bật, ScamShield chụp khung hình màn hình đang hiển thị và dùng OCR xử lý ngay trên điện thoại sau mỗi thay đổi giao diện. Nội dung trong ô nhập/mật khẩu, ứng dụng ngân hàng, VNeID, bàn phím, màn hình hệ thống và chính ScamShield được loại trừ. Ảnh và văn bản OCR không được gửi lên máy chủ qua chức năng này. Bạn có thể tắt bất cứ lúc nào.",
+                        "Khi bạn bật, ScamShield chụp khung hình màn hình đang hiển thị và dùng OCR xử lý ngay trên điện thoại khi giao diện thay đổi (giới hạn khoảng một lần mỗi giây). Nội dung trong ô nhập/mật khẩu, ứng dụng ngân hàng, VNeID, bàn phím, màn hình hệ thống và chính ScamShield được loại trừ. Ảnh và văn bản OCR không được gửi lên máy chủ qua chức năng này. Bạn có thể tắt bất cứ lúc nào.",
                         color = C.Sub
                     )
                 },
@@ -340,22 +351,35 @@ fun MessageMonitorScreen(c: Context, openSocialSettings: () -> Unit, back: () ->
                 }
             )
         }
-        if (Build.VERSION.SDK_INT >= 33 && !notificationPermissionGranted) {
+        if (!notificationPermissionGranted) {
+            val runtimePermissionMissing = Build.VERSION.SDK_INT >= 33 &&
+                c.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
             Card(
                 colors = CardDefaults.cardColors(containerColor = Color(0xFFFFF4DD)),
                 shape = RoundedCornerShape(16.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(Modifier.padding(13.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Chưa cấp quyền hiển thị cảnh báo", color = C.Text, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                    Text("Thông báo cảnh báo đang bị chặn", color = C.Text, fontWeight = FontWeight.Bold, fontSize = 13.sp)
                     Text(
-                        "Android đang chặn ScamShield gửi thông báo cảnh báo. Quyền Truy cập thông báo để đọc tin nhắn và quyền Hiển thị thông báo là hai quyền riêng biệt.",
+                        "Hãy bật Hiển thị thông báo cho ScamShield trong Android. Quyền Truy cập thông báo để đọc tin nhắn và quyền Hiển thị thông báo cảnh báo là hai quyền riêng biệt.",
                         color = C.Sub, fontSize = 11.sp, lineHeight = 16.sp
                     )
                     Button(
-                        onClick = { notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) },
+                        onClick = {
+                            if (runtimePermissionMissing) {
+                                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                            } else {
+                                c.startActivity(
+                                    Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                                        .putExtra(Settings.EXTRA_APP_PACKAGE, c.packageName)
+                                )
+                            }
+                        },
                         modifier = Modifier.fillMaxWidth()
-                    ) { Text("Cấp quyền hiển thị cảnh báo") }
+                    ) {
+                        Text(if (runtimePermissionMissing) "Cấp quyền hiển thị cảnh báo" else "Mở cài đặt thông báo")
+                    }
                 }
             }
         }
@@ -524,7 +548,7 @@ fun MessageMonitorScreen(c: Context, openSocialSettings: () -> Unit, back: () ->
                         fontSize = 11.sp, fontWeight = FontWeight.SemiBold
                     )
                     Text(
-                        "Hiển thị cảnh báo: " + if (notificationPermissionGranted) "ĐÃ CẤP QUYỀN" else "CHƯA CẤP QUYỀN",
+                        "Hiển thị cảnh báo: " + if (notificationPermissionGranted) "ĐANG BẬT" else "ĐANG BỊ TẮT",
                         color = if (notificationPermissionGranted) C.Mint else C.Warn,
                         fontSize = 11.sp, fontWeight = FontWeight.SemiBold
                     )
