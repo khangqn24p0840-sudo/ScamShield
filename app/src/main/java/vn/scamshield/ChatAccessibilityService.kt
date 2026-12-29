@@ -152,7 +152,7 @@ class ChatAccessibilityService : AccessibilityService() {
             captureScreenScreenshot(packageName)
         } else {
             // API 24-29 do not expose AccessibilityService.takeScreenshot().
-            scanSelectedConversationTree(packageName)
+            scanCurrentScreenTree(packageName)
         }
     }
 
@@ -160,7 +160,7 @@ class ChatAccessibilityService : AccessibilityService() {
      * Android 11+: Accessibility events only trigger one rate-limited screenshot.
      * OCR and scam analysis run on the worker thread; screenshots are never uploaded.
      */
-    private fun captureScreenScreenshot(packageName) {
+    private fun captureScreenScreenshot(packageName: String) {
         if (!AppChatMonitor.isEnabled(this, packageName) ||
             Build.VERSION.SDK_INT < Build.VERSION_CODES.R
         ) return
@@ -245,7 +245,7 @@ class ChatAccessibilityService : AccessibilityService() {
             pendingScreenshotTask = null
             val nextPackage = pendingScreenshotPackage
             pendingScreenshotPackage = null
-            if (nextPackage != null) captureConversationScreenshot(nextPackage)
+            if (nextPackage != null) captureScreenScreenshot(nextPackage)
         }
         pendingScreenshotTask = task
         mainHandler.postDelayed(task, delayMs.coerceAtLeast(100L))
@@ -260,11 +260,6 @@ class ChatAccessibilityService : AccessibilityService() {
 
     private data class OcrLine(val value: String, val bounds: Rect)
 
-    /**
-     * Analyze a static screenshot only when OCR finds a conversation header and composer.
-     * Incoming message bubbles are identified by their left-side alignment; the sender name
-     * is optional for detection and is used as context for the alert announcement.
-     */
     /**
      * OCR the whole visible screen, not just chat bubbles. Images and recognized text stay
      * on-device; editable/password regions are excluded using Accessibility bounds only.
