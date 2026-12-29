@@ -89,7 +89,6 @@ class ChatAccessibilityService : AccessibilityService() {
     private var pendingScreenshotTask: Runnable? = null
     private val textRecognizerDelegate = lazy { TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS) }
     private val textRecognizer by textRecognizerDelegate
-    @Volatile private var allowedPackages: Set<String> = emptySet()
     @Volatile private var activeVisitPackage: String? = null
     @Volatile private var activeVisitConversationKey: String? = null
     private var pendingScan: Runnable? = null
@@ -101,8 +100,6 @@ class ChatAccessibilityService : AccessibilityService() {
     }
 
     fun updatePackageFilter() {
-        val packages = AppChatMonitor.enabledPackages(this).toList()
-        allowedPackages = packages.toSet()
         val info = serviceInfo
         info.eventTypes = AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED or
             AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED or
@@ -111,8 +108,10 @@ class ChatAccessibilityService : AccessibilityService() {
         info.notificationTimeout = 400
         info.flags = AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS or
             AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
-        // Empty packageNames can mean "all packages" on some implementations; use a non-app sentinel.
-        info.packageNames = if (packages.isEmpty()) arrayOf(EMPTY_PACKAGE_SENTINEL) else packages.toTypedArray()
+        // Khi người dùng bật, đăng ký toàn bộ package để theo dõi màn hình ứng dụng đang mở.
+        // Khi tắt, chỉ đăng ký package sentinel, tránh nhận nội dung ứng dụng khác.
+        info.packageNames = if (AppChatMonitor.isAllEnabled(this)) null
+            else arrayOf(EMPTY_PACKAGE_SENTINEL)
         serviceInfo = info
     }
 
@@ -120,15 +119,6 @@ class ChatAccessibilityService : AccessibilityService() {
         val currentEvent = event ?: return
         val pkg = currentEvent.packageName?.toString() ?: return
         if (!AppChatMonitor.isEnabled(this, pkg)) {
-            if (currentEvent.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
-                activeVisitPackage = null
-                activeVisitConversationKey = null
-            }
-            return
-        }
-        if (pkg !in allowedPackages) {
-            // Leaving a monitored chat app ends the current visit. The short reminder
-            // cooldown below prevents system-window transitions from speaking repeatedly.
             if (currentEvent.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
                 activeVisitPackage = null
                 activeVisitConversationKey = null
@@ -150,16 +140,16 @@ class ChatAccessibilityService : AccessibilityService() {
         pendingScan?.let(mainHandler::removeCallbacks)
         val task = Runnable {
             pendingScan = null
-            scanSelectedConversation(pkg)
+            scanCurrentScreen(pkg)
         }
         pendingScan = task
         mainHandler.postDelayed(task, 350L)
     }
 
-    private fun scanSelectedConversation(packageName: String) {
+    private fun scanCurrentScreen(packageName: String) {
         if (!AppChatMonitor.isEnabled(this, packageName)) return
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            captureConversationScreenshot(packageName)
+            captureScreenScreenshot(packageName)
         } else {
             // API 24-29 do not expose AccessibilityService.takeScreenshot().
             scanSelectedConversationTree(packageName)
@@ -170,7 +160,7 @@ class ChatAccessibilityService : AccessibilityService() {
      * Android 11+: Accessibility events only trigger one rate-limited screenshot.
      * OCR and scam analysis run on the worker thread; screenshots are never uploaded.
      */
-    private fun captureConversationScreenshot(packageName: String) {
+    private fun captureScreenScreenshot(packageName) {
         if (!AppChatMonitor.isEnabled(this, packageName) ||
             Build.VERSION.SDK_INT < Build.VERSION_CODES.R
         ) return
@@ -220,7 +210,7 @@ class ChatAccessibilityService : AccessibilityService() {
                             scanner.execute {
                                 try {
                                     if (AppChatMonitor.isEnabled(this@ChatAccessibilityService, packageName)) {
-                                        analyzeConversationScreenshot(packageName, captured)
+                                        analyzeFullScreenScreenshot(packageName, captured)
                                     }
                                 } catch (error: Exception) {
                                     Log.e(TAG, "Screenshot chat analysis failed for package=$packageName", error)
@@ -275,7 +265,11 @@ class ChatAccessibilityService : AccessibilityService() {
      * Incoming message bubbles are identified by their left-side alignment; the sender name
      * is optional for detection and is used as context for the alert announcement.
      */
-    private fun analyzeConversationScreenshot(packageName: String, bitmap: Bitmap) {
+    /**
+     * OCR the whole visible screen, not just chat bubbles. Images and recognized text stay
+     * on-device; editable/password regions are excluded using Accessibility bounds only.
+     */
+    private fun analyzeFullScreenScreenshot(packageName: String, bitmap: Bitmap) {
         val recognized = try {
             Tasks.await(
                 textRecognizer.process(InputImage.fromBitmap(bitmap, 0)),
@@ -283,123 +277,80 @@ class ChatAccessibilityService : AccessibilityService() {
                 TimeUnit.SECONDS
             )
         } catch (error: Exception) {
-            Log.w(TAG, "ML Kit could not recognize chat screenshot", error)
+            Log.w(TAG, "ML Kit could not recognize screen for package=" + packageName, error)
             return
         }
 
-        val lines = recognized.textBlocks
+        val height = bitmap.height.coerceAtLeast(1)
+        val editableBounds = collectEditableBounds(packageName)
+        val editableBottom = editableBounds
+            .filter { it.top >= (height * 0.35f).toInt() }
+            .minOfOrNull { it.top }
+
+        val visibleLines = recognized.textBlocks
             .flatMap { it.lines }
             .mapNotNull { line ->
                 val bounds = line.boundingBox ?: return@mapNotNull null
                 val value = line.text.trim()
                 if (value.isBlank()) null else OcrLine(value, Rect(bounds))
             }
+            .filter { line ->
+                val overlapsInput = editableBounds.any { input ->
+                    line.bounds.left < input.right && line.bounds.right > input.left &&
+                        line.bounds.top < input.bottom && line.bounds.bottom > input.top
+                }
+                line.value.length in 2..1_200 &&
+                    line.bounds.top >= 0 && line.bounds.bottom <= height &&
+                    !overlapsInput &&
+                    (editableBottom == null || line.bounds.top < editableBottom - 8) &&
+                    !isCommonUiText(line.value) &&
+                    !MonitorStore.isScreenUiArtifact(line.value)
+            }
             .sortedBy { it.bounds.top }
+            .distinctBy { normalize(it.value) }
+            .map { it.value }
+            .takeLast(40)
 
-        if (lines.isEmpty()) return
-        val width = bitmap.width.coerceAtLeast(1)
-        val height = bitmap.height.coerceAtLeast(1)
-        val conversationTitle = findScreenshotConversationTitle(lines, width, height, packageName)
-        if (conversationTitle.isNullOrBlank()) {
-            Log.d(TAG, "OCR skip: no conversation name in header package=$packageName")
+        if (visibleLines.isEmpty()) {
+            Log.d(TAG, "Full-screen OCR found no usable text package=" + packageName)
             return
         }
 
-        val composerTop = lines
-            .filter { it.bounds.top >= (height * 0.80f).toInt() && isComposerCue(it.value) }
-            .minOfOrNull { it.bounds.top }
-        if (composerTop == null) {
-            Log.d(TAG, "OCR skip: no message composer package=$packageName title=$conversationTitle")
-            return
-        }
-
-        val incomingLines = lines.filter { line ->
-            val value = line.value.trim()
-            val leftRatio = line.bounds.left.toFloat() / width
-            val centerRatio = line.bounds.centerX().toFloat() / width
-            line.bounds.top >= (height * 0.13f).toInt() &&
-                line.bounds.bottom <= composerTop &&
-                value.length in 2..1_200 &&
-                !isCommonUiText(value) &&
-                !MonitorStore.isScreenUiArtifact(value) &&
-                normalize(value) != normalize(conversationTitle) &&
-                // Incoming bubbles start on the left. Long bubbles may extend past center.
-                leftRatio <= 0.30f && centerRatio <= 0.70f
-        }.sortedBy { it.bounds.top }
-
-        if (incomingLines.isEmpty()) {
-            Log.d(TAG, "OCR skip: no left-aligned incoming message bubbles package=$packageName")
-            return
-        }
-
-        // Merge OCR lines belonging to the same bubble while preserving separate messages.
-        val messageBlocks = mutableListOf<MutableList<OcrLine>>()
-        incomingLines.forEach { line ->
-            val current = messageBlocks.lastOrNull()
-            val previous = current?.lastOrNull()
-            val sameBubble = previous != null &&
-                line.bounds.top - previous.bounds.bottom <= (height * 0.035f).toInt().coerceAtLeast(28) &&
-                kotlin.math.abs(line.bounds.left - previous.bounds.left) <= (width * 0.08f).toInt().coerceAtLeast(24)
-            if (sameBubble) current!!.add(line) else messageBlocks.add(mutableListOf(line))
-        }
-        val visibleIncoming = messageBlocks
-            .map { block -> block.joinToString(" ") { it.value }.trim() }
-            .filter { it.length in 2..2_400 }
-            .takeLast(8)
-        val transcript = visibleIncoming.joinToString("\n")
-        if (transcript.isBlank()) return
-
-        val fingerprint = normalize(
-            packageName + "|" + conversationTitle + "|" + visibleIncoming.joinToString("|").takeLast(2_400)
-        )
+        val transcript = visibleLines.joinToString("\n").takeLast(5_000)
+        if (transcript.length < 8) return
+        val fingerprint = normalize(packageName + "|" + transcript)
         if (!markIfNew(
                 recentlyCaptured,
-                packageName + "|" + fingerprint,
+                "full-screen|" + fingerprint,
                 SystemClock.elapsedRealtime(),
-                90_000L
+                20_000L
             )
         ) return
 
-        val conversationKey = "accessibility-screenshot|$packageName|" + normalize(conversationTitle)
-        scanVisibleLinks(packageName, visibleIncoming, conversationKey)
-
-        if (ConversationAiMonitor.isEnabled(this) && Store.str(this, "token").isNotBlank()) {
-            val aiMessages = visibleIncoming.map {
-                AccessibilityConversationMessage(
-                    text = it,
-                    senderRole = "OTHER",
-                    senderConfidence = 0.58
-                )
-            }
-            MonitorStore.captureAccessibilitySnapshot(
-                this,
-                packageName,
-                conversationTitle,
-                aiMessages
-            )
-        }
+        // URLs are checked locally; external VirusTotal checks remain a separate opt-in.
+        scanVisibleLinks(packageName, visibleLines)
 
         val risk = ScamDetector.analyzeConversation(transcript)
         if (risk.level < 1) return
 
+        val appName = SocialListener.apps[packageName] ?: runCatching {
+            packageManager.getApplicationInfo(packageName, 0).let {
+                packageManager.getApplicationLabel(it).toString()
+            }
+        }.getOrDefault(packageName)
         val warning = ScamWarningCopy.fromReasons(risk.reasons)
         val title = warning.title
-        val appName = SocialListener.apps[packageName] ?: "ứng dụng nhắn tin"
-        val detail = ("Trên " + appName + ", cuộc trò chuyện với " + conversationTitle + ": " + warning.message).take(700)
+        val detail = ("Nội dung đang hiển thị trên " + appName + ": " + warning.message).take(700)
         val eventId = AppChatMonitor.newEventId()
-        val newestMessage = visibleIncoming.last()
-        val dedupeKey = Notifier.chatMessageDedupeKey(packageName, conversationTitle, newestMessage)
+        val dedupeKey = "full-screen|" + packageName + "|" + fingerprint.hashCode()
         val shown = Notifier.show(
             this,
             title,
             detail,
+            speechText = warning.message,
             feedbackEventId = eventId,
             feedbackCategory = risk.reasons.take(3).joinToString("|"),
             feedbackConfidence = if (risk.level >= 2) "HIGH" else "MEDIUM",
-            chatAlert = true,
-            chatSenderName = conversationTitle,
-            chatRiskLevel = risk.level,
-            chatAnnouncement = warning.message,
             learningText = transcript,
             dedupeKey = dedupeKey,
             alertLevel = risk.level
@@ -409,201 +360,126 @@ class ChatAccessibilityService : AccessibilityService() {
             Store.putStr(this, "last_chat_review_event", eventId)
             Alerter.fire(this, risk.level)
         }
+        Log.i(TAG, "Full-screen OCR package=" + packageName +
+            " score=" + risk.score + " lines=" + visibleLines.size)
     }
 
-    private fun findScreenshotConversationTitle(
-        lines: List<OcrLine>,
-        screenWidth: Int,
-        screenHeight: Int,
-        packageName: String
-    ): String? {
-        val appLabel = normalize(SocialListener.apps[packageName].orEmpty())
-        val knownAppLabels = setOf(
-            "zalo", "messenger", "messenger lite", "facebook",
-            "telegram", "viber", "instagram", "whatsapp", "tiktok"
-        )
-        return lines.asSequence()
-            .filter { line ->
-                val value = line.value.trim()
-                val normalized = normalize(value)
-                value.length in 2..70 &&
-                    value.split(Regex("\\s+")).size <= 7 &&
-                    line.bounds.top >= (screenHeight * 0.025f).toInt() &&
-                    line.bounds.top <= (screenHeight * 0.17f).toInt() &&
-                    line.bounds.left >= (screenWidth * 0.06f).toInt() &&
-                    line.bounds.left <= (screenWidth * 0.45f).toInt() &&
-                    !isCommonUiText(value) &&
-                    !MonitorStore.isScreenUiArtifact(value) &&
-                    normalized !in knownAppLabels &&
-                    normalized != appLabel &&
-                    !value.contains("http", ignoreCase = true) &&
-                    !value.matches(Regex("^[+0-9() .:-]{5,}$"))
+    /** Read only input geometry, never the text or labels inside editable/password fields. */
+    private fun collectEditableBounds(packageName: String): List<Rect> {
+        val root = findAppWindowRoot(packageName) ?: return emptyList()
+        val result = mutableListOf<Rect>()
+        val pending = ArrayDeque<AccessibilityNodeInfo>()
+        pending.addLast(root)
+        var visited = 0
+        while (pending.isNotEmpty() && visited < 1_200) {
+            val node = pending.removeLast()
+            visited++
+            try {
+                val className = node.className?.toString().orEmpty()
+                val isInput = node.isEditable || node.isPassword ||
+                    className.contains("EditText", ignoreCase = true) ||
+                    className.contains("AutoCompleteTextView", ignoreCase = true)
+                if (node.isVisibleToUser && isInput) {
+                    val bounds = Rect()
+                    node.getBoundsInScreen(bounds)
+                    if (!bounds.isEmpty) result += bounds
+                }
+                for (index in 0 until node.childCount) {
+                    val child = runCatching { node.getChild(index) }.getOrNull()
+                    if (child != null) pending.addLast(child)
+                }
+            } catch (_: Exception) {
+                // The app view tree may change while the screen is captured.
+            } finally {
+                runCatching { node.recycle() }
             }
-            .minByOrNull { it.bounds.top }
-            ?.value
-            ?.trim()
-            ?.take(70)
+        }
+        while (pending.isNotEmpty()) runCatching { pending.removeLast().recycle() }
+        return result
     }
 
-    private fun isComposerCue(value: String): Boolean {
-        val normalized = normalize(value)
-        return normalized in setOf(
-            "nhan tin", "nhap tin nhan", "soan tin nhan",
-            "message", "type a message", "send a message", "write a message",
-            "nhan tin nhan"
-        ) || normalized.startsWith("nhap tin nhan ")
-    }
-
-    /** Fallback for Android 9-10, where Accessibility screenshot APIs are unavailable. */
-    private fun scanSelectedConversationTree(packageName: String) {
+    /** Fallback for Android 7-10, where Accessibility screenshot APIs are unavailable. */
+    private fun scanCurrentScreenTree(packageName: String) {
         if (!AppChatMonitor.isEnabled(this, packageName)) return
         val root = findAppWindowRoot(packageName)
         if (root == null) {
-            Log.w(TAG, "No accessibility root for package=$packageName")
+            Log.w(TAG, "No Accessibility root for screen package=" + packageName)
             return
         }
         if (root.packageName?.toString() != packageName) {
-            Log.w(TAG, "Accessibility root package mismatch for package=$packageName")
+            Log.w(TAG, "Accessibility root package mismatch for package=" + packageName)
             runCatching { root.recycle() }
             return
         }
 
         val snapshot = collectVisibleText(root)
-        Log.d(TAG, "Fallback tree snapshot package=$packageName nodes=${snapshot.nodes.size} composer=${snapshot.hasComposer}")
         analyzeAppVisibleSnapshot(packageName, snapshot)
     }
 
-    /**
-     * App-level mode analyzes only currently visible, non-editable text nodes in supported packages.
-     * When cloud AI is separately enabled, newly visible text is stored in a per-thread local queue.
-     */
+    /** Analyze all visible non-editable text nodes on older Android versions. */
     private fun analyzeAppVisibleSnapshot(packageName: String, snapshot: ScreenSnapshot) {
         if (!AppChatMonitor.isEnabled(this, packageName)) return
 
-        // Fail closed unless this looks like an actual conversation, not a feed, shop,
-        // product page, search screen, comments page, or advertisement.
-        if (!snapshot.hasComposer || snapshot.composerTop == null) {
-            Log.d(TAG, "Skip non-chat screen: no message composer package=$packageName")
-            return
-        }
-        val conversationTitle = findConversationTitle(snapshot, packageName)
-        if (conversationTitle.isNullOrBlank()) {
-            Log.d(TAG, "Skip non-chat screen: no stable conversation title package=$packageName")
-            return
-        }
-
-        val contentBottom = snapshot.composerTop
-        val visibleNodes = snapshot.nodes.asSequence()
+        val visibleLines = snapshot.nodes.asSequence()
             .filter { node ->
-                node.value.length in 3..1200 &&
-                    node.bounds.top >= (snapshot.screenHeight * 0.08f).toInt() &&
-                    node.bounds.bottom <= contentBottom &&
+                node.value.length in 2..1_200 &&
+                    node.bounds.top >= 0 &&
+                    node.bounds.bottom <= snapshot.screenHeight &&
                     !isCommonUiText(node.value) &&
-                    !MonitorStore.isScreenUiArtifact(node.value) &&
-                    normalize(node.value) != normalize(conversationTitle)
+                    !MonitorStore.isScreenUiArtifact(node.value)
             }
             .sortedBy { it.bounds.top }
             .distinctBy { normalize(it.value) }
+            .map { it.value.trim() }
+            .takeLast(40)
             .toList()
+        if (visibleLines.isEmpty()) return
 
-        // Only confidently incoming bubbles feed local chat detection. This prevents
-        // product descriptions, prices, buttons, and the user's own messages from being
-        // interpreted as requests sent to the user.
-        val incomingNodes = visibleNodes.filter {
-            it.senderRole == "OTHER" && it.senderConfidence >= 0.55
-        }
-        if (incomingNodes.isEmpty()) {
-            Log.d(TAG, "Skip non-chat screen: no confidently incoming message bubble package=$packageName")
-            return
-        }
-
-        val transcriptMessages = incomingNodes.takeLast(8)
-        val visibleIncoming = transcriptMessages.map { it.value.trim() }
-        val transcript = visibleIncoming.joinToString("\n")
-        if (transcript.isBlank()) return
-
-        val fingerprint = normalize(
-            packageName + "|" + conversationTitle + "|" + visibleIncoming.joinToString("|").takeLast(2400)
-        )
+        val transcript = visibleLines.joinToString("\n").takeLast(5_000)
+        if (transcript.length < 8) return
+        val fingerprint = normalize(packageName + "|" + transcript)
         if (!markIfNew(
                 recentlyCaptured,
-                packageName + "|" + fingerprint,
+                "full-screen-tree|" + fingerprint,
                 SystemClock.elapsedRealtime(),
-                90_000L
+                20_000L
             )
         ) return
 
-        runCatching {
-            scanner.execute {
-                if (!AppChatMonitor.isEnabled(this, packageName)) return@execute
+        scanVisibleLinks(packageName, visibleLines)
+        val risk = ScamDetector.analyzeConversation(transcript)
+        if (risk.level < 1) return
 
-                // URL monitoring is deliberately limited to recognized conversation bubbles.
-                // URL alerts remain scoped to the conversation. Message alerts use the
-                // shared per-message key so NotificationListener + Accessibility do not
-                // suppress later messages in the same thread.
-                val screenAlertKey = "accessibility-chat|$packageName|${normalize(conversationTitle)}"
-                val messageAlertKey = Notifier.chatMessageDedupeKey(
-                    packageName,
-                    conversationTitle,
-                    visibleIncoming.last()
-                )
-                scanVisibleLinks(packageName, visibleIncoming, screenAlertKey)
-
-                // Cloud AI remains a separate opt-in; only the same incoming conversation
-                // messages that passed the chat-surface check are placed in its local queue.
-                if (ConversationAiMonitor.isEnabled(this) && Store.str(this, "token").isNotBlank()) {
-                    val aiMessages = transcriptMessages.map { node ->
-                        AccessibilityConversationMessage(
-                            text = node.value.trim(),
-                            senderRole = node.senderRole,
-                            senderConfidence = node.senderConfidence
-                        )
-                    }
-                    MonitorStore.captureAccessibilitySnapshot(
-                        this,
-                        packageName,
-                        conversationTitle,
-                        aiMessages
-                    )
-                }
-
-                val risk = ScamDetector.analyzeConversation(transcript)
-                if (risk.level < 1) return@execute
-
-                val eventId = AppChatMonitor.newEventId()
-                val appName = SocialListener.apps[packageName] ?: "ứng dụng nhắn tin"
-                val warning = ScamWarningCopy.fromReasons(risk.reasons)
-                val titleText = warning.title
-                // Sender name is optional and is used only for the spoken announcement;
-                // message-side classification above does not depend on a visible sender label.
-                val senderName = findLikelySenderName(snapshot)
-                val detail = ("Trên " + appName + ": " + warning.message).take(700)
-                val shown = Notifier.show(
-                    this,
-                    titleText,
-                    detail,
-                    feedbackEventId = eventId,
-                    feedbackCategory = risk.reasons.take(3).joinToString("|"),
-                    feedbackConfidence = if (risk.level >= 2) "HIGH" else "MEDIUM",
-                    chatAlert = true,
-                    chatSenderName = senderName,
-                    chatRiskLevel = risk.level,
-                    chatAnnouncement = warning.message,
-                    learningText = transcript,
-                    dedupeKey = messageAlertKey,
-                    alertLevel = risk.level
-                )
-                if (shown) {
-                    Store.log(this, if (risk.level >= 2) 2 else 1, titleText, detail)
-                    Store.putStr(this, "last_chat_review_event", eventId)
-                    Alerter.fire(this, risk.level)
-                }
+        val appName = SocialListener.apps[packageName] ?: runCatching {
+            packageManager.getApplicationInfo(packageName, 0).let {
+                packageManager.getApplicationLabel(it).toString()
             }
-        }.onFailure { error ->
-            Log.e(TAG, "Could not queue visible chat analysis for package=$packageName", error)
+        }.getOrDefault(packageName)
+        val warning = ScamWarningCopy.fromReasons(risk.reasons)
+        val title = warning.title
+        val detail = ("Nội dung đang hiển thị trên " + appName + ": " + warning.message).take(700)
+        val eventId = AppChatMonitor.newEventId()
+        val dedupeKey = "full-screen|" + packageName + "|" + fingerprint.hashCode()
+        val shown = Notifier.show(
+            this,
+            title,
+            detail,
+            speechText = warning.message,
+            feedbackEventId = eventId,
+            feedbackCategory = risk.reasons.take(3).joinToString("|"),
+            feedbackConfidence = if (risk.level >= 2) "HIGH" else "MEDIUM",
+            learningText = transcript,
+            dedupeKey = dedupeKey,
+            alertLevel = risk.level
+        )
+        if (shown) {
+            Store.log(this, if (risk.level >= 2) 2 else 1, title, detail)
+            Store.putStr(this, "last_chat_review_event", eventId)
+            Alerter.fire(this, risk.level)
         }
+        Log.i(TAG, "Full-screen tree package=" + packageName +
+            " score=" + risk.score + " lines=" + visibleLines.size)
     }
-
 
     /**
      * Quét các URL đang hiển thị trong chat bằng bộ kiểm tra cục bộ.
