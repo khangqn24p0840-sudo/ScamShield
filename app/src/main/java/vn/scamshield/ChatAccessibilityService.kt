@@ -123,6 +123,11 @@ class ChatAccessibilityService : AccessibilityService() {
             if (currentEvent.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
                 activeVisitPackage = null
                 activeVisitConversationKey = null
+                pendingScan?.let(mainHandler::removeCallbacks)
+                pendingScan = null
+                pendingScreenshotTask?.let(mainHandler::removeCallbacks)
+                pendingScreenshotTask = null
+                pendingScreenshotPackage = null
             }
             return
         }
@@ -148,7 +153,7 @@ class ChatAccessibilityService : AccessibilityService() {
     }
 
     private fun scanCurrentScreen(packageName: String) {
-        if (!AppChatMonitor.isEnabled(this, packageName)) return
+        if (!AppChatMonitor.isEnabled(this, packageName) || activeVisitPackage != packageName) return
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             captureScreenScreenshot(packageName)
         } else {
@@ -163,6 +168,7 @@ class ChatAccessibilityService : AccessibilityService() {
      */
     private fun captureScreenScreenshot(packageName: String) {
         if (!AppChatMonitor.isEnabled(this, packageName) ||
+            activeVisitPackage != packageName ||
             Build.VERSION.SDK_INT < Build.VERSION_CODES.R
         ) return
         if (!screenshotInFlight.compareAndSet(false, true)) {
@@ -213,7 +219,9 @@ class ChatAccessibilityService : AccessibilityService() {
                                 .getOrDefault(emptyList())
                             scanner.execute {
                                 try {
-                                    if (AppChatMonitor.isEnabled(this@ChatAccessibilityService, packageName)) {
+                                    if (AppChatMonitor.isEnabled(this@ChatAccessibilityService, packageName) &&
+                                        activeVisitPackage == packageName
+                                    ) {
                                         analyzeFullScreenScreenshot(packageName, captured, editableBounds)
                                     }
                                 } catch (error: Exception) {
@@ -397,7 +405,7 @@ class ChatAccessibilityService : AccessibilityService() {
 
     /** Fallback for Android 7-10, where Accessibility screenshot APIs are unavailable. */
     private fun scanCurrentScreenTree(packageName: String) {
-        if (!AppChatMonitor.isEnabled(this, packageName)) return
+        if (!AppChatMonitor.isEnabled(this, packageName) || activeVisitPackage != packageName) return
         val root = findAppWindowRoot(packageName)
         if (root == null) {
             Log.w(TAG, "No Accessibility root for screen package=" + packageName)
