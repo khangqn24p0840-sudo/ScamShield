@@ -207,10 +207,13 @@ class ChatAccessibilityService : AccessibilityService() {
                             return
                         }
                         try {
+                            // Collect only editable/password field geometry on the service callback thread.
+                            val editableBounds = runCatching { collectEditableBounds(packageName) }
+                                .getOrDefault(emptyList())
                             scanner.execute {
                                 try {
                                     if (AppChatMonitor.isEnabled(this@ChatAccessibilityService, packageName)) {
-                                        analyzeFullScreenScreenshot(packageName, captured)
+                                        analyzeFullScreenScreenshot(packageName, captured, editableBounds)
                                     }
                                 } catch (error: Exception) {
                                     Log.e(TAG, "Screenshot chat analysis failed for package=$packageName", error)
@@ -264,7 +267,11 @@ class ChatAccessibilityService : AccessibilityService() {
      * OCR the whole visible screen, not just chat bubbles. Images and recognized text stay
      * on-device; editable/password regions are excluded using Accessibility bounds only.
      */
-    private fun analyzeFullScreenScreenshot(packageName: String, bitmap: Bitmap) {
+    private fun analyzeFullScreenScreenshot(
+        packageName: String,
+        bitmap: Bitmap,
+        editableBounds: List<Rect>
+    ) {
         val recognized = try {
             Tasks.await(
                 textRecognizer.process(InputImage.fromBitmap(bitmap, 0)),
@@ -277,11 +284,6 @@ class ChatAccessibilityService : AccessibilityService() {
         }
 
         val height = bitmap.height.coerceAtLeast(1)
-        val editableBounds = collectEditableBounds(packageName)
-        val editableBottom = editableBounds
-            .filter { it.top >= (height * 0.35f).toInt() }
-            .minOfOrNull { it.top }
-
         val visibleLines = recognized.textBlocks
             .flatMap { it.lines }
             .mapNotNull { line ->
@@ -297,7 +299,6 @@ class ChatAccessibilityService : AccessibilityService() {
                 line.value.length in 2..1_200 &&
                     line.bounds.top >= 0 && line.bounds.bottom <= height &&
                     !overlapsInput &&
-                    (editableBottom == null || line.bounds.top < editableBottom - 8) &&
                     !isCommonUiText(line.value) &&
                     !MonitorStore.isScreenUiArtifact(line.value)
             }
