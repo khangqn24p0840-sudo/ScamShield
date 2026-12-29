@@ -203,6 +203,7 @@ fun MessageMonitorScreen(c: Context, openSocialSettings: () -> Unit, back: () ->
                             },
                             color = C.Sub, fontSize = 10.sp
                         )
+                    }
                     Switch(
                         checked = appChatMonitoringEnabled,
                         onCheckedChange = { enabled ->
