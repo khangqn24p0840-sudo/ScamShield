@@ -875,10 +875,10 @@ fun MessageMonitorScreen(c: Context, openSocialSettings: () -> Unit, back: () ->
                 title = { Text("Bật ScamShield tự động hiểu ngữ cảnh?") },
                 text = {
                     Text(
-                        "Khi có nội dung mới trong hồ sơ theo dõi thủ công hoặc khi Accessibility nhận diện được tiêu đề của cuộc trò chuyện đang mở, ScamShield sẽ đợi khoảng 15 giây rồi gửi tối đa 12 đoạn văn bản gần nhất của đúng cuộc trò chuyện đó tới endpoint AI trên máy chủ ScamShield. Bạn không cần thêm từng người gửi để AI phân tích chat đang mở. " +
-                            "Nếu máy chủ tạm tắt hoặc mất kết nối, yêu cầu Accessibility được giữ trong hàng đợi trên thiết bị và tự gửi lại khi có mạng; " +
+                        "Khi có nội dung mới được ghi vào hồ sơ theo dõi trong ScamShield (ví dụ SMS hoặc thông báo từ ứng dụng bạn đã chọn theo dõi), ScamShield sẽ đợi khoảng 15 giây rồi gửi tối đa 12 đoạn văn bản gần nhất của hồ sơ đó tới endpoint AI trên máy chủ ScamShield. " +
+                            "Tùy chọn AI này độc lập với chế độ quét toàn màn hình: ảnh chụp và văn bản OCR của bộ quét toàn màn hình chỉ được phân tích cục bộ, không tự gửi lên AI cloud. " +
                             "ScamShield không gửi toàn bộ lịch sử; một số mã OTP, mật khẩu, số điện thoại và dãy số dài sẽ được ẩn trước khi gửi. " +
-                            "Nội dung có thể vẫn chứa thông tin riêng tư, và việc phân tích sẽ sử dụng hạn mức sử dụng của nhà cung cấp AI đang cấu hình. " +
+                            "Nội dung vẫn có thể chứa thông tin riêng tư, và việc phân tích sẽ sử dụng hạn mức của nhà cung cấp AI đang cấu hình. " +
                             "Bạn có thể tắt tính năng này bất cứ lúc nào; thao tác đó sẽ hủy các yêu cầu đang chờ."
                     )
                 },
