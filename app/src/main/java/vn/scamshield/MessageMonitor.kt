@@ -74,6 +74,21 @@ fun MessageMonitorScreen(c: Context, openSocialSettings: () -> Unit, back: () ->
     }
     val notificationPermissionGranted = Build.VERSION.SDK_INT < 33 ||
         c.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+    var openAccessibilityAfterNotificationPermission by remember { mutableStateOf(false) }
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        refresh++
+        if (!granted) {
+            message = "Chưa cấp quyền thông báo; ScamShield có thể không hiển thị cảnh báo trên điện thoại."
+        }
+        if (openAccessibilityAfterNotificationPermission) {
+            openAccessibilityAfterNotificationPermission = false
+            if (!ChatAccessibilityService.isServiceEnabled(c)) {
+                c.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+            }
+        }
+    }
     val journalMessages = remember(journalTarget?.id, refresh) {
         journalTarget?.let { MonitorStore.messages(c, it.id).takeLast(500) }.orEmpty()
     }
@@ -169,34 +184,31 @@ fun MessageMonitorScreen(c: Context, openSocialSettings: () -> Unit, back: () ->
             modifier = Modifier.fillMaxWidth().border(1.dp, Color(0xFFD6E6FA), RoundedCornerShape(18.dp))
         ) {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Bảo vệ chat tự động qua Trợ năng", color = C.Text, fontWeight = FontWeight.Bold)
+                Text("Quét toàn màn hình qua Trợ năng", color = C.Text, fontWeight = FontWeight.Bold)
                 Text(
-                    "Không cần chọn từng ứng dụng hay từng người. ScamShield chỉ phân tích khi nhận diện được một cuộc trò chuyện đang mở; trang sản phẩm, TikTok Shop, bảng tin, quảng cáo và trang mua hàng sẽ được bỏ qua. Không chụp màn hình.",
+                    "ScamShield nhận diện chữ đang hiển thị trên toàn màn hình của ứng dụng bạn mở, không chỉ trong Zalo/Messenger và không cần ô nhập hay tên người trò chuyện. Ảnh chụp được OCR ngay trên điện thoại; không tải ảnh hoặc nội dung màn hình lên máy chủ.",
                     color = C.Sub, fontSize = 11.sp
                 )
                 Text(
-                    "Ứng dụng ngân hàng và VNeID không nằm trong danh sách nội dung được quét. Tuy nhiên, một số ứng dụng có thể yêu cầu tắt mọi dịch vụ Trợ năng bên thứ ba chỉ vì dịch vụ đang được bật.",
+                    "Để bảo vệ dữ liệu nhạy cảm, ScamShield bỏ qua ô nhập/mật khẩu, ứng dụng ngân hàng, VNeID, bàn phím và màn hình hệ thống. Một số ứng dụng có thể tự chặn dịch vụ Trợ năng bên thứ ba.",
                     color = C.Sub, fontSize = 10.sp, lineHeight = 14.sp
                 )
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text("Quét các ứng dụng được hỗ trợ", color = C.Text, fontWeight = FontWeight.SemiBold)
+                        Text("Quét màn hình ứng dụng đang mở", color = C.Text, fontWeight = FontWeight.SemiBold)
                         Text(
                             when {
                                 !accessibilityServiceEnabled && appChatMonitoringEnabled ->
-                                    "Chế độ quét trong ScamShield vẫn bật, nhưng quyền Trợ năng Android đang tắt."
+                                    "Đã bật chế độ quét, nhưng quyền Trợ năng Android đang tắt."
                                 !accessibilityServiceEnabled ->
-                                    "Quyền Trợ năng Android đang tắt."
+                                    "Cần bật quyền Trợ năng Android để bắt đầu quét."
                                 appChatMonitoringEnabled ->
-                                    "Đang bật quét hội thoại trong các ứng dụng được hỗ trợ."
-                                installedSocialApps.isEmpty() ->
-                                    "Chưa tìm thấy ứng dụng được hỗ trợ đã cài."
+                                    "Đang quét chữ hiển thị trên các ứng dụng, trừ vùng nhạy cảm."
                                 else ->
-                                    "Đã phát hiện ${installedSocialApps.size} ứng dụng được hỗ trợ trên thiết bị."
+                                    "Chế độ quét toàn màn hình hiện đang tắt."
                             },
                             color = C.Sub, fontSize = 10.sp
                         )
-                    }
                     Switch(
                         checked = appChatMonitoringEnabled,
                         onCheckedChange = { enabled ->
@@ -204,10 +216,24 @@ fun MessageMonitorScreen(c: Context, openSocialSettings: () -> Unit, back: () ->
                             else {
                                 AppChatMonitor.setAllEnabled(c, false)
                                 refresh++
-                                message = "Đã tắt đọc chat qua Trợ năng."
+                                message = "Đã tắt quét toàn màn hình qua Trợ năng."
                             }
                         }
                     )
+                }
+                if (Build.VERSION.SDK_INT >= 33 && !notificationPermissionGranted) {
+                    Text(
+                        "Chưa cấp quyền Thông báo của Android. ScamShield vẫn có thể phân tích trên máy nhưng không thể hiện cảnh báo dạng thông báo.",
+                        color = C.Warn, fontSize = 10.sp, lineHeight = 14.sp
+                    )
+                    OutlinedButton(onClick = {
+                        c.startActivity(
+                            Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                                .putExtra(Settings.EXTRA_APP_PACKAGE, c.packageName)
+                        )
+                    }) {
+                        Text("Mở cài đặt thông báo")
+                    }
                 }
                 if (!accessibilityServiceEnabled) {
                     Text(
@@ -228,11 +254,10 @@ fun MessageMonitorScreen(c: Context, openSocialSettings: () -> Unit, back: () ->
         if (pendingAppConsent == "ALL_SUPPORTED") {
             AlertDialog(
                 onDismissRequest = { pendingAppConsent = "" },
-                title = { Text("Bật đọc chat tự động?") },
+                title = { Text("Bật quét toàn màn hình tự động?") },
                 text = {
                     Text(
-                        "ScamShield sẽ theo dõi văn bản đang hiển thị ở các ứng dụng nhắn tin/mạng xã hội được hỗ trợ, không cần bạn chọn từng ứng dụng hoặc người gửi. Ứng dụng chỉ đọc node văn bản không phải ô nhập; không chụp màn hình, không đọc mật khẩu trong ô nhập và không truy cập cơ sở dữ liệu riêng của ứng dụng chat. " +
-                            "Việc gửi văn bản lên AI là lựa chọn riêng trong mục tự động hiểu ngữ cảnh. Bạn có thể tắt đọc chat bất cứ lúc nào.",
+                        "Khi bạn bật, ScamShield chụp khung hình màn hình đang hiển thị và dùng OCR xử lý ngay trên điện thoại sau mỗi thay đổi giao diện. Nội dung trong ô nhập/mật khẩu, ứng dụng ngân hàng, VNeID, bàn phím, màn hình hệ thống và chính ScamShield được loại trừ. Ảnh và văn bản OCR không được gửi lên máy chủ qua chức năng này. Bạn có thể tắt bất cứ lúc nào.",
                         color = C.Sub
                     )
                 },
@@ -242,7 +267,12 @@ fun MessageMonitorScreen(c: Context, openSocialSettings: () -> Unit, back: () ->
                         AppChatMonitor.setAllEnabled(c, true)
                         pendingAppConsent = ""
                         refresh++
-                        if (!ChatAccessibilityService.isServiceEnabled(c)) {
+                        if (Build.VERSION.SDK_INT >= 33 &&
+                            c.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+                        ) {
+                            openAccessibilityAfterNotificationPermission = true
+                            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        } else if (!ChatAccessibilityService.isServiceEnabled(c)) {
                             c.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
                         }
                     }) { Text("Đồng ý và bật") }
