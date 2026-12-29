@@ -31,8 +31,34 @@ object AppChatMonitor {
 
     fun supportedPackages(): Set<String> = supported
 
-    fun isEnabled(context: Context, packageName: String): Boolean =
-        packageName in supported && prefs(context).getBoolean(ENABLED_ALL, false)
+    /**
+     * The explicit opt-in enables screen-wide scanning for the foreground app.
+     * Keep system surfaces, keyboards, this app, banking apps and VNeID out of scope.
+     */
+    fun isEnabled(context: Context, packageName: String): Boolean {
+        if (!isAllEnabled(context) || packageName.isBlank() || packageName == context.packageName) {
+            return false
+        }
+        val excludedSystemPackages = setOf(
+            "com.android.systemui",
+            "com.android.settings",
+            "com.android.permissioncontroller",
+            "com.google.android.permissioncontroller",
+            "com.google.android.packageinstaller",
+            "com.android.launcher3",
+            "com.google.android.apps.nexuslauncher",
+            "com.sec.android.app.launcher",
+            "com.google.android.inputmethod.latin",
+            "com.samsung.android.honeyboard",
+            "com.touchtype.swiftkey",
+            "com.microsoft.swiftkey"
+        )
+        if (packageName in excludedSystemPackages) return false
+        if (packageName in Habit.bankApps) return false
+        val normalized = packageName.lowercase()
+        if (normalized.contains("vneid") || normalized.contains("vnid")) return false
+        return true
+    }
 
     /** API tương thích với các màn hình/phiên bản cũ; bật một package đồng nghĩa bật chế độ chung. */
     fun setEnabled(context: Context, packageName: String, enabled: Boolean) {
