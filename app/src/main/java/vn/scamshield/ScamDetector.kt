@@ -132,7 +132,7 @@ object ScamDetector {
         Triple("cong an|vien kiem sat|toa an|co quan dieu tra|bo cong an|lenh bat|trieu tap", 40, "Giả danh cơ quan chức năng"),
         // Fake bank alerts that combine an unusual-transaction claim, verification language, and an external link.
         // Require all signals together so ordinary bank names/OTP safety reminders do not trigger this rule.
-        Triple("""\b(?:mb\s*bank|mbbank|vietcombank|vcb|techcombank|tcb|bidv|vietinbank|agribank|sacombank|acb|vpbank|tpbank|hdbank|ocb|shb|msb|seabank|eximbank|ngan hang)\b.{0,220}\b(?:giao dich bat thuong|giao dich la|hoat dong bat thuong|phat sinh giao dich la)\b.{0,160}\b(?:xac minh|xac thuc|kiem tra)\b.{0,120}(?:https?://|www\.)""", 55, "Giả mạo cảnh báo ngân hàng kèm liên kết xác minh"),
+        Triple("""(?s)\b(?:mb\s*bank|mbbank|vietcombank|vcb|techcombank|tcb|bidv|vietinbank|agribank|sacombank|acb|vpbank|tpbank|hdbank|ocb|shb|msb|seabank|eximbank|ngan hang)\b.{0,220}\b(?:giao dich bat thuong|giao dich la|hoat dong bat thuong|phat sinh giao dich la)\b.{0,160}\b(?:xac minh|xac thuc|kiem tra)\b.{0,120}(?:https?://|www\.)""", 55, "Giả mạo cảnh báo ngân hàng kèm liên kết xác minh"),
         Triple("tai khoan.*(khoa|dong bang|tam ngung|bi han che)|xac thuc.*tai khoan", 30, "Dọa khóa/đóng băng tài khoản"),
         Triple("ma xac thuc|ma xac minh|mat khau|so the|cvv", 30, "Hỏi thông tin nhạy cảm"),
         Triple("(gui|doc|cung cap|nhap).{0,24}(ma )?otp|otp.{0,24}(gui|doc|cung cap|nhap)", 45, "Yêu cầu gửi / cung cấp mã OTP"),
