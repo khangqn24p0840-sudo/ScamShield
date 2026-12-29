@@ -29,6 +29,21 @@ object AppChatMonitor {
         "com.google.android.apps.messaging"
     )
 
+    private val excludedSystemPackages = setOf(
+        "com.android.systemui",
+        "com.android.settings",
+        "com.android.permissioncontroller",
+        "com.google.android.permissioncontroller",
+        "com.google.android.packageinstaller",
+        "com.android.launcher3",
+        "com.google.android.apps.nexuslauncher",
+        "com.sec.android.app.launcher",
+        "com.google.android.inputmethod.latin",
+        "com.samsung.android.honeyboard",
+        "com.touchtype.swiftkey",
+        "com.microsoft.swiftkey"
+    )
+
     fun supportedPackages(): Set<String> = supported
 
     /**
@@ -39,20 +54,6 @@ object AppChatMonitor {
         if (!isAllEnabled(context) || packageName.isBlank() || packageName == context.packageName) {
             return false
         }
-        val excludedSystemPackages = setOf(
-            "com.android.systemui",
-            "com.android.settings",
-            "com.android.permissioncontroller",
-            "com.google.android.permissioncontroller",
-            "com.google.android.packageinstaller",
-            "com.android.launcher3",
-            "com.google.android.apps.nexuslauncher",
-            "com.sec.android.app.launcher",
-            "com.google.android.inputmethod.latin",
-            "com.samsung.android.honeyboard",
-            "com.touchtype.swiftkey",
-            "com.microsoft.swiftkey"
-        )
         if (packageName in excludedSystemPackages) return false
         if (packageName in Habit.bankApps) return false
         val normalized = packageName.lowercase()
