@@ -29,10 +29,11 @@ import java.util.Locale
 import java.util.concurrent.Executors
 
 /**
- * Uses Accessibility events only as triggers. On Android 11+, the main chat-analysis path
- * captures a screen image and runs on-device ML Kit OCR; it does not read message text from
- * AccessibilityNodeInfo. Android 9-10 retain a tree-reading fallback because screenshot capture
- * is not exposed by the Accessibility API on those releases. Cloud AI remains a separate opt-in.
+ * Uses Accessibility events as triggers for rate-limited, on-device screen scanning.
+ * Android 11+ captures the visible display and runs ML Kit OCR across the foreground app.
+ * Android 7-10 use visible, non-editable Accessibility text nodes as a compatibility fallback.
+ * Editable/password regions and selected system/financial apps are excluded. Screen images and
+ * OCR text stay on-device; URL reputation checks remain a separate user opt-in.
  */
 class ChatAccessibilityService : AccessibilityService() {
     companion object {
