@@ -6,9 +6,9 @@ import org.json.JSONObject
 import java.util.UUID
 
 /**
- * Một lựa chọn bật/tắt chung cho các ứng dụng chat được hỗ trợ.
- * Việc cấp quyền Trợ năng của Android và việc đồng ý gửi nội dung lên máy chủ
- * là hai lựa chọn riêng; phần gửi AI do ConversationAiMonitor kiểm soát.
+ * Công tắc đồng ý quét nội dung đang hiển thị trên ứng dụng nền trước.
+ * Dịch vụ Trợ năng Android và quyền hiển thị thông báo là các quyền riêng; mọi OCR
+ * của màn hình được xử lý cục bộ, còn chia sẻ URL lên VirusTotal vẫn là lựa chọn riêng.
  */
 object AppChatMonitor {
     private const val PREFS = "app_chat_monitor_v1"
