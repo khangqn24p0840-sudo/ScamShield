@@ -26,6 +26,33 @@ class ScamDetectorConversationTest {
     }
 
     @Test
+    fun flagsBankImpersonationAlertWithUnusualTransactionAndVerificationLink() {
+        val transcript = """
+            MB Bank Cảnh báo: Tài khoản của quý khách đang có giao dịch bất thường 15.000.000đ.
+            Vui lòng xác minh ngay tại https://xacminh-baomat-vn[.]example/otp
+            và không chia sẻ mã OTP cho bất kỳ ai trừ hệ thống tự động.
+        """.trimIndent()
+
+        val result = ScamDetector.analyzeConversation(transcript)
+
+        assertTrue("Bank impersonation + unusual transaction + verification link should alert: score=${result.score}, reasons=${result.reasons}", result.level >= 1)
+        assertTrue(result.reasons.any { it.contains("Giả mạo cảnh báo ngân hàng") })
+    }
+
+    @Test
+    fun doesNotFlagBankSafetyReminderWithoutVerificationLink() {
+        val transcript = """
+            MB Bank: Tài khoản của quý khách vừa có giao dịch bất thường.
+            Vui lòng mở ứng dụng MB Bank chính thức để tự kiểm tra.
+            Không chia sẻ mã OTP cho bất kỳ ai.
+        """.trimIndent()
+
+        val result = ScamDetector.analyzeConversation(transcript)
+
+        assertEquals("A bank safety reminder without a verification link should not trigger this pattern", 0, result.level)
+    }
+
+    @Test
     fun treatsColloquialQuotedOtpInstructionAsRetellingNotAnActiveScamRequest() {
         val variants = listOf(
             "Họ kêu t truy cập cái link xong rồi chuyển cái mã OTP chi đó",
