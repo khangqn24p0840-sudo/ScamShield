@@ -666,7 +666,10 @@ class ListenService : Service() {
             lastFinalTranscriptAt = now
         }
 
-        val fullText = (transcriptBuffer + " " + recognized).trim().takeLast(700)
+        // Keep the same 2,000-character context window as the on-device Logistic model.
+        // Every rolling transcript still goes through ScamDetector.analyzeConversation(),
+        // which is also called by the app's message-analysis and chat-monitoring flows.
+        val fullText = (transcriptBuffer + " " + recognized).trim().takeLast(2_000)
         if (!partial) {
             transcriptBuffer = fullText
             queueCallAiSegment(recognized)
