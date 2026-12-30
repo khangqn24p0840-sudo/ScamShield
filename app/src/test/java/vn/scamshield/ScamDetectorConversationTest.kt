@@ -63,7 +63,7 @@ class ScamDetectorConversationTest {
 
         variants.forEach { phrase ->
             val result = ScamDetector.analyzeConversation(phrase)
-            assertEquals("Retelling must not be treated as a direct scam request: $phrase", 0, result.score)
+            assertEquals("Retelling must not be treated as a direct scam request: $phrase", 0, result.level)
         }
     }
 
@@ -128,12 +128,20 @@ class ScamDetectorConversationTest {
     }
 
     @Test
-    fun keepsRetrospectiveScamStorySuppressed() {
+    fun retrospectiveStoryRemainsLowRiskWhenMlStillRunsOnTheFullText() {
         val story = "Tôi muốn kể lại trường hợp trước đây tôi đã bị lừa khi đặt cọc tour du lịch."
+        var textReceivedByMl: String? = null
 
-        val result = ScamDetector.analyzeConversation(story)
+        val result = ScamDetector.analyzeConversationWithPredictor(story) { fullText ->
+            textReceivedByMl = fullText
+            TextModel.Prediction(baseProbability = 0.95f, personalizedProbability = 0.95f)
+        }
 
-        assertEquals(0, result.score)
+        assertEquals("ML must receive the original message, not the filtered context", story, textReceivedByMl)
+        assertTrue("A retrospective story should remain below the warning threshold", result.level == 0)
+        assertTrue("ML must be visible even when context reduces its weight", result.reasons.any {
+            it.contains("Mô hình logistic Kotlin") && it.contains("95%") && it.contains("đóng góp")
+        })
     }
     @Test
     fun doesNotFlagNegatedOtpAndPasswordSafetyAdvice() {
@@ -193,7 +201,7 @@ class ScamDetectorConversationTest {
 
         val result = ScamDetector.analyzeConversation(story)
 
-        assertEquals("Historical authority/service mentions should not trigger by themselves", 0, result.score)
+        assertEquals("Historical authority/service mentions should not trigger by themselves", 0, result.level)
     }
 
     @Test
@@ -221,6 +229,49 @@ class ScamDetectorConversationTest {
         assertTrue("A reward/survey URL invitation should be at least a verification warning", result.level >= 1)
         assertTrue("A mere historical mention of Bộ Công an must not make it high risk: score=${result.score}", result.level < 2)
         assertTrue(result.reasons.any { it.contains("khảo sát") })
+    }
+
+
+    @Test
+    fun keepsASeparateCurrentOtpRequestAfterTheHistoricalClauseOnTheSameLine() {
+        val text = "Họ kêu t truy cập link rồi chuyển mã OTP nhưng bây giờ em gửi mã OTP cho anh để xác minh."
+        var textReceivedByMl: String? = null
+
+        val result = ScamDetector.analyzeConversationWithPredictor(text) { fullText ->
+            textReceivedByMl = fullText
+            TextModel.Prediction(baseProbability = 0.75f, personalizedProbability = 0.75f)
+        }
+
+        assertEquals("ML must still receive the full original message", text, textReceivedByMl)
+        assertTrue("The current OTP request must remain in Rule Engine evidence", result.reasons.any {
+            it.contains("Yêu cầu gửi / cung cấp mã OTP")
+        })
+        assertTrue("The Hybrid result must still warn about the current request", result.level >= 1)
+    }
+
+    @Test
+    fun mlBelowFiftyPercentStillContributesToTheSingleHybridScore() {
+        val text = "Thông tin tham khảo tại https://example.com"
+        val result = ScamDetector.analyzeConversationWithPredictor(text) { fullText ->
+            assertEquals(text, fullText)
+            TextModel.Prediction(baseProbability = 0.10f, personalizedProbability = 0.10f)
+        }
+
+        assertTrue("The ML diagnostic should show its negative contribution", result.reasons.any {
+            it.contains("Mô hình logistic Kotlin") && it.contains("đóng góp -6 điểm")
+        })
+    }
+
+    @Test
+    fun negativePersonalFeedbackCannotCancelARuleEngineWarning() {
+        val text = "Em gửi mã OTP cho anh để xác minh."
+        val result = ScamDetector.analyzeConversationWithPredictor(text) { fullText ->
+            assertEquals(text, fullText)
+            TextModel.Prediction(baseProbability = 0.10f, personalizedProbability = 0.0f)
+        }
+
+        assertTrue("Personal feedback must not downgrade a direct OTP warning", result.level >= 1)
+        assertTrue(result.reasons.any { it.contains("Yêu cầu gửi / cung cấp mã OTP") })
     }
 
 }

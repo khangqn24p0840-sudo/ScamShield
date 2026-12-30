@@ -1,5 +1,6 @@
 package vn.scamshield
 import java.text.Normalizer
+import kotlin.math.roundToInt
 
 data class Result(val score: Int, val reasons: List<String>) {
     /** 0 = an toàn, 1 = đáng ngờ, 2 = nguy hiểm */
@@ -86,42 +87,81 @@ object ScamDetector {
         return explicitRequest || activeCredentialAction
     }
 
-    private fun shouldSuppressRetrospectiveStory(normalized: String): Boolean =
-        isRetrospectiveScamStory(normalized) &&
-            !hasCurrentSensitiveRequest(normalized) &&
-            !hasRewardLinkInvitation(normalized) &&
-            !externalLinkPattern.containsMatchIn(normalized)
+    private val retrospectiveLeadSpan = Regex(
+        """\b(?:hom qua|hoi truoc|truoc day|luc do|khi do|lan truoc|hoi do)\b.{0,240}?(?=\b(?:nhung|bay gio|hom nay|hien tai|luc nay)\b|$)"""
+    )
+    private val historyClauseSeparators = Regex(
+        """(?<=[.!?;,\n])|(?=\b(?:nhung|bay gio|hien tai|luc nay)\b)"""
+    )
 
-    private fun isRetrospectiveScamStory(normalized: String): Boolean {
-        val tellsPastExperience = retrospectiveStoryPatterns.any { it.containsMatchIn(normalized) }
-        if (!tellsPastExperience) return false
-        val outsideReportedSpeech = reportedPastCause.replace(reportedSpeech.replace(normalized, " "), " ")
-        return !directActionRequest.containsMatchIn(outsideReportedSpeech)
-    }
+    private fun hasRetrospectiveNarrative(normalized: String): Boolean =
+        retrospectiveStoryPatterns.any { it.containsMatchIn(normalized) }
+
+    /**
+     * Keep historical/quoted evidence out of the rule and context layers, but preserve
+     * a separate current request in the same message. ML still receives the untouched text.
+     */
+    private fun removeRetrospectiveContent(normalized: String): String =
+        normalized.split(historyClauseSeparators).joinToString(" ") { rawClause ->
+            var clause = retrospectiveLeadSpan.replace(rawClause, " ")
+            clause = reportedSpeech.replace(clause, " ")
+            clause = reportedPastCause.replace(clause, " ")
+            retrospectiveStoryPatterns.forEach { pattern ->
+                clause = pattern.replace(clause, " ")
+            }
+            clause
+        }.replace(Regex("\\s+"), " ").trim()
 
     /**
      * Conversation-level heuristics for gradual coercion/manipulation.
      * Individual messages may be ordinary; only combinations raise the extra score.
      */
-    fun analyzeConversation(text: String): Result {
-        val normalized = norm(text)
-        val normalizedFlat = normalized.replace(Regex("\\s+"), " ").trim()
-        // Avoid warning on an explicit first-person retelling of a past scam.
-        // This filter affects chat/conversation analysis only; live-call analysis
-        // still uses analyze() directly and keeps its immediate safety checks.
-        if (shouldSuppressRetrospectiveStory(normalized)) return Result(0, emptyList())
+    fun analyzeConversation(text: String): Result =
+        analyzeConversationInternal(text) { fullText -> TextModel.predictDetailed(fullText) }
 
-        val base = analyze(text)
+    /**
+     * Test seam for verifying the complete Hybrid path without an Android Context/asset.
+     * The supplied predictor must receive the original, unmodified message.
+     */
+    internal fun analyzeConversationWithPredictor(
+        text: String,
+        predictor: (String) -> TextModel.Prediction?
+    ): Result = analyzeConversationInternal(text, predictor)
+
+    private fun analyzeConversationInternal(
+        text: String,
+        predictor: (String) -> TextModel.Prediction?
+    ): Result {
+        val normalized = norm(text)
+        val hasPastStory = hasRetrospectiveNarrative(normalized)
+        // Only historical content is filtered for Rules/Context. The full original
+        // message is always passed to ML so it can still contribute to the final score.
+        val contextText = if (hasPastStory) removeRetrospectiveContent(normalized) else normalized
+        val normalizedFlat = contextText.replace(Regex("\\s+"), " ").trim()
+        val hasCurrentCredentialRequest = hasCurrentSensitiveRequest(contextText)
+        val hasCurrentRewardInvitation = hasRewardLinkInvitation(contextText)
+        val hasCurrentLink = externalLinkPattern.containsMatchIn(contextText)
+        val mlWeight = when {
+            !hasPastStory -> 1f
+            hasCurrentCredentialRequest -> 1f
+            hasCurrentRewardInvitation || hasCurrentLink -> 0.6f
+            else -> 0.25f
+        }
+
+        // Rule Engine and ML are fused first; conversation context adjusts that same score.
+        // This path returns one shared verdict and never short-circuits model inference.
+        val ruleEvidence = analyzeRules(contextText)
+        val base = applyLocalLogisticModel(ruleEvidence, text, mlWeight, predictor)
         val trust = Regex("ban la nguoi duy nhat|chi co ban|tin tuong ban|chi tin minh|ban co the tin minh")
-            .containsMatchIn(normalized)
+            .containsMatchIn(contextText)
         val secrecy = Regex("giu bi mat|dung noi voi ai|khong noi voi ai|khong ke voi ai|dung cho ai biet")
-            .containsMatchIn(normalized)
+            .containsMatchIn(contextText)
         val urgency = Regex("quyet dinh trong hom nay|trong hom nay|chi con hom nay|mat co hoi|ngay lap tuc|khong con thoi gian")
-            .containsMatchIn(normalized)
+            .containsMatchIn(contextText)
         val suppressCheck = Regex("dung tu kiem tra|khong can kiem tra|dung hoi ai|cu lam theo|lam theo huong dan|dung can nhac")
-            .containsMatchIn(normalized)
+            .containsMatchIn(contextText)
         val action = Regex("chuyen tien|gui ma|cung cap otp|nhap ma|dat coc|dong phi")
-            .containsMatchIn(normalized)
+            .containsMatchIn(contextText)
 
         val cueCount = listOf(trust, secrecy, urgency, suppressCheck).count { it }
         val manipulationScore = when {
@@ -209,31 +249,57 @@ object ScamDetector {
     }
 
     /** Quy tắc + logistic regression thuần Kotlin; không cần TFLite/AI cloud. */
+    /** Pure Rule Engine diagnostics; ML is fused only in analyze()/analyzeConversation(). */
     fun analyzeRulesOnly(text: String): Result {
         val normalized = norm(text)
-        if (shouldSuppressRetrospectiveStory(normalized)) return Result(0, emptyList())
-        return applyLocalLogisticModel(analyzeRules(text), text)
+        val ruleText = if (hasRetrospectiveNarrative(normalized)) {
+            removeRetrospectiveContent(normalized)
+        } else {
+            normalized
+        }
+        return analyzeRules(ruleText)
     }
 
-    private fun applyLocalLogisticModel(base: Result, text: String): Result {
-        val prediction = TextModel.predictDetailed(text) ?: return base
+    private fun applyLocalLogisticModel(
+        base: Result,
+        text: String,
+        contextWeight: Float,
+        predictor: (String) -> TextModel.Prediction?
+    ): Result {
+        // Always ask ML to score the untouched source text, never the context-filtered text.
+        val prediction = predictor(text) ?: return base
+        val probability = prediction.baseProbability.coerceIn(0f, 1f)
 
-        // Keep the original base-model behavior: only a >=50% probability adds risk.
-        val baseBonus = if (prediction.baseProbability >= 0.5f) {
-            ((prediction.baseProbability - 0.5f) * 60f).toInt().coerceIn(0, 30)
-        } else 0
+        // ML contributes on either side of 50%; its negative contribution cannot cancel
+        // a Rule Engine warning that has already reached the yellow/red threshold.
+        val rawMlContribution = if (probability >= 0.5f) {
+            ((probability - 0.5f) * 60f).roundToInt().coerceIn(0, 30)
+        } else {
+            ((probability - 0.5f) * 16f).roundToInt().coerceIn(-8, 0)
+        }
+        val weightedMlContribution = (rawMlContribution * contextWeight.coerceIn(0f, 1f)).roundToInt()
+        val mlContribution = if (base.score >= 30 && weightedMlContribution < 0) {
+            0
+        } else {
+            weightedMlContribution
+        }
 
-        // Only the learned delta can lower risk; a low base probability alone never does.
         val personalDelta = (
-            (prediction.personalizedProbability - prediction.baseProbability) * 60f
+            (prediction.personalizedProbability - probability) * 60f
         ).toInt().coerceIn(-8, 8)
 
-        var score = (base.score + baseBonus).coerceIn(0, 100)
+        var score = (base.score + mlContribution).coerceIn(0, 100)
         val reasons = base.reasons.toMutableList()
-        if (baseBonus > 0) {
-            reasons += "Mô hình logistic Kotlin: ${(prediction.baseProbability * 100).toInt()}% giống mẫu lừa đảo"
+        val probabilityPercent = (probability * 100f).roundToInt()
+        val mlEffect = when {
+            mlContribution > 0 -> "+$mlContribution điểm"
+            rawMlContribution < 0 && base.score >= 30 -> "0 điểm (không hạ cảnh báo của Rule Engine)"
+            else -> "$mlContribution điểm"
         }
-        if (personalDelta != 0 && !(score >= 60 && personalDelta < 0)) {
+        reasons += "Mô hình logistic Kotlin: $probabilityPercent% giống mẫu lừa đảo (đóng góp $mlEffect)"
+
+        // Personal feedback can refine low-risk results, but cannot downgrade a Rule warning.
+        if (personalDelta != 0 && !(score >= 30 && personalDelta < 0)) {
             score = (score + personalDelta).coerceIn(0, 100)
             val note = if (personalDelta > 0) {
                 "Phản hồi cá nhân tăng điểm +$personalDelta"
@@ -242,8 +308,7 @@ object ScamDetector {
             }
             reasons += note
         }
-        return if (score == base.score && reasons == base.reasons) base
-        else Result(score, reasons.distinct())
+        return Result(score, reasons.distinct())
     }
 
     private fun analyzeRules(text: String): Result {
@@ -277,5 +342,7 @@ object ScamDetector {
     }
 
     fun analyze(text: String): Result =
-        applyLocalLogisticModel(analyzeRules(text), text)
+        applyLocalLogisticModel(analyzeRules(text), text, 1f) { fullText ->
+            TextModel.predictDetailed(fullText)
+        }
 }
