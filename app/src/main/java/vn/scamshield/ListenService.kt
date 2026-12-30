@@ -28,6 +28,7 @@ import org.json.JSONObject
 import org.vosk.Model
 import org.vosk.Recognizer
 import java.io.IOException
+import java.util.concurrent.Executor
 import androidx.core.content.ContextCompat
 
 /**
@@ -398,7 +399,8 @@ class ListenService : Service() {
                 onAudioCaptureSilencedChanged(ownConfig.isClientSilenced)
             }
         }
-        record.registerAudioRecordingCallback(callback, handler)
+        val callbackExecutor = Executor { command -> handler.post(command) }
+        record.registerAudioRecordingCallback(callbackExecutor, callback)
         return callback
     }
 
