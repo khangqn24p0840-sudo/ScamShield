@@ -51,7 +51,7 @@ object ScamDetector {
     // Split clauses so a safety reminder does not suppress a separate, active request.
     private val clauseSeparators = Regex("""(?<=[.!?;,\n])""")
     private val negatedSensitiveAdvice = Regex(
-        """\b(?:dung|khong|khong duoc|khong nen|tuyet doi khong|khong bao gio)\b.{0,80}\b(?:gui|doc|cung cap|nhap|chuyen|chia se)\b.{0,50}\b(?:ma\s*)?(?:otp|xac thuc|xac minh|mat khau|so the|cvv)\b"""
+        """\b(?:dung|khong|khong duoc|khong nen|tuyet doi khong|khong bao gio)\b.{0,80}\b(?:gui|doc|cung cap|nhap|chuyen|chia se)\b.{0,50}\b(?:ma\s*)?(?:otp|o\s*t\s*p|o\s+te\s+pe|xac thuc|xac minh|mat khau|so the|cvv)\b"""
     )
     private val externalLinkPattern = Regex("""https?://|www\.""")
     private val rewardBenefitPattern = Regex(
@@ -82,7 +82,7 @@ object ScamDetector {
         val currentText = credentialAnalysisText(normalized)
         val explicitRequest = directActionRequest.containsMatchIn(currentText)
         val activeCredentialAction = Regex(
-            """\b(?:gui|doc|cung cap|nhap|chuyen|chia se)\b.{0,50}\b(?:ma\s*)?(?:otp|xac thuc|xac minh|mat khau|so the|cvv)\b"""
+            """\b(?:gui|doc|cung cap|nhap|chuyen|chia se)\b.{0,50}\b(?:ma\s*)?(?:otp|o\s*t\s*p|o\s+te\s+pe|xac thuc|xac minh|mat khau|so the|cvv)\b"""
         ).let { hasUnnegatedMatch(currentText, it) }
         return explicitRequest || activeCredentialAction
     }
@@ -244,7 +244,8 @@ object ScamDetector {
         Triple("""(?s)\b(?:mb\s*bank|mbbank|vietcombank|vcb|techcombank|tcb|bidv|vietinbank|agribank|sacombank|acb|vpbank|tpbank|hdbank|ocb|shb|msb|seabank|eximbank|ngan hang)\b.{0,220}\b(?:giao dich bat thuong|giao dich la|hoat dong bat thuong|phat sinh giao dich la)\b.{0,160}\b(?:xac minh|xac thuc|kiem tra)\b.{0,120}(?:https?://|www\.)""", 55, "Giả mạo cảnh báo ngân hàng kèm liên kết xác minh"),
         Triple("tai khoan.*(khoa|dong bang|tam ngung|bi han che)|xac thuc.*tai khoan", 30, "Dọa khóa/đóng băng tài khoản"),
         Triple("ma xac thuc|ma xac minh|mat khau|so the|cvv", 30, "Hỏi thông tin nhạy cảm"),
-        Triple("(gui|doc|cung cap|nhap).{0,24}(ma )?otp|otp.{0,24}(gui|doc|cung cap|nhap)", 45, "Yêu cầu gửi / cung cấp mã OTP"),
+        // Vosk may spell "OTP" as "o te pe" or "o t p".
+         Triple("(gui|doc|cung cap|nhap).{0,30}(ma )?(otp|o\\s*t\\s*p|o\\s+te\\s+pe)|(otp|o\\s*t\\s*p|o\\s+te\\s+pe).{0,30}(gui|doc|cung cap|nhap)", 45, "Yêu cầu gửi / cung cấp mã OTP"),
         // Yêu cầu đọc lại/chuyển tiếp một dãy số có thể là OTP dù người gửi không gọi tên OTP.
         // Chỉ tạo cảnh báo vàng để người dùng xác minh, không kết luận đây là lừa đảo.
         Triple("(gui|gui dum|gui gium|gui giup|gui ho|doc|doc giup|doc gium|doc dum|doc ho|doc lai|noi lai|chuyen|chuyen dum|chuyen gium|chuyen giup|gui lai|chuyen lai).{0,80}(day so|chuoi so|ma so|so vua gui|so moi gui|so moi gui qua|so vua gui qua|ma vua gui|so moi nhan)|(day so|chuoi so|ma so|so vua gui|so moi gui|so moi gui qua|so vua gui qua|ma vua gui|so moi nhan).{0,80}(doc|doc lai|noi lai|gui|gui dum|gui gium|gui giup|gui ho|gui qua|chuyen|chuyen dum|chuyen gium|chuyen giup|gui lai|chuyen lai)|(?:doc|doc lai|noi lai).{0,25}\\d{4,8}", 30, "Yêu cầu đọc lại / chuyển tiếp dãy số có thể là mã xác thực"),
