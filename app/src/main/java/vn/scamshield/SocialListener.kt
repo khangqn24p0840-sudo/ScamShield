@@ -64,14 +64,19 @@ class SocialListener : NotificationListenerService() {
     private fun conversationContext(
         key: String,
         fallback: String,
-        senderFilter: String? = null
+        senderIdentity: String,
+        senderName: String
     ): String {
         val now = System.currentTimeMillis()
         val messages = recentConversationContext[key] ?: return fallback
         messages.removeAll { now - it.timestamp > 5 * 60 * 1000L }
-        // In group chats, only combine messages from the same identified sender.
-        val scopedMessages = if (senderFilter.isNullOrBlank()) messages else {
-            messages.filter { it.sender.equals(senderFilter, ignoreCase = true) }
+        // Prefer the stable platform sender key; use a display name only as a fallback.
+        val scopedMessages = when {
+            senderIdentity.isNotBlank() ->
+                messages.filter { it.senderIdentity == senderIdentity }
+            senderName.isNotBlank() && senderName != "Người gửi" ->
+                messages.filter { it.sender.equals(senderName, ignoreCase = true) }
+            else -> emptyList()
         }
         return scopedMessages.joinToString("\n") { "${it.sender}: ${it.body}" }
             .takeLast(3500)
@@ -382,7 +387,7 @@ class SocialListener : NotificationListenerService() {
         val newest = newestIncoming
         if (newestIncomingIsNew && newest != null && !newest.sender.equals("Bạn", ignoreCase = true)) {
             // Avoid mixing different group members into one sender's reputation/context.
-            val contextText = conversationContext(conversationKey, newest.body, newest.sender)
+            val contextText = conversationContext(conversationKey, newest.body, newest.senderIdentity, newest.sender)
             val risk = ScamDetector.analyzeConversation(contextText)
             if (risk.level >= 1) {
                 newestMonitoredTargetId?.let {
