@@ -66,7 +66,7 @@ object SenderTrustStore {
      * Name-only identities are scoped to the conversation to avoid merging two people
      * who happen to use the same display name.
      */
-    fun recordSuspicious(
+    internal fun recordSuspicious(
         context: Context,
         packageName: String,
         conversationKey: String,
@@ -131,7 +131,7 @@ object SenderTrustStore {
     }
 
     /** Read an existing profile without counting this message as another suspicious event. */
-    fun findProfile(
+    internal fun findProfile(
         context: Context,
         packageName: String,
         conversationKey: String,
