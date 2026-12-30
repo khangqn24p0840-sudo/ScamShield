@@ -126,12 +126,25 @@ object Notifier {
         }
         val nm = c.getSystemService(NotificationManager::class.java)
         if (Build.VERSION.SDK_INT >= 26) nm.createNotificationChannel(NotificationChannel("scam", "Cảnh báo lừa đảo", NotificationManager.IMPORTANCE_HIGH))
-        val pi = PendingIntent.getActivity(c, nid, Intent(c, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        val contentIntent = if (canOfferSenderDecision) {
+            Intent(c, SenderTrustPromptActivity::class.java)
+                .putExtra("sender_memory_key", senderMemoryKey)
+                .putExtra("sender_display_name", senderDisplayName ?: "người gửi")
+                .putExtra("sender_suspicious_count", senderSuspiciousCount)
+        } else {
+            Intent(c, MainActivity::class.java)
+        }
+        val pi = PendingIntent.getActivity(
+            c,
+            nid,
+            contentIntent,
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
         val b = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(c, "scam") else Notification.Builder(c).setPriority(Notification.PRIORITY_HIGH).setDefaults(Notification.DEFAULT_ALL)
         b.setSmallIcon(android.R.drawable.ic_dialog_alert).setContentTitle(title).setContentText(text)
             .setStyle(Notification.BigTextStyle().bigText(text)).setContentIntent(pi).setAutoCancel(true)
         if (canOfferSenderDecision) {
-            b.setSubText("Đã ghi nhận ít nhất $senderSuspiciousCount tin nhắn đáng ngờ từ người gửi này")
+            b.setSubText("Đã ghi nhận $senderSuspiciousCount tin đáng ngờ · Chạm để chọn Tin tưởng hoặc Không tin tưởng")
         } else if (canOfferFeedback) {
             b.setSubText("Mở rộng thông báo để chọn Đúng hoặc Không đúng")
         }
