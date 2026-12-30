@@ -566,9 +566,11 @@ class ListenService : Service() {
                     .getOrNull()
                     ?.let { onAudioCaptureSilencedChanged(it.isClientSilenced) }
             }
-            updateForegroundNotification(
-                "Đang nhận dạng lời nói tiếng Việt offline. Hãy bật loa ngoài để thu tiếng đầu bên kia."
-            )
+            if (audioInputSilenced != true) {
+                updateForegroundNotification(
+                    "Đang nhận dạng lời nói tiếng Việt offline. Hãy bật loa ngoài để thu tiếng đầu bên kia."
+                )
+            }
             Log.i(TAG, "Vosk AudioRecord started; session=${record.audioSessionId}")
 
             val buffer = ShortArray(3_200)
