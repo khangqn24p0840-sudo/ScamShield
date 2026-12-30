@@ -81,8 +81,9 @@ class SmsReceiver : BroadcastReceiver() {
                     else -> ordinaryDetails
                 }
 
-                Store.log(c, if (high) 2 else 1, "$title từ $senderName", details)
-                Notifier.show(
+                val finalAlertLevel = if (high || trustPrompt) 2 else 1
+                Store.log(c, finalAlertLevel, "$title từ $senderName", details)
+                val shown = Notifier.show(
                     c,
                     title,
                     details,
@@ -95,13 +96,13 @@ class SmsReceiver : BroadcastReceiver() {
                     dedupeKey = if (trustPrompt) {
                         "sender-trust-prompt|${senderProfile?.key}|${senderProfile?.suspiciousCount}"
                     } else null,
-                    alertLevel = if (trustPrompt) 2 else if (high) 2 else 1,
+                    alertLevel = finalAlertLevel,
                     senderTrustPrompt = trustPrompt,
                     senderMemoryKey = senderProfile?.key,
                     senderDisplayName = senderProfile?.displayName ?: senderName,
                     senderSuspiciousCount = senderProfile?.suspiciousCount ?: 0
                 )
-                Alerter.fire(c, if (high || trustPrompt) 2 else 1)
+                if (shown) Alerter.fire(c, finalAlertLevel)
             }
         }
     }
