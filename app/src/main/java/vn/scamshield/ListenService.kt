@@ -355,10 +355,6 @@ class ListenService : Service() {
     }
 
     /**
-     * Load Vosk and start microphone recognition. Model loading happens off the main thread;
-     * after the one-time model install, transcription itself is fully offline.
-     */
-    /**
      * Build our own VOICE_RECOGNITION AudioRecord so Android 10+ can report whether
      * the input is being silenced by another app (for example, an active Messenger call).
      */
@@ -511,6 +507,11 @@ class ListenService : Service() {
                     if (generation == recognitionGeneration) {
                         recognitionStarting = false
                         running = false
+                        voskRecognizer = null
+                        voskModel = null
+                        voskAudioRecord = null
+                        audioRecordingCallback = null
+                        voskCaptureThread = null
                     }
                 }
                 releaseVoskResources(
@@ -559,6 +560,11 @@ class ListenService : Service() {
             record.startRecording()
             if (record.recordingState != AudioRecord.RECORDSTATE_RECORDING) {
                 throw IOException("Android không cho phép bắt đầu thu âm bằng micro.")
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                runCatching { record.activeRecordingConfiguration }
+                    .getOrNull()
+                    ?.let { onAudioCaptureSilencedChanged(it.isClientSilenced) }
             }
             updateForegroundNotification(
                 "Đang nhận dạng lời nói tiếng Việt offline. Hãy bật loa ngoài để thu tiếng đầu bên kia."
