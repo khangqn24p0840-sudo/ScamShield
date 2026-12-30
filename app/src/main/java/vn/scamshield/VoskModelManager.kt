@@ -126,7 +126,7 @@ object VoskModelManager {
                     val buffer = ByteArray(64 * 1024)
                     while (true) {
                         val entry = zip.nextEntry ?: break
-                        val normalizedName = entry.name.replace('\\\\', '/').removePrefix("./")
+                        val normalizedName = entry.name.replace('\\', '/').removePrefix("./")
                         val parts = normalizedName.split('/').filter { it.isNotEmpty() }
                         if (parts.isEmpty() || parts.any { it == "." || it == ".." }) {
                             throw IOException("Gói mô hình chứa đường dẫn không hợp lệ.")
