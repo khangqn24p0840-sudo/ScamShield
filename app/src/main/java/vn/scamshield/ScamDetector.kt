@@ -285,6 +285,38 @@ object ScamDetector {
         return analyzeRules(ruleText)
     }
 
+    /**
+     * Strong evidence is protected from personal down-ranking. Generic/soft rules are not:
+     * the user's reviewed feedback and the base model may reduce those scores.
+     *
+     * Keep this list intentionally narrow. A single mention of investment, money transfer,
+     * urgency, a URL, a bank name, or a delivery service is not sufficient protection.
+     */
+    private val protectedEvidenceLabels = setOf(
+        "Giả danh cơ quan chức năng kèm yêu cầu hành động đáng ngờ",
+        "Giả mạo cảnh báo ngân hàng kèm liên kết xác minh",
+        "Yêu cầu gửi / cung cấp mã OTP",
+        "Thông báo phạt nguội kèm liên kết tra cứu / thanh toán cần xác minh",
+        "Yêu cầu xác minh thông tin nhạy cảm qua liên kết giả danh dịch vụ công"
+    )
+
+    private fun hasProtectedRuleEvidence(base: Result): Boolean {
+        val reasons = base.reasons.toSet()
+        if (reasons.any { it in protectedEvidenceLabels }) return true
+
+        // Protect only combinations, never either generic rule by itself.
+        val jobRequiresAdvancePayment =
+            "Lừa tuyển việc làm online / nhiệm vụ" in reasons &&
+            "Yêu cầu đặt cọc / đóng phí trước khi nhận việc" in reasons
+
+        val accountThreatRequestsSecretsThroughLink =
+            "Dọa khóa/đóng băng tài khoản" in reasons &&
+            "Hỏi thông tin nhạy cảm" in reasons &&
+            "Chứa đường link" in reasons
+
+        return jobRequiresAdvancePayment || accountThreatRequestsSecretsThroughLink
+    }
+
     private fun applyLocalLogisticModel(
         base: Result,
         text: String,
@@ -293,38 +325,53 @@ object ScamDetector {
     ): Result {
         // Always ask ML to score the untouched source text, never the context-filtered text.
         val prediction = predictor(text) ?: return base
-        val probability = prediction.baseProbability.coerceIn(0f, 1f)
+        val probability = prediction.baseProbability
+            .takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: return base
+        val personalizedProbability = prediction.personalizedProbability
+            .takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: probability
 
-        // ML contributes on either side of 50%; its negative contribution cannot cancel
-        // a Rule Engine warning that has already reached the yellow/red threshold.
+        val protectedEvidence = hasProtectedRuleEvidence(base)
+        val safeContextWeight = contextWeight.coerceIn(0f, 1f)
+
+        // ML contributes above or below 50%. A negative contribution may reduce a soft
+        // Rule Engine warning; only explicit high-confidence evidence blocks that reduction.
         val rawMlContribution = if (probability >= 0.5f) {
             ((probability - 0.5f) * 60f).roundToInt().coerceIn(0, 30)
         } else {
             ((probability - 0.5f) * 16f).roundToInt().coerceIn(-8, 0)
         }
-        val weightedMlContribution = (rawMlContribution * contextWeight.coerceIn(0f, 1f)).roundToInt()
-        val mlContribution = if (base.score >= 30 && weightedMlContribution < 0) {
+        val weightedMlContribution = (rawMlContribution * safeContextWeight).roundToInt()
+        val mlContribution = if (protectedEvidence && weightedMlContribution < 0) {
             0
         } else {
             weightedMlContribution
         }
 
-        val personalDelta = (
-            (prediction.personalizedProbability - probability) * 60f
-        ).toInt().coerceIn(-8, 8)
+        // Personal deltas are also weighted for retrospective/quoted content so a quoted
+        // scam story cannot dominate the score. The feedback effect is no longer blocked
+        // merely because the unadjusted Rule Engine score reached 30.
+        val rawPersonalDelta = (
+            (personalizedProbability - probability) * 60f
+        ).roundToInt().coerceIn(-8, 8)
+        val weightedPersonalDelta = (rawPersonalDelta * safeContextWeight).roundToInt()
+        val personalDelta = if (protectedEvidence && weightedPersonalDelta < 0) {
+            0
+        } else {
+            weightedPersonalDelta
+        }
 
         var score = (base.score + mlContribution).coerceIn(0, 100)
         val reasons = base.reasons.toMutableList()
         val probabilityPercent = (probability * 100f).roundToInt()
         val mlEffect = when {
             mlContribution > 0 -> "+$mlContribution điểm"
-            rawMlContribution < 0 && base.score >= 30 -> "0 điểm (không hạ cảnh báo của Rule Engine)"
+            protectedEvidence && weightedMlContribution < 0 ->
+                "0 điểm (bằng chứng mạnh được bảo vệ)"
             else -> "$mlContribution điểm"
         }
         reasons += "Mô hình logistic Kotlin: $probabilityPercent% giống mẫu lừa đảo (đóng góp $mlEffect)"
 
-        // Personal feedback can refine low-risk results, but cannot downgrade a Rule warning.
-        if (personalDelta != 0 && !(score >= 30 && personalDelta < 0)) {
+        if (personalDelta != 0) {
             score = (score + personalDelta).coerceIn(0, 100)
             val note = if (personalDelta > 0) {
                 "Phản hồi cá nhân tăng điểm +$personalDelta"
@@ -332,10 +379,12 @@ object ScamDetector {
                 "Phản hồi cá nhân giảm điểm $personalDelta"
             }
             reasons += note
+        } else if (protectedEvidence && weightedPersonalDelta < 0) {
+            reasons += "Không áp dụng giảm điểm cá nhân vì có bằng chứng lừa đảo mạnh"
         }
+
         return Result(score, reasons.distinct())
     }
-
     private fun analyzeRules(text: String): Result {
         val t = norm(text)
         val credentialText = credentialAnalysisText(t)

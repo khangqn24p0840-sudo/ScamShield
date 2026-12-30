@@ -316,4 +316,56 @@ class ScamDetectorConversationTest {
         assertTrue("The live-call threshold must raise a warning: score=\${result.score}", result.live >= 1)
     }
 
+
+    @Test
+    fun personalFalseFeedbackCanLowerSoftRuleWarningBelowThreshold() {
+        val text = "Tôi đang tìm hiểu đầu tư dài hạn."
+        val result = ScamDetector.analyzeConversationWithPredictor(text) { fullText ->
+            assertEquals(text, fullText)
+            TextModel.Prediction(baseProbability = 0.50f, personalizedProbability = 0.30f)
+        }
+
+        assertEquals("A soft 30-point rule should be reduced by a benign personal correction", 22, result.score)
+        assertEquals("The corrected soft signal should fall below the warning threshold", 0, result.level)
+        assertTrue(result.reasons.any { it.contains("Phản hồi cá nhân giảm điểm -8") })
+    }
+
+    @Test
+    fun negativeBaseMlContributionCanLowerASoftRuleWarning() {
+        val text = "Tôi đang tìm hiểu đầu tư dài hạn."
+        val result = ScamDetector.analyzeConversationWithPredictor(text) { fullText ->
+            assertEquals(text, fullText)
+            TextModel.Prediction(baseProbability = 0.10f, personalizedProbability = 0.10f)
+        }
+
+        assertEquals("A negative ML contribution should not be blocked by the old 30-point gate", 24, result.score)
+        assertTrue(result.reasons.any { it.contains("đóng góp -6 điểm") })
+    }
+
+    @Test
+    fun positivePersonalFeedbackCanRaiseASoftRuleScore() {
+        val text = "Tôi đang tìm hiểu đầu tư dài hạn."
+        val result = ScamDetector.analyzeConversationWithPredictor(text) { fullText ->
+            assertEquals(text, fullText)
+            TextModel.Prediction(baseProbability = 0.50f, personalizedProbability = 0.70f)
+        }
+
+        assertEquals("A positive personal correction should increase the soft-rule score", 38, result.score)
+        assertTrue(result.reasons.any { it.contains("Phản hồi cá nhân tăng điểm +8") })
+    }
+
+    @Test
+    fun strongOtpEvidenceIsNotDowngradedByNegativePersonalFeedback() {
+        val text = "Em gửi mã OTP cho anh để xác minh."
+        val result = ScamDetector.analyzeConversationWithPredictor(text) { fullText ->
+            assertEquals(text, fullText)
+            TextModel.Prediction(baseProbability = 0.50f, personalizedProbability = 0.30f)
+        }
+
+        assertTrue("A direct OTP request must remain a warning", result.score >= 30)
+        assertTrue("The strong-evidence protection should be visible in diagnostics", result.reasons.any {
+            it.contains("bằng chứng lừa đảo mạnh")
+        })
+    }
+
 }
