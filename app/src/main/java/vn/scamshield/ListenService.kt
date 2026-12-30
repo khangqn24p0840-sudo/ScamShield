@@ -103,7 +103,6 @@ class ListenService : Service() {
     private var receiverRegistered = false
     private var transcriptBuffer = ""
     private var bestRiskLevel = 0
-    private var restartTask: Runnable? = null
 
     // Chỉ gửi bản chép lời (không gửi audio) sau khi người dùng bật riêng tùy chọn AI.
     private val aiCallMessages = mutableListOf<JSONObject>()
@@ -367,19 +366,19 @@ class ListenService : Service() {
             var createdRecognizer: Recognizer? = null
             var createdSpeechService: SpeechService? = null
             try {
-                createdModel = Model(VoskModelManager.modelDirectory(this).absolutePath)
-                createdRecognizer = Recognizer(createdModel, 16_000.0f)
-                createdSpeechService = SpeechService(createdRecognizer, 16_000.0f)
+                val loadedModel = Model(VoskModelManager.modelDirectory(this).absolutePath)
+                createdModel = loadedModel
+                val loadedRecognizer = Recognizer(loadedModel, 16_000.0f)
+                createdRecognizer = loadedRecognizer
+                val loadedSpeechService = SpeechService(loadedRecognizer, 16_000.0f)
+                createdSpeechService = loadedSpeechService
 
-                val readyModel = createdModel
-                val readyRecognizer = createdRecognizer
-                val readySpeechService = createdSpeechService
                 handler.post {
                     val accepted = synchronized(recognitionLock) {
                         if (generation == recognitionGeneration && running) {
-                            voskModel = readyModel
-                            voskRecognizer = readyRecognizer
-                            voskSpeechService = readySpeechService
+                            voskModel = loadedModel
+                            voskRecognizer = loadedRecognizer
+                            voskSpeechService = loadedSpeechService
                             recognitionStarting = false
                             true
                         } else {
@@ -388,12 +387,12 @@ class ListenService : Service() {
                     }
 
                     if (!accepted) {
-                        releaseVoskResources(readySpeechService, readyRecognizer, readyModel)
+                        releaseVoskResources(loadedSpeechService, loadedRecognizer, loadedModel)
                         return@post
                     }
 
                     try {
-                        if (!readySpeechService.startListening(voskListener)) {
+                        if (!loadedSpeechService.startListening(voskListener)) {
                             throw IllegalStateException("Vosk không thể bắt đầu phiên nhận dạng.")
                         }
                         updateForegroundNotification(
@@ -697,26 +696,6 @@ class ListenService : Service() {
         text = text.replace(Regex("(?<!\\d)\\d{4,8}(?!\\d)"), "[mã số đã ẩn]")
         text = text.replace(Regex("(?<!\\d)\\d{9,19}(?!\\d)"), "[dãy số đã ẩn]")
         return text.take(480)
-    }
-
-    private fun stopRecognition() {
-        running = false
-        restartTask?.let(handler::removeCallbacks)
-        restartTask = null
-        disposeRecognizer()
-    }
-
-    private fun disposeRecognizer() {
-        try {
-            recognizer?.cancel()
-        } catch (_: Exception) {
-        }
-        try {
-            recognizer?.destroy()
-        } catch (_: Exception) {
-        }
-        recognizer = null
-        usingOnDeviceRecognizer = false
     }
 
     override fun onDestroy() {
