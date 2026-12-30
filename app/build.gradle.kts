@@ -38,5 +38,6 @@ dependencies {
     implementation("com.google.mlkit:text-recognition:16.0.1")
     implementation("org.tensorflow:tensorflow-lite:2.14.0")   // giữ tương thích với các bộ phân loại TFLite khác
     implementation("app.rive:rive-android:11.16.0")
+    implementation("com.alphacephei:vosk-android:0.3.70")
     testImplementation("junit:junit:4.13.2")
 }
