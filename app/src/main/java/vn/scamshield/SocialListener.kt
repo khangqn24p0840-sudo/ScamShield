@@ -33,7 +33,8 @@ class SocialListener : NotificationListenerService() {
     private data class IncomingMessage(
         val sender: String,
         val body: String,
-        val timestamp: Long
+        val timestamp: Long,
+        val senderIdentity: String = ""
     )
 
     // Một thông báo MessagingStyle có thể được đăng lại nhiều lần với cả lịch sử cũ.
@@ -60,11 +61,19 @@ class SocialListener : NotificationListenerService() {
     }
 
     @Synchronized
-    private fun conversationContext(key: String, fallback: String): String {
+    private fun conversationContext(
+        key: String,
+        fallback: String,
+        senderFilter: String? = null
+    ): String {
         val now = System.currentTimeMillis()
         val messages = recentConversationContext[key] ?: return fallback
         messages.removeAll { now - it.timestamp > 5 * 60 * 1000L }
-        return messages.joinToString("\n") { "${it.sender}: ${it.body}" }
+        // In group chats, only combine messages from the same identified sender.
+        val scopedMessages = if (senderFilter.isNullOrBlank()) messages else {
+            messages.filter { it.sender.equals(senderFilter, ignoreCase = true) }
+        }
+        return scopedMessages.joinToString("\n") { "${it.sender}: ${it.body}" }
             .takeLast(3500)
             .ifBlank { fallback }
     }
@@ -234,13 +243,43 @@ class SocialListener : NotificationListenerService() {
             historic.forEach { item ->
                 val body = item.text?.toString()?.trim().orEmpty()
                 if (body.isNotBlank()) {
-                    captured += IncomingMessage(item.senderPerson?.name?.toString()?.takeIf { it.isNotBlank() } ?: title.ifBlank { conversationTitle }.ifBlank { "Người gửi" }, body, item.timestamp)
+                    val person = item.senderPerson
+                    val personName = person?.name?.toString()?.trim()?.takeIf { it.isNotBlank() }
+                    val fallbackName = title.trim().takeIf {
+                        it.isNotBlank() && (conversationTitle.isBlank() || !it.equals(conversationTitle, ignoreCase = true))
+                    }
+                    val senderName = personName ?: fallbackName ?: conversationTitle.ifBlank { title }.ifBlank { "Người gửi" }
+                    val senderPhone = person?.uri?.toString()?.takeIf { it.startsWith("tel:", ignoreCase = true) }
+                        ?.substringAfter(':')?.let { Store.digits(it) }?.takeIf { it.length >= 7 }
+                    val senderIdentity = when {
+                        !senderPhone.isNullOrBlank() -> "phone:$senderPhone"
+                        !person?.key.isNullOrBlank() -> "person:${person?.key}"
+                        personName != null -> "name:$personName"
+                        fallbackName != null -> "name:$fallbackName"
+                        else -> ""
+                    }
+                    captured += IncomingMessage(senderName, body, item.timestamp, senderIdentity)
                 }
             }
             current.forEach { item ->
                 val body = item.text?.toString()?.trim().orEmpty()
                 if (body.isNotBlank()) {
-                    val entry = IncomingMessage(item.senderPerson?.name?.toString()?.takeIf { it.isNotBlank() } ?: title.ifBlank { conversationTitle }.ifBlank { "Người gửi" }, body, item.timestamp)
+                    val person = item.senderPerson
+                    val personName = person?.name?.toString()?.trim()?.takeIf { it.isNotBlank() }
+                    val fallbackName = title.trim().takeIf {
+                        it.isNotBlank() && (conversationTitle.isBlank() || !it.equals(conversationTitle, ignoreCase = true))
+                    }
+                    val senderName = personName ?: fallbackName ?: conversationTitle.ifBlank { title }.ifBlank { "Người gửi" }
+                    val senderPhone = person?.uri?.toString()?.takeIf { it.startsWith("tel:", ignoreCase = true) }
+                        ?.substringAfter(':')?.let { Store.digits(it) }?.takeIf { it.length >= 7 }
+                    val senderIdentity = when {
+                        !senderPhone.isNullOrBlank() -> "phone:$senderPhone"
+                        !person?.key.isNullOrBlank() -> "person:${person?.key}"
+                        personName != null -> "name:$personName"
+                        fallbackName != null -> "name:$fallbackName"
+                        else -> ""
+                    }
+                    val entry = IncomingMessage(senderName, body, item.timestamp, senderIdentity)
                     captured += entry
                     // Ưu tiên tin mới nhất từ phía đối thoại; không để tin do chính người dùng gửi
                     // làm mất cảnh báo cho tin đến trong cùng một payload MessagingStyle.
@@ -264,10 +303,15 @@ class SocialListener : NotificationListenerService() {
                     ?: ""
                 ).toString().trim()
             if (body.isNotBlank()) {
+                val fallbackName = title.trim().takeIf {
+                    it.isNotBlank() && (conversationTitle.isBlank() || !it.equals(conversationTitle, ignoreCase = true))
+                }
+                val fallbackSender = fallbackName ?: conversationTitle.ifBlank { title }.ifBlank { "Người gửi" }
                 val fallback = IncomingMessage(
-                    title.ifBlank { conversationTitle }.ifBlank { "Người gửi" },
+                    fallbackSender,
                     body,
-                    sbn.postTime
+                    sbn.postTime,
+                    fallbackName?.let { "name:$it" }.orEmpty()
                 )
                 if (captured.none { it.sender == fallback.sender && it.body == fallback.body }) {
                     captured += fallback
@@ -326,25 +370,67 @@ class SocialListener : NotificationListenerService() {
 
         // Ghép tối đa 8 tin mới nhất trong 5 phút của đúng cuộc trò chuyện để không bỏ sót dấu hiệu chia nhỏ.
         val newest = newestIncoming
-        if (newestIncomingIsNew && newest != null && newest.sender != "Bạn") {
-            val contextText = conversationContext(conversationKey, newest.body)
+        if (newestIncomingIsNew && newest != null && !newest.sender.equals("Bạn", ignoreCase = true)) {
+            // Avoid mixing different group members into one sender's reputation/context.
+            val contextText = conversationContext(conversationKey, newest.body, newest.sender)
             val risk = ScamDetector.analyzeConversation(contextText)
             if (risk.level >= 1) {
-                // Old notification history is rejected by the persistent message insert above.
-                // A genuinely new message remains alertable even if the contact was flagged before.
                 newestMonitoredTargetId?.let {
                     MonitorStore.markTargetRisk(this, it, risk.level, risk.reasons, "social_notification")
                 }
+
+                val senderProfile = if (newest.senderIdentity.isNotBlank()) {
+                    SenderTrustStore.recordSuspicious(
+                        context = this,
+                        packageName = sbn.packageName,
+                        conversationKey = conversationKey,
+                        senderIdentity = newest.senderIdentity,
+                        displayName = newest.sender,
+                        eventFingerprint = "${newest.timestamp}|${newest.body}"
+                    )
+                } else null
+
+                if (senderProfile != null &&
+                    SenderTrustStore.shouldSuppressTrustedWarning(risk, senderProfile.decision)
+                ) {
+                    Log.i(
+                        "ScamShieldNotificationScan",
+                        "Trusted sender low-level warning suppressed: sender=${newest.sender} count=${senderProfile.suspiciousCount}"
+                    )
+                    return
+                }
+
+                val trustPrompt = senderProfile?.shouldAsk == true
                 val warning = ScamWarningCopy.fromReasons(risk.reasons)
-                val alertTitle = warning.title + " trên " + app
-                val alertDetails = "Từ " + newest.sender + ": " + warning.message
-                // Use the same per-message key as Accessibility so both sources collapse
-                // duplicate detection of one bubble, while later messages in this chat alert.
-                val alertKey = Notifier.chatMessageDedupeKey(
+                val promptText =
+                    "Tin nhắn này đến từ ${newest.sender}, họ đã có dấu hiệu lừa đảo. Bạn có muốn tiếp tục trò chuyện không."
+                val alertTitle = when {
+                    trustPrompt -> "Cảnh báo người gửi"
+                    senderProfile?.decision == SenderTrustStore.UNTRUSTED ->
+                        "Cảnh báo: Người gửi đã bị đánh dấu không tin tưởng"
+                    senderProfile?.decision == SenderTrustStore.TRUSTED ->
+                        "Cảnh báo mạnh từ người gửi đã được tin tưởng"
+                    else -> warning.title + " trên " + app
+                }
+                val alertDetails = when {
+                    trustPrompt ->
+                        "$promptText Đã ghi nhận ${senderProfile?.suspiciousCount ?: 2} tin nhắn có dấu hiệu đáng ngờ từ người này."
+                    senderProfile?.decision == SenderTrustStore.UNTRUSTED ->
+                        "Bạn đã chọn Không tin tưởng ${newest.sender}. Tin nhắn mới tiếp tục có dấu hiệu đáng ngờ. " + warning.message
+                    senderProfile?.decision == SenderTrustStore.TRUSTED ->
+                        "Dù bạn đã chọn Tin tưởng ${newest.sender}, tin nhắn mới có bằng chứng rủi ro mạnh. " + warning.message
+                    else -> "Từ ${newest.sender}: " + warning.message
+                }
+
+                val normalAlertKey = Notifier.chatMessageDedupeKey(
                     sbn.packageName,
                     conversationTitle.ifBlank { title },
                     newest.body
                 )
+                val alertKey = if (trustPrompt) {
+                    "sender-trust-prompt|${senderProfile?.key}|${senderProfile?.suspiciousCount}"
+                } else normalAlertKey
+
                 val shown = Notifier.show(
                     this,
                     alertTitle,
@@ -352,22 +438,26 @@ class SocialListener : NotificationListenerService() {
                     chatAlert = true,
                     chatSenderName = newest.sender,
                     chatRiskLevel = risk.level,
-                    chatAnnouncement = warning.message,
-                    feedbackEventId = AppChatMonitor.newEventId(),
+                    chatAnnouncement = if (trustPrompt) promptText else warning.message,
+                    feedbackEventId = if (trustPrompt) null else AppChatMonitor.newEventId(),
                     feedbackCategory = risk.reasons.take(3).joinToString("|").ifBlank { "SOCIAL_NOTIFICATION" },
                     feedbackConfidence = if (risk.level >= 2) "HIGH" else "MEDIUM",
-                    learningText = contextText,
+                    learningText = if (trustPrompt) null else contextText,
                     dedupeKey = alertKey,
-                    alertLevel = risk.level
+                    alertLevel = if (trustPrompt) 2 else risk.level,
+                    senderTrustPrompt = trustPrompt,
+                    senderMemoryKey = senderProfile?.key,
+                    senderDisplayName = senderProfile?.displayName ?: newest.sender,
+                    senderSuspiciousCount = senderProfile?.suspiciousCount ?: 0
                 )
                 if (shown) {
                     Store.log(
                         this,
                         if (risk.level == 2) 2 else 1,
                         alertTitle + " từ " + newest.sender,
-                        alertDetails
+                        alertDetails.take(700)
                     )
-                    Alerter.fire(this, risk.level)
+                    Alerter.fire(this, if (trustPrompt) 2 else risk.level)
                 }
             }
         }

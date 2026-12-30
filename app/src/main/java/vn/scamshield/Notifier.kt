@@ -102,7 +102,11 @@ object Notifier {
         chatAnnouncement: String? = null,
         learningText: String? = null,
         dedupeKey: String? = null,
-        alertLevel: Int = 1
+        alertLevel: Int = 1,
+        senderTrustPrompt: Boolean = false,
+        senderMemoryKey: String? = null,
+        senderDisplayName: String? = null,
+        senderSuspiciousCount: Int = 0
     ): Boolean {
         val key = dedupeKey?.takeIf { it.isNotBlank() }
             ?: (title.trim() + "|" + text.trim())
@@ -114,7 +118,9 @@ object Notifier {
         else VoiceAlerter.speakAlert(c, title, speechText)
         if (Build.VERSION.SDK_INT >= 33 && c.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return true
         // Feedback buttons are useful only when a matching local-learning candidate exists.
-        val canOfferFeedback = !feedbackEventId.isNullOrBlank() && !learningText.isNullOrBlank()
+        val canOfferSenderDecision = senderTrustPrompt && !senderMemoryKey.isNullOrBlank()
+        val canOfferFeedback = !canOfferSenderDecision &&
+            !feedbackEventId.isNullOrBlank() && !learningText.isNullOrBlank()
         if (canOfferFeedback) {
             LocalFeedbackLearner.recordCandidate(c, feedbackEventId!!, learningText!!, feedbackCategory)
         }
@@ -124,14 +130,37 @@ object Notifier {
         val b = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(c, "scam") else Notification.Builder(c).setPriority(Notification.PRIORITY_HIGH).setDefaults(Notification.DEFAULT_ALL)
         b.setSmallIcon(android.R.drawable.ic_dialog_alert).setContentTitle(title).setContentText(text)
             .setStyle(Notification.BigTextStyle().bigText(text)).setContentIntent(pi).setAutoCancel(true)
-        if (canOfferFeedback) {
+        if (canOfferSenderDecision) {
+            b.setSubText("Đã ghi nhận ít nhất $senderSuspiciousCount tin nhắn đáng ngờ từ người gửi này")
+        } else if (canOfferFeedback) {
             b.setSubText("Mở rộng thông báo để chọn Đúng hoặc Không đúng")
         }
-        if (blockNum != null) {
+        if (blockNum != null && !canOfferSenderDecision) {
             val ai = Intent(c, ActionReceiver::class.java).putExtra("num", blockNum).putExtra("nid", nid)
             b.addAction(android.R.drawable.ic_menu_close_clear_cancel, "Chặn số này", PendingIntent.getBroadcast(c, nid, ai, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
         }
-        if (canOfferFeedback) {
+        if (canOfferSenderDecision) {
+            val trusted = Intent(c, ActionReceiver::class.java)
+                .putExtra("sender_memory_key", senderMemoryKey)
+                .putExtra("sender_choice", SenderTrustStore.TRUSTED)
+                .putExtra("sender_display_name", senderDisplayName ?: "người gửi")
+                .putExtra("nid", nid)
+            val untrusted = Intent(c, ActionReceiver::class.java)
+                .putExtra("sender_memory_key", senderMemoryKey)
+                .putExtra("sender_choice", SenderTrustStore.UNTRUSTED)
+                .putExtra("sender_display_name", senderDisplayName ?: "người gửi")
+                .putExtra("nid", nid)
+            b.addAction(
+                android.R.drawable.checkbox_on_background,
+                "Tin tưởng",
+                PendingIntent.getBroadcast(c, nid + 31, trusted, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+            )
+            b.addAction(
+                android.R.drawable.ic_menu_close_clear_cancel,
+                "Không tin tưởng",
+                PendingIntent.getBroadcast(c, nid + 32, untrusted, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+            )
+        } else if (canOfferFeedback) {
             val correct = Intent(c, ActionReceiver::class.java)
                 .putExtra("feedback_event_id", feedbackEventId)
                 .putExtra("feedback_correct", true)
@@ -154,6 +183,29 @@ object Notifier {
 
 class ActionReceiver : BroadcastReceiver() {
     override fun onReceive(c: Context, i: Intent) {
+        val senderMemoryKey = i.getStringExtra("sender_memory_key")
+        val senderChoice = i.getStringExtra("sender_choice")
+        if (!senderMemoryKey.isNullOrBlank() &&
+            (senderChoice == SenderTrustStore.TRUSTED || senderChoice == SenderTrustStore.UNTRUSTED)
+        ) {
+            val saved = SenderTrustStore.setDecision(
+                c,
+                senderMemoryKey,
+                senderChoice == SenderTrustStore.TRUSTED
+            )
+            c.getSystemService(NotificationManager::class.java).cancel(i.getIntExtra("nid", 0))
+            val displayName = i.getStringExtra("sender_display_name") ?: "Người gửi"
+            val message = when {
+                !saved -> "Chưa lưu được lựa chọn cho $displayName."
+                senderChoice == SenderTrustStore.TRUSTED ->
+                    "Đã ghi nhớ $displayName là người bạn chọn Tin tưởng. ScamShield vẫn cảnh báo nếu xuất hiện bằng chứng lừa đảo mạnh."
+                else ->
+                    "Đã ghi nhớ $displayName là người bạn chọn Không tin tưởng. ScamShield sẽ tiếp tục cảnh báo khi họ gửi nội dung đáng ngờ."
+            }
+            Toast.makeText(c, message, Toast.LENGTH_LONG).show()
+            return
+        }
+
         val feedbackId = i.getStringExtra("feedback_event_id")
         if (!feedbackId.isNullOrBlank()) {
             AppChatMonitor.recordFeedback(
