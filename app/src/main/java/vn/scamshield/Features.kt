@@ -646,7 +646,7 @@ fun linkCheck(u: String): Result {
             Divider(color = C.Stroke)
             Text("Nghe cuộc gọi Zalo / Messenger / WhatsApp", color = C.Text, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
             Text(
-                "ScamShield không đọc được trạng thái hoặc luồng âm thanh nội bộ của các cuộc gọi này. Bạn có thể thử nghe qua micro: bật loa ngoài, bắt đầu nghe tại đây rồi quay lại ứng dụng gọi. Tùy điện thoại và ứng dụng, Android có thể ưu tiên micro cho cuộc gọi và khiến ScamShield không nhận được âm thanh. Khi kết thúc, quay lại đây để dừng nghe.",
+                "ScamShield không đọc luồng âm thanh nội bộ của Messenger/Zalo/WhatsApp; tính năng này chỉ nhận âm thanh từ micro. Trên Android 10 trở lên, hãy bật “ScamShield – Theo dõi chat” trong Trợ năng để Android cho phép thử thu micro đồng thời với ứng dụng gọi. Bật loa ngoài nếu muốn micro thu được tiếng người ở đầu bên kia. Android vẫn có thể tắt tiếng đầu vào trên một số thiết bị; thông báo trạng thái sẽ cho biết khi điều đó xảy ra.",
                 color = C.Sub, fontSize = 11.sp, lineHeight = 15.sp
             )
             if (autoEnabled) {
