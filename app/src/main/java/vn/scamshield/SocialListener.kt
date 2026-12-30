@@ -91,6 +91,23 @@ class SocialListener : NotificationListenerService() {
             .isNullOrBlank()
     }
 
+    private fun fallbackSenderName(title: String, conversationTitle: String): String? {
+        val candidate = title.trim()
+        if (candidate.isBlank() ||
+            candidate.equals(conversationTitle.trim(), ignoreCase = true)
+        ) return null
+        val normalized = ScamDetector.norm(candidate)
+            .replace(Regex("[^a-z0-9 ]"), " ")
+            .replace(Regex("\\s+"), " ")
+            .trim()
+        val genericTitles = setOf(
+            "zalo", "messenger", "messenger lite", "facebook", "telegram",
+            "viber", "instagram", "whatsapp", "tiktok", "tin nhan google",
+            "messages", "new message", "tin nhan moi", "thong bao"
+        )
+        return candidate.takeIf { normalized !in genericTitles }
+    }
+
     @Synchronized
     private fun markIfNew(key: String): Boolean {
         val now = System.currentTimeMillis()
@@ -245,15 +262,13 @@ class SocialListener : NotificationListenerService() {
                 if (body.isNotBlank()) {
                     val person = item.senderPerson
                     val personName = person?.name?.toString()?.trim()?.takeIf { it.isNotBlank() }
-                    val fallbackName = title.trim().takeIf {
-                        it.isNotBlank() && (conversationTitle.isBlank() || !it.equals(conversationTitle, ignoreCase = true))
-                    }
-                    val senderName = personName ?: fallbackName ?: conversationTitle.ifBlank { title }.ifBlank { "Người gửi" }
+                    val fallbackName = fallbackSenderName(title, conversationTitle)
                     val senderPhone = person?.uri?.toString()?.takeIf { it.startsWith("tel:", ignoreCase = true) }
                         ?.substringAfter(':')?.let { Store.digits(it) }?.takeIf { it.length >= 7 }
+                    val senderName = personName ?: fallbackName ?: senderPhone?.let { "+$it" } ?: "Người gửi"
                     val senderIdentity = when {
                         !senderPhone.isNullOrBlank() -> "phone:$senderPhone"
-                        !person?.key.isNullOrBlank() -> "person:${person?.key}"
+                        !person?.key.isNullOrBlank() && personName != null -> "person:${person?.key}"
                         personName != null -> "name:$personName"
                         fallbackName != null -> "name:$fallbackName"
                         else -> ""
@@ -266,15 +281,13 @@ class SocialListener : NotificationListenerService() {
                 if (body.isNotBlank()) {
                     val person = item.senderPerson
                     val personName = person?.name?.toString()?.trim()?.takeIf { it.isNotBlank() }
-                    val fallbackName = title.trim().takeIf {
-                        it.isNotBlank() && (conversationTitle.isBlank() || !it.equals(conversationTitle, ignoreCase = true))
-                    }
-                    val senderName = personName ?: fallbackName ?: conversationTitle.ifBlank { title }.ifBlank { "Người gửi" }
+                    val fallbackName = fallbackSenderName(title, conversationTitle)
                     val senderPhone = person?.uri?.toString()?.takeIf { it.startsWith("tel:", ignoreCase = true) }
                         ?.substringAfter(':')?.let { Store.digits(it) }?.takeIf { it.length >= 7 }
+                    val senderName = personName ?: fallbackName ?: senderPhone?.let { "+$it" } ?: "Người gửi"
                     val senderIdentity = when {
                         !senderPhone.isNullOrBlank() -> "phone:$senderPhone"
-                        !person?.key.isNullOrBlank() -> "person:${person?.key}"
+                        !person?.key.isNullOrBlank() && personName != null -> "person:${person?.key}"
                         personName != null -> "name:$personName"
                         fallbackName != null -> "name:$fallbackName"
                         else -> ""
@@ -303,12 +316,9 @@ class SocialListener : NotificationListenerService() {
                     ?: ""
                 ).toString().trim()
             if (body.isNotBlank()) {
-                val fallbackName = title.trim().takeIf {
-                    it.isNotBlank() && (conversationTitle.isBlank() || !it.equals(conversationTitle, ignoreCase = true))
-                }
-                val fallbackSender = fallbackName ?: conversationTitle.ifBlank { title }.ifBlank { "Người gửi" }
+                val fallbackName = fallbackSenderName(title, conversationTitle)
                 val fallback = IncomingMessage(
-                    fallbackSender,
+                    fallbackName ?: "Người gửi",
                     body,
                     sbn.postTime,
                     fallbackName?.let { "name:$it" }.orEmpty()
