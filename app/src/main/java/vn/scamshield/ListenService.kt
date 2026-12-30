@@ -12,17 +12,18 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.os.Build
-import android.os.Bundle
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
-import android.speech.RecognitionListener
-import android.speech.RecognizerIntent
-import android.speech.SpeechRecognizer
+import android.os.SystemClock
 import android.telephony.TelephonyManager
 import android.util.Log
 import org.json.JSONArray
 import org.json.JSONObject
+import org.vosk.Model
+import org.vosk.Recognizer
+import org.vosk.android.RecognitionListener
+import org.vosk.android.SpeechService
 import androidx.core.content.ContextCompat
 
 /**
@@ -87,8 +88,15 @@ class ListenService : Service() {
     }
 
     private val handler = Handler(Looper.getMainLooper())
-    private var recognizer: SpeechRecognizer? = null
-    private var usingOnDeviceRecognizer = false
+    private val recognitionLock = Any()
+    private var voskModel: Model? = null
+    private var voskRecognizer: Recognizer? = null
+    private var voskSpeechService: SpeechService? = null
+    private var recognitionGeneration = 0
+    private var recognitionStarting = false
+    private var lastPartialAnalysisAt = 0L
+    private var lastFinalTranscriptSegment = ""
+    private var lastFinalTranscriptAt = 0L
     private var autoCallMode = false
     private var manualMode = false
     private var callWasActive = false
@@ -147,8 +155,13 @@ class ListenService : Service() {
                 getSharedPreferences(PREFS, Context.MODE_PRIVATE)
                     .edit().putBoolean(KEY_AUTO_ENABLED, false).apply()
                 callWasActive = currentCallState() == TelephonyManager.CALL_STATE_OFFHOOK
+                transcriptBuffer = ""
+                bestRiskLevel = 0
+                lastPartialAnalysisAt = 0L
+                lastFinalTranscriptSegment = ""
+                lastFinalTranscriptAt = 0L
                 resetCallAiState()
-                startAsForeground("Đang nghe thủ công. Hãy bật loa ngoài để nhận lời thoại phía bên kia.")
+                startAsForeground("Đang nghe thủ công bằng Vosk offline. Hãy bật loa ngoài để nhận lời thoại phía bên kia.")
                 startRecognition()
                 return START_NOT_STICKY
             }
@@ -322,123 +335,157 @@ class ListenService : Service() {
             .build()
     }
 
+    /**
+     * Load Vosk and start microphone recognition. Model loading happens off the main thread;
+     * after the one-time model install, transcription itself is fully offline.
+     */
     private fun startRecognition() {
-        if (running) return
-        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
-            updateForegroundNotification("Thiết bị chưa có dịch vụ nhận dạng giọng nói. Hãy cài hoặc bật dịch vụ nhận dạng.")
-            Store.log(this, 1, "Không có dịch vụ nhận dạng giọng nói", "SpeechRecognizer không khả dụng trên thiết bị.")
+        if (!VoskModelManager.isInstalled(this)) {
+            updateForegroundNotification(
+                "Chưa cài mô hình Vosk tiếng Việt. Hãy mở ScamShield và tải mô hình một lần trước khi nghe."
+            )
+            Store.log(
+                this,
+                1,
+                "Chưa có mô hình nhận dạng tiếng Việt",
+                "Cần tải mô hình Vosk một lần; sau khi cài, chuyển giọng nói thành văn bản sẽ chạy offline."
+            )
             return
         }
 
-        try {
-            if (recognizer == null) {
-                usingOnDeviceRecognizer =
-                    Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
-                        SpeechRecognizer.isOnDeviceRecognitionAvailable(this)
-                recognizer = if (usingOnDeviceRecognizer) {
-                    SpeechRecognizer.createOnDeviceSpeechRecognizer(this)
-                } else {
-                    SpeechRecognizer.createSpeechRecognizer(this)
-                }
-                recognizer?.setRecognitionListener(recognitionListener)
-            }
-
+        val generation: Int
+        synchronized(recognitionLock) {
+            if (running || recognitionStarting) return
             running = true
-            val modeText = if (usingOnDeviceRecognizer) {
-                "Đang nhận dạng tiếng Việt trên thiết bị. Hãy bật loa ngoài."
-            } else {
-                "Đang nghe qua micro; yêu cầu nhận dạng ưu tiên ngoại tuyến nếu dịch vụ hỗ trợ. Hãy bật loa ngoài."
+            recognitionStarting = true
+            generation = ++recognitionGeneration
+        }
+        updateForegroundNotification("Đang nạp mô hình Vosk tiếng Việt offline…")
+
+        Thread({
+            var createdModel: Model? = null
+            var createdRecognizer: Recognizer? = null
+            var createdSpeechService: SpeechService? = null
+            try {
+                createdModel = Model(VoskModelManager.modelDirectory(this).absolutePath)
+                createdRecognizer = Recognizer(createdModel, 16_000.0f)
+                createdSpeechService = SpeechService(createdRecognizer, 16_000.0f)
+
+                val readyModel = createdModel
+                val readyRecognizer = createdRecognizer
+                val readySpeechService = createdSpeechService
+                handler.post {
+                    val accepted = synchronized(recognitionLock) {
+                        if (generation == recognitionGeneration && running) {
+                            voskModel = readyModel
+                            voskRecognizer = readyRecognizer
+                            voskSpeechService = readySpeechService
+                            recognitionStarting = false
+                            true
+                        } else {
+                            false
+                        }
+                    }
+
+                    if (!accepted) {
+                        releaseVoskResources(readySpeechService, readyRecognizer, readyModel)
+                        return@post
+                    }
+
+                    try {
+                        if (!readySpeechService.startListening(voskListener)) {
+                            throw IllegalStateException("Vosk không thể bắt đầu phiên nhận dạng.")
+                        }
+                        updateForegroundNotification(
+                            "Đang nhận dạng tiếng Việt offline bằng Vosk. Hãy bật loa ngoài."
+                        )
+                        Log.i(TAG, "Vosk offline recognition started")
+                    } catch (error: Exception) {
+                        Log.e(TAG, "Could not start Vosk microphone recognition", error)
+                        updateForegroundNotification(
+                            "Không mở được micro cho Vosk: " +
+                                (error.localizedMessage ?: "micro có thể đang được ứng dụng gọi sử dụng.")
+                        )
+                        stopRecognition()
+                    }
+                }
+            } catch (error: Exception) {
+                Log.e(TAG, "Could not load Vosk Vietnamese model or initialize microphone", error)
+                handler.post {
+                    synchronized(recognitionLock) {
+                        if (generation == recognitionGeneration) {
+                            recognitionStarting = false
+                            running = false
+                        }
+                    }
+                    releaseVoskResources(createdSpeechService, createdRecognizer, createdModel)
+                    updateForegroundNotification(
+                        "Không khởi tạo được Vosk: " +
+                            (error.localizedMessage ?: "kiểm tra mô hình và quyền micro.")
+                    )
+                    Store.log(
+                        this,
+                        1,
+                        "Không khởi tạo được Vosk",
+                        (error.localizedMessage ?: "Không rõ nguyên nhân").take(300)
+                    )
+                }
             }
-            updateForegroundNotification(modeText)
-            startRecognitionSession()
-        } catch (error: SecurityException) {
-            running = false
-            updateForegroundNotification("Không có quyền micro. Mở ScamShield và cấp quyền micro để tiếp tục.")
-            Log.e(TAG, "Microphone permission or foreground-service access denied", error)
-        } catch (error: Exception) {
-            running = false
-            updateForegroundNotification("Không khởi động được nhận dạng giọng nói: " + (error.message ?: "lỗi không xác định"))
-            Log.e(TAG, "Could not start speech recognition", error)
+        }, "ScamShield-VoskStart").apply {
+            isDaemon = true
+            start()
         }
     }
 
-    private val recognitionListener = object : RecognitionListener {
-        override fun onReadyForSpeech(params: Bundle?) {
-            Log.d(TAG, "Speech recognizer ready")
+    private val voskListener = object : RecognitionListener {
+        override fun onPartialResult(hypothesis: String) {
+            feedVoskHypothesis(hypothesis, "partial", partial = true)
         }
 
-        override fun onBeginningOfSpeech() = Unit
-        override fun onRmsChanged(rmsdB: Float) = Unit
-        override fun onBufferReceived(buffer: ByteArray?) = Unit
-        override fun onEndOfSpeech() = Unit
-
-        override fun onResults(results: Bundle?) {
-            feed(results, false)
-            scheduleRecognitionRestart(350L)
+        override fun onResult(hypothesis: String) {
+            feedVoskHypothesis(hypothesis, "text", partial = false)
         }
 
-        override fun onPartialResults(partialResults: Bundle?) {
-            feed(partialResults, true)
+        override fun onFinalResult(hypothesis: String) {
+            feedVoskHypothesis(hypothesis, "text", partial = false)
         }
 
-        override fun onError(error: Int) {
+        override fun onError(exception: Exception) {
             if (!running) return
-            Log.w(TAG, "Speech recognition error code=" + error)
-            if (error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS) {
-                running = false
-                updateForegroundNotification("Android không cấp quyền micro cho dịch vụ. Hãy mở ScamShield để kiểm tra quyền.")
-                return
-            }
-            if (usingOnDeviceRecognizer &&
-                (error == SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED ||
-                    error == SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE)
-            ) {
-                running = false
-                updateForegroundNotification("Thiết bị chưa có gói nhận dạng tiếng Việt ngoại tuyến. Hãy cài gói tiếng Việt nếu thiết bị hỗ trợ.")
-                Store.log(this@ListenService, 1, "Thiếu gói giọng nói ngoại tuyến", "Trình nhận dạng trên thiết bị không hỗ trợ tiếng Việt hoặc chưa có dữ liệu ngôn ngữ.")
-                disposeRecognizer()
-                return
-            }
-            scheduleRecognitionRestart(if (error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY) 1000L else 700L)
+            Log.e(TAG, "Vosk speech recognition error", exception)
+            updateForegroundNotification(
+                "Vosk không nhận được âm thanh từ micro: " +
+                    (exception.localizedMessage ?: "hãy kiểm tra quyền micro và ứng dụng đang gọi.")
+            )
+            stopRecognition()
         }
 
-        override fun onEvent(eventType: Int, params: Bundle?) = Unit
+        override fun onTimeout() = Unit
     }
 
-    private fun startRecognitionSession() {
-        if (!running) return
-        val request = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
-            .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "vi-VN")
-            .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-            .putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
-
-        try {
-            recognizer?.startListening(request)
-        } catch (error: Exception) {
-            Log.w(TAG, "startListening failed; scheduling retry", error)
-            scheduleRecognitionRestart(900L)
-        }
-    }
-
-    private fun scheduleRecognitionRestart(delayMs: Long) {
-        if (!running) return
-        restartTask?.let(handler::removeCallbacks)
-        val task = Runnable {
-            restartTask = null
-            if (running) startRecognitionSession()
-        }
-        restartTask = task
-        handler.postDelayed(task, delayMs)
-    }
-
-    private fun feed(bundle: Bundle?, partial: Boolean) {
-        val recognized = bundle
-            ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
-            ?.firstOrNull()
-            ?.trim()
-            ?.takeIf { it.isNotBlank() }
+    private fun feedVoskHypothesis(payload: String, field: String, partial: Boolean) {
+        val recognized = runCatching { JSONObject(payload).optString(field).trim() }
+            .getOrDefault("")
+            .takeIf { it.isNotBlank() }
             ?: return
+        feedRecognizedText(recognized, partial)
+    }
+
+    /**
+     * Reuse the same conversation-level text analyzer as the message-analysis screen.
+     * Partial Vosk hypotheses are throttled; finalized speech segments are accumulated and
+     * optionally queued for the separately opted-in AI server.
+     */
+    private fun feedRecognizedText(recognized: String, partial: Boolean) {
+        val now = SystemClock.elapsedRealtime()
+        if (partial) {
+            if (now - lastPartialAnalysisAt < 900L) return
+            lastPartialAnalysisAt = now
+        } else {
+            if (recognized == lastFinalTranscriptSegment && now - lastFinalTranscriptAt < 1_500L) return
+            lastFinalTranscriptSegment = recognized
+            lastFinalTranscriptAt = now
+        }
 
         val fullText = (transcriptBuffer + " " + recognized).trim().takeLast(700)
         if (!partial) {
@@ -446,7 +493,8 @@ class ListenService : Service() {
             queueCallAiSegment(recognized)
         }
 
-        val result = ScamDetector.analyze(fullText)
+        // This is the exact analyzer used by the "Phân tích tin nhắn" conversation flow.
+        val result = ScamDetector.analyzeConversation(fullText)
         if (result.live >= 1 && result.live > bestRiskLevel) {
             bestRiskLevel = result.live
             Alerter.fire(this, result.live)
@@ -474,6 +522,52 @@ class ListenService : Service() {
         }
     }
 
+    private fun stopRecognition() {
+        val resources = synchronized(recognitionLock) {
+            recognitionGeneration += 1
+            recognitionStarting = false
+            running = false
+            val old = Triple(voskSpeechService, voskRecognizer, voskModel)
+            voskSpeechService = null
+            voskRecognizer = null
+            voskModel = null
+            old
+        }
+
+        Thread({
+            releaseVoskResources(resources.first, resources.second, resources.third)
+        }, "ScamShield-VoskStop").apply {
+            isDaemon = true
+            start()
+        }
+    }
+
+    private fun releaseVoskResources(
+        speechService: SpeechService?,
+        recognizer: Recognizer?,
+        model: Model?
+    ) {
+        try {
+            speechService?.cancel()
+        } catch (error: Exception) {
+            Log.w(TAG, "Could not stop Vosk audio capture cleanly", error)
+        }
+        try {
+            speechService?.shutdown()
+        } catch (error: Exception) {
+            Log.w(TAG, "Could not release Vosk AudioRecord", error)
+        }
+        try {
+            recognizer?.close()
+        } catch (error: Exception) {
+            Log.w(TAG, "Could not close Vosk recognizer", error)
+        }
+        try {
+            model?.close()
+        } catch (error: Exception) {
+            Log.w(TAG, "Could not close Vosk model", error)
+        }
+    }
 
     private fun resetCallAiState() {
         aiUploadTask?.let(handler::removeCallbacks)
