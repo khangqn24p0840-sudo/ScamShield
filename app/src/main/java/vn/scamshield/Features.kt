@@ -514,9 +514,15 @@ fun linkCheck(u: String): Result {
     var pulse by remember { mutableIntStateOf(0) }
     val isLoggedIn = Store.str(c, "token").isNotBlank()
     var cloudAiEnabled by remember(c) { mutableStateOf(ListenService.isCloudAiEnabled(c)) }
+    var modelReady by remember(c) { mutableStateOf(VoskModelManager.isInstalled(c)) }
+    var modelDownloading by remember { mutableStateOf(VoskModelManager.isDownloading()) }
+    var modelProgress by remember { mutableFloatStateOf(0f) }
+    var modelStatus by remember { mutableStateOf("") }
     LaunchedEffect(Unit) {
         while (true) {
             kotlinx.coroutines.delay(1000)
+            modelReady = VoskModelManager.isInstalled(c)
+            modelDownloading = VoskModelManager.isDownloading()
             pulse++
         }
     }
@@ -534,13 +540,59 @@ fun linkCheck(u: String): Result {
                 }
             }
             Text(
-                "ScamShield nhận dạng âm thanh phát ra loa ngoài bằng micro điện thoại. Với cuộc gọi SIM hoặc cuộc gọi Zalo, Messenger, WhatsApp, hãy bật loa ngoài để thu được lời thoại của người bên kia.",
+                "ScamShield dùng Vosk Vietnamese Small để chuyển giọng nói thành văn bản ngay trên điện thoại. Sau khi cài mô hình một lần, nhận dạng không cần Internet và không phụ thuộc bộ nhận dạng có sẵn của One UI.",
                 fontSize = 13.sp, color = C.Sub, lineHeight = 18.sp
             )
             Text(
-                "Android 12 trở lên sẽ dùng bộ nhận dạng trên thiết bị nếu máy hỗ trợ. Android 9–11 hoặc máy thiếu bộ nhận dạng ngoại tuyến chỉ có thể yêu cầu ưu tiên offline; dịch vụ nhận dạng có thể bỏ qua yêu cầu này.",
+                "Nguồn âm thanh vẫn là micro điện thoại. Với cuộc gọi mạng xã hội, hãy bật loa ngoài; Android có thể ưu tiên micro cho ứng dụng gọi nên ScamShield không đảm bảo thu được tiếng người ở đầu bên kia.",
                 fontSize = 10.5.sp, color = C.Dim, lineHeight = 15.sp
             )
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text("Mô hình STT tiếng Việt (Vosk)", color = C.Text, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                    Text(
+                        if (modelReady) "Đã cài trong bộ nhớ ứng dụng. Có thể nhận dạng offline."
+                        else "Cần Internet để tải mô hình khoảng 34 MB một lần. Sau đó có thể dùng offline.",
+                        color = C.Sub, fontSize = 11.sp, lineHeight = 15.sp
+                    )
+                }
+                StatusPill(modelReady, onText = "Sẵn sàng", offText = "Chưa cài")
+            }
+            if (!modelReady) {
+                GoldButton(
+                    if (modelDownloading) "Đang tải mô hình…" else "Tải mô hình Vosk tiếng Việt (~34 MB)",
+                    enabled = !modelDownloading,
+                    leading = Icons.Rounded.Download
+                ) {
+                    modelDownloading = true
+                    modelProgress = 0f
+                    modelStatus = "Đang chuẩn bị tải mô hình…"
+                    VoskModelManager.install(
+                        c,
+                        onProgress = { progress, status ->
+                            modelProgress = progress / 100f
+                            modelStatus = status
+                            modelDownloading = VoskModelManager.isDownloading()
+                        },
+                        onComplete = { success, error ->
+                            modelDownloading = false
+                            modelReady = success
+                            modelProgress = if (success) 1f else modelProgress
+                            modelStatus = if (success) {
+                                "Đã cài đặt. Từ giờ nhận dạng tiếng Việt chạy offline."
+                            } else {
+                                error ?: "Không thể cài mô hình Vosk."
+                            }
+                        }
+                    )
+                }
+                if (modelDownloading) {
+                    LinearProgressIndicator(progress = modelProgress, modifier = Modifier.fillMaxWidth())
+                }
+                if (modelStatus.isNotBlank()) {
+                    Text(modelStatus, color = if (modelReady) C.Mint else C.Dim, fontSize = 10.5.sp, lineHeight = 15.sp)
+                }
+            }
             Divider(color = C.Stroke)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -571,7 +623,11 @@ fun linkCheck(u: String): Result {
                         color = C.Sub, fontSize = 11.sp, lineHeight = 15.sp
                     )
                 }
-                Switch(checked = autoEnabled, onCheckedChange = { h.toggleAutoListen() })
+                Switch(
+                    checked = autoEnabled,
+                    enabled = modelReady || autoEnabled,
+                    onCheckedChange = { h.toggleAutoListen() }
+                )
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Box(Modifier.size(9.dp).background(if (listening) C.Bad else if (autoEnabled) C.Mint else C.Faint, CircleShape))
@@ -601,7 +657,14 @@ fun linkCheck(u: String): Result {
             } else if (listening) {
                 DangerButton("Dừng nghe thủ công", leading = Icons.Rounded.Stop) { h.toggleListen() }
             } else {
-                GoldButton("Thử nghe cuộc gọi mạng xã hội", leading = Icons.Rounded.Mic) { h.toggleListen() }
+                GoldButton(
+                    "Thử nghe cuộc gọi mạng xã hội",
+                    enabled = modelReady && !modelDownloading,
+                    leading = Icons.Rounded.Mic
+                ) { h.toggleListen() }
+                if (!modelReady) {
+                    Text("Cài mô hình Vosk trước khi bắt đầu nghe cuộc gọi.", color = C.Warn, fontSize = 10.5.sp)
+                }
             }
             if (autoEnabled) {
                 Text(
