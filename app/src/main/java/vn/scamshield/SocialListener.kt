@@ -379,15 +379,29 @@ class SocialListener : NotificationListenerService() {
                     MonitorStore.markTargetRisk(this, it, risk.level, risk.reasons, "social_notification")
                 }
 
+                // Count only a message that is suspicious on its own. The rolling context
+                // can still raise an alert for split tactics, but a harmless follow-up must
+                // not be counted as another suspicious message from the same sender.
+                val individualRisk = ScamDetector.analyzeConversation(newest.body)
                 val senderProfile = if (newest.senderIdentity.isNotBlank()) {
-                    SenderTrustStore.recordSuspicious(
-                        context = this,
-                        packageName = sbn.packageName,
-                        conversationKey = conversationKey,
-                        senderIdentity = newest.senderIdentity,
-                        displayName = newest.sender,
-                        eventFingerprint = "${newest.timestamp}|${newest.body}"
-                    )
+                    if (individualRisk.level >= 1) {
+                        SenderTrustStore.recordSuspicious(
+                            context = this,
+                            packageName = sbn.packageName,
+                            conversationKey = conversationKey,
+                            senderIdentity = newest.senderIdentity,
+                            displayName = newest.sender,
+                            eventFingerprint = "${newest.timestamp}|${newest.body}"
+                        )
+                    } else {
+                        SenderTrustStore.findProfile(
+                            context = this,
+                            packageName = sbn.packageName,
+                            conversationKey = conversationKey,
+                            senderIdentity = newest.senderIdentity,
+                            displayName = newest.sender
+                        )
+                    }
                 } else null
 
                 if (senderProfile != null &&

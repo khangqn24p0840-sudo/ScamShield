@@ -130,6 +130,40 @@ object SenderTrustStore {
         }
     }
 
+    /** Read an existing profile without counting this message as another suspicious event. */
+    fun findProfile(
+        context: Context,
+        packageName: String,
+        conversationKey: String,
+        senderIdentity: String,
+        displayName: String
+    ): SenderReputation? {
+        val identity = senderIdentity.trim().take(256)
+        val name = displayName.trim().take(MAX_DISPLAY_NAME)
+        if (identity.isBlank() || name.isBlank()) return null
+        val identityScope = when {
+            identity.startsWith("phone:", ignoreCase = true) -> {
+                val digits = Store.digits(identity.substringAfter(':'))
+                if (digits.isBlank()) return null
+                "phone|$digits"
+            }
+            identity.startsWith("person:", ignoreCase = true) ->
+                packageName.trim().lowercase(Locale.ROOT) + "|person|" + identity.substringAfter(':')
+            else ->
+                packageName.trim().lowercase(Locale.ROOT) + "|thread|" +
+                    normalize(conversationKey) + "|name|" + normalize(identity.removePrefix("name:"))
+        }
+        if (identityScope.isBlank() || identityScope.endsWith("|")) return null
+        val key = sha256("scamshield-sender|$identityScope")
+        synchronized(lock) {
+            val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            val raw = prefs.getString(PROFILE_PREFIX + key, null) ?: return null
+            val json = runCatching { JSONObject(raw) }.getOrNull() ?: return null
+            if (json.optInt("suspicious_count", 0) <= 0) return null
+            return snapshot(key, json, name)
+        }
+    }
+
     fun setDecision(context: Context, memoryKey: String, trusted: Boolean): Boolean {
         if (!memoryKey.matches(Regex("[0-9a-f]{64}"))) return false
         synchronized(lock) {
