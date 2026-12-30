@@ -288,4 +288,18 @@ class ScamDetectorConversationTest {
         assertTrue(result.reasons.any { it.contains("Yêu cầu gửi / cung cấp mã OTP") })
     }
 
+    @Test
+    fun flagsTheExactOtpPhraseUsedInLiveCallTesting() {
+        val transcript = "Yêu cầu anh chị gửi mã OTP để tôi làm việc."
+        val result = ScamDetector.analyzeConversationWithPredictor(transcript) { fullText ->
+            assertEquals(transcript, fullText)
+            TextModel.Prediction(baseProbability = 0.10f, personalizedProbability = 0.10f)
+        }
+
+        assertTrue("The live-call phrase must match the OTP request rule: ${result.reasons}", result.reasons.any {
+            it.contains("Yêu cầu gửi / cung cấp mã OTP")
+        })
+        assertTrue("The live-call threshold must raise a warning: score=${result.score}", result.live >= 1)
+    }
+
 }
