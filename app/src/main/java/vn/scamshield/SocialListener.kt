@@ -458,7 +458,7 @@ class SocialListener : NotificationListenerService() {
                     feedbackConfidence = if (risk.level >= 2) "HIGH" else "MEDIUM",
                     learningText = if (trustPrompt) null else contextText,
                     dedupeKey = alertKey,
-                    alertLevel = if (trustPrompt) 2 else risk.level,
+                    alertLevel = risk.level,
                     senderTrustPrompt = trustPrompt,
                     senderMemoryKey = senderProfile?.key,
                     senderDisplayName = senderProfile?.displayName ?: newest.sender,
@@ -471,7 +471,7 @@ class SocialListener : NotificationListenerService() {
                         alertTitle + " từ " + newest.sender,
                         alertDetails.take(700)
                     )
-                    Alerter.fire(this, if (trustPrompt) 2 else risk.level)
+                    Alerter.fire(this, risk.level)
                 }
             }
         }

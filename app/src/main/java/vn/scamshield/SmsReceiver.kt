@@ -81,7 +81,7 @@ class SmsReceiver : BroadcastReceiver() {
                     else -> ordinaryDetails
                 }
 
-                val finalAlertLevel = if (high || trustPrompt) 2 else 1
+                val finalAlertLevel = if (high) 2 else 1
                 Store.log(c, finalAlertLevel, "$title từ $senderName", details)
                 val shown = Notifier.show(
                     c,
