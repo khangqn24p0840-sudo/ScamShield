@@ -27,8 +27,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import org.vosk.Model
 import org.vosk.Recognizer
-import org.vosk.android.RecognitionListener
-import org.vosk.android.SpeechService
+import java.io.IOException
 import androidx.core.content.ContextCompat
 
 /**
@@ -96,18 +95,18 @@ class ListenService : Service() {
     private val recognitionLock = Any()
     private var voskModel: Model? = null
     private var voskRecognizer: Recognizer? = null
-    private var voskSpeechService: SpeechService? = null
     private var voskAudioRecord: AudioRecord? = null
     private var audioRecordingCallback: AudioManager.AudioRecordingCallback? = null
+    private var voskCaptureThread: Thread? = null
     @Volatile private var audioInputSilenced: Boolean? = null
     @Volatile private var speechRecognizedSinceStart = false
 
     private data class VoskResources(
-        val speechService: SpeechService?,
         val recognizer: Recognizer?,
         val model: Model?,
         val audioRecord: AudioRecord?,
-        val audioCallback: AudioManager.AudioRecordingCallback?
+        val audioCallback: AudioManager.AudioRecordingCallback?,
+        val captureThread: Thread?
     )
     private var recognitionGeneration = 0
     private var recognitionStarting = false
@@ -422,8 +421,9 @@ class ListenService : Service() {
     }
 
     /**
-     * Load Vosk off the main thread. Use an explicit AudioRecord so the service can
-     * observe Android's concurrent-capture policy instead of silently analysing zeros.
+     * Start a caller-owned AudioRecord and feed PCM directly to the Vosk Recognizer.
+     * This avoids relying on a SpeechService constructor that is not present in the
+     * pinned vosk-android 0.3.70 artifact.
      */
     private fun startRecognition() {
         if (!VoskModelManager.isInstalled(this)) {
@@ -451,7 +451,6 @@ class ListenService : Service() {
         Thread({
             var createdModel: Model? = null
             var createdRecognizer: Recognizer? = null
-            var createdSpeechService: SpeechService? = null
             var createdAudioRecord: AudioRecord? = null
             var createdAudioCallback: AudioManager.AudioRecordingCallback? = null
             try {
@@ -461,86 +460,79 @@ class ListenService : Service() {
                 createdRecognizer = loadedRecognizer
                 val loadedAudioRecord = createVoskAudioRecord()
                 createdAudioRecord = loadedAudioRecord
-                val loadedSpeechService = SpeechService(loadedRecognizer, 16_000.0f, loadedAudioRecord)
-                createdSpeechService = loadedSpeechService
                 val loadedAudioCallback = registerAudioRecordingCallback(loadedAudioRecord)
                 createdAudioCallback = loadedAudioCallback
 
-                handler.post {
-                    val accepted = synchronized(recognitionLock) {
-                        if (generation == recognitionGeneration && running) {
-                            voskModel = loadedModel
-                            voskRecognizer = loadedRecognizer
-                            voskSpeechService = loadedSpeechService
-                            voskAudioRecord = loadedAudioRecord
-                            audioRecordingCallback = loadedAudioCallback
-                            audioInputSilenced = null
-                            recognitionStarting = false
-                            true
-                        } else {
-                            false
-                        }
-                    }
+                val captureThread = Thread({
+                    captureVoskAudio(
+                        generation,
+                        loadedAudioRecord,
+                        loadedRecognizer,
+                        loadedModel,
+                        loadedAudioCallback
+                    )
+                }, "ScamShield-VoskAudio")
 
-                    if (!accepted) {
-                        releaseVoskResources(
-                            VoskResources(
-                                loadedSpeechService,
-                                loadedRecognizer,
-                                loadedModel,
-                                loadedAudioRecord,
-                                loadedAudioCallback
-                            )
-                        )
-                        return@post
-                    }
-
-                    try {
-                        if (!loadedSpeechService.startListening(voskListener)) {
-                            throw IllegalStateException("Vosk không thể bắt đầu phiên nhận dạng.")
-                        }
-                        updateForegroundNotification(
-                            "Đang nhận dạng tiếng Việt offline bằng Vosk. Android sẽ báo nếu micro bị ứng dụng gọi khác tắt tiếng."
-                        )
-                        Log.i(TAG, "Vosk offline recognition started; AudioRecord session=${loadedAudioRecord.audioSessionId}")
-                    } catch (error: Exception) {
-                        Log.e(TAG, "Could not start Vosk microphone recognition", error)
-                        updateForegroundNotification(
-                            "Không mở được micro cho Vosk: " +
-                                (error.localizedMessage ?: "hãy kiểm tra quyền micro và ứng dụng đang gọi.")
-                        )
-                        stopRecognition()
+                val accepted = synchronized(recognitionLock) {
+                    if (generation == recognitionGeneration && running) {
+                        voskModel = loadedModel
+                        voskRecognizer = loadedRecognizer
+                        voskAudioRecord = loadedAudioRecord
+                        audioRecordingCallback = loadedAudioCallback
+                        voskCaptureThread = captureThread
+                        audioInputSilenced = null
+                        speechRecognizedSinceStart = false
+                        recognitionStarting = false
+                        true
+                    } else {
+                        false
                     }
                 }
-            } catch (error: Exception) {
-                Log.e(TAG, "Could not load Vosk Vietnamese model or initialize microphone", error)
-                handler.post {
-                    synchronized(recognitionLock) {
-                        if (generation == recognitionGeneration) {
-                            recognitionStarting = false
-                            running = false
-                        }
-                    }
+
+                if (!accepted) {
                     releaseVoskResources(
                         VoskResources(
-                            createdSpeechService,
-                            createdRecognizer,
-                            createdModel,
-                            createdAudioRecord,
-                            createdAudioCallback
+                            loadedRecognizer,
+                            loadedModel,
+                            loadedAudioRecord,
+                            loadedAudioCallback,
+                            null
                         )
                     )
-                    updateForegroundNotification(
-                        "Không khởi tạo được Vosk: " +
-                            (error.localizedMessage ?: "kiểm tra mô hình và quyền micro.")
-                    )
-                    Store.log(
-                        this,
-                        1,
-                        "Không khởi tạo được Vosk",
-                        (error.localizedMessage ?: "Không rõ nguyên nhân").take(300)
-                    )
+                    return@Thread
                 }
+
+                updateForegroundNotification(
+                    "Đang mở micro cho Vosk. ScamShield sẽ báo nếu Android tắt tiếng đầu vào."
+                )
+                captureThread.start()
+            } catch (error: Exception) {
+                synchronized(recognitionLock) {
+                    if (generation == recognitionGeneration) {
+                        recognitionStarting = false
+                        running = false
+                    }
+                }
+                releaseVoskResources(
+                    VoskResources(
+                        createdRecognizer,
+                        createdModel,
+                        createdAudioRecord,
+                        createdAudioCallback,
+                        null
+                    )
+                )
+                Log.e(TAG, "Could not load Vosk or initialize microphone", error)
+                updateForegroundNotification(
+                    "Không khởi tạo được Vosk: " +
+                        (error.localizedMessage ?: "kiểm tra mô hình và quyền micro.")
+                )
+                Store.log(
+                    this,
+                    1,
+                    "Không khởi tạo được Vosk",
+                    (error.localizedMessage ?: "Không rõ nguyên nhân").take(300)
+                )
             }
         }, "ScamShield-VoskStart").apply {
             isDaemon = true
@@ -548,30 +540,90 @@ class ListenService : Service() {
         }
     }
 
-    private val voskListener = object : RecognitionListener {
-        override fun onPartialResult(hypothesis: String) {
-            feedVoskHypothesis(hypothesis, "partial", partial = true)
+    private fun isCurrentCapture(generation: Int, record: AudioRecord): Boolean =
+        synchronized(recognitionLock) {
+            generation == recognitionGeneration &&
+                running &&
+                voskAudioRecord === record
         }
 
-        override fun onResult(hypothesis: String) {
-            feedVoskHypothesis(hypothesis, "text", partial = false)
-        }
-
-        override fun onFinalResult(hypothesis: String) {
-            feedVoskHypothesis(hypothesis, "text", partial = false)
-        }
-
-        override fun onError(exception: Exception) {
-            if (!running) return
-            Log.e(TAG, "Vosk speech recognition error", exception)
+    private fun captureVoskAudio(
+        generation: Int,
+        record: AudioRecord,
+        recognizer: Recognizer,
+        model: Model,
+        callback: AudioManager.AudioRecordingCallback?
+    ) {
+        try {
+            if (!isCurrentCapture(generation, record)) return
+            record.startRecording()
+            if (record.recordingState != AudioRecord.RECORDSTATE_RECORDING) {
+                throw IOException("Android không cho phép bắt đầu thu âm bằng micro.")
+            }
             updateForegroundNotification(
-                "Vosk không nhận được âm thanh từ micro: " +
-                    (exception.localizedMessage ?: "hãy kiểm tra quyền micro và ứng dụng đang gọi.")
+                "Đang nhận dạng lời nói tiếng Việt offline. Hãy bật loa ngoài để thu tiếng đầu bên kia."
             )
-            stopRecognition()
-        }
+            Log.i(TAG, "Vosk AudioRecord started; session=${record.audioSessionId}")
 
-        override fun onTimeout() = Unit
+            val buffer = ShortArray(3_200)
+            while (isCurrentCapture(generation, record) && !Thread.currentThread().isInterrupted) {
+                val samples = record.read(buffer, 0, buffer.size)
+                if (samples > 0) {
+                    val isFinal = recognizer.acceptWaveForm(buffer, samples)
+                    val hypothesis = if (isFinal) recognizer.getResult() else recognizer.getPartialResult()
+                    feedVoskHypothesis(
+                        hypothesis,
+                        if (isFinal) "text" else "partial",
+                        partial = !isFinal
+                    )
+                } else if (samples < 0) {
+                    throw IOException("AudioRecord trả lỗi khi đọc micro: $samples")
+                }
+            }
+
+            if (isCurrentCapture(generation, record)) {
+                feedVoskHypothesis(recognizer.getFinalResult(), "text", partial = false)
+            }
+        } catch (error: Exception) {
+            if (isCurrentCapture(generation, record)) {
+                Log.e(TAG, "Vosk microphone capture failed", error)
+                updateForegroundNotification(
+                    "Không nhận được âm thanh từ micro: " +
+                        (error.localizedMessage ?: "hãy kiểm tra micro và quyền thu âm.")
+                )
+                Store.log(
+                    this,
+                    1,
+                    "Lỗi thu âm cuộc gọi",
+                    (error.localizedMessage ?: "Không rõ nguyên nhân").take(300)
+                )
+            }
+        } finally {
+            if (record.recordingState == AudioRecord.RECORDSTATE_RECORDING) {
+                runCatching { record.stop() }
+            }
+            val wasCurrent = synchronized(recognitionLock) {
+                if (voskAudioRecord === record && generation == recognitionGeneration) {
+                    voskAudioRecord = null
+                    voskRecognizer = null
+                    voskModel = null
+                    audioRecordingCallback = null
+                    voskCaptureThread = null
+                    running = false
+                    audioInputSilenced = null
+                    speechRecognizedSinceStart = false
+                    true
+                } else {
+                    false
+                }
+            }
+            releaseVoskResources(
+                VoskResources(recognizer, model, record, callback, null)
+            )
+            if (wasCurrent) {
+                updateForegroundNotification("Đã dừng nhận dạng lời thoại.")
+            }
+        }
     }
 
     private fun feedVoskHypothesis(payload: String, field: String, partial: Boolean) {
@@ -645,27 +697,37 @@ class ListenService : Service() {
             recognitionStarting = false
             running = false
             val old = VoskResources(
-                voskSpeechService,
                 voskRecognizer,
                 voskModel,
                 voskAudioRecord,
-                audioRecordingCallback
+                audioRecordingCallback,
+                voskCaptureThread
             )
-            voskSpeechService = null
             voskRecognizer = null
             voskModel = null
             voskAudioRecord = null
             audioRecordingCallback = null
+            voskCaptureThread = null
             audioInputSilenced = null
             speechRecognizedSinceStart = false
             old
         }
 
-        Thread({
-            releaseVoskResources(resources)
-        }, "ScamShield-VoskStop").apply {
-            isDaemon = true
-            start()
+        // Stop the recorder to unblock AudioRecord.read(); the capture thread owns release().
+        resources.audioRecord?.let { record ->
+            if (record.recordingState == AudioRecord.RECORDSTATE_RECORDING) {
+                runCatching { record.stop() }
+            }
+        }
+        resources.captureThread?.interrupt()
+
+        if (resources.captureThread == null) {
+            Thread({
+                releaseVoskResources(resources)
+            }, "ScamShield-VoskStop").apply {
+                isDaemon = true
+                start()
+            }
         }
     }
 
@@ -681,16 +743,7 @@ class ListenService : Service() {
         }
 
         try {
-            resources.speechService?.cancel()
-        } catch (error: Exception) {
-            Log.w(TAG, "Could not stop Vosk audio capture cleanly", error)
-        }
-        try {
-            if (resources.speechService != null) {
-                resources.speechService.shutdown()
-            } else {
-                record?.release()
-            }
+            record?.release()
         } catch (error: Exception) {
             Log.w(TAG, "Could not release Vosk AudioRecord", error)
         }
