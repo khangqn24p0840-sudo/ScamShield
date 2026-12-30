@@ -171,9 +171,17 @@ class MainActivity : ComponentActivity() {
                 if (ListenService.running) {
                     ListenService.stopAll(this)
                     tick++
+                } else if (
+                    Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
+                    !ChatAccessibilityService.isServiceEnabled(this)
+                ) {
+                    android.widget.Toast.makeText(
+                        this,
+                        "Để nghe trong cuộc gọi Messenger/Zalo, hãy bật “ScamShield – Theo dõi chat” trong Trợ năng. Quyền này giúp Android cho phép thu micro đồng thời trên thiết bị tương thích.",
+                        android.widget.Toast.LENGTH_LONG
+                    ).show()
+                    startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
                 } else {
-                    // Nghe thủ công (kể cả cuộc gọi mạng xã hội) chỉ cần quyền micro.
-                    // READ_PHONE_STATE chỉ cần cho chế độ tự động nhận biết cuộc gọi SIM.
                     val missing = listOf(Manifest.permission.RECORD_AUDIO)
                         .filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
                     if (missing.isEmpty()) {
