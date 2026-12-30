@@ -80,6 +80,20 @@ class ScamDetectorConversationTest {
     }
 
     @Test
+    fun keepsAReaderDirectedOtpRequestAfterAReportedInstructionContinuation() {
+        val text = "Bên kia kêu mình truy cập liên kết, sau đó em gửi mã OTP cho anh để xác minh."
+        val result = ScamDetector.analyzeConversationWithPredictor(text) { fullText ->
+            assertEquals(text, fullText)
+            TextModel.Prediction(baseProbability = 0.10f, personalizedProbability = 0.10f)
+        }
+
+        assertTrue("A new reader-directed OTP request must not be absorbed into the reported quote", result.reasons.any {
+            it.contains("Yêu cầu gửi / cung cấp mã OTP")
+        })
+        assertTrue("The Rule Engine warning must remain in the single Hybrid verdict", result.level >= 1)
+    }
+
+    @Test
     fun recognizesTravelDepositVariantsAcrossDifferentWording() {
         val variants = listOf(
             """

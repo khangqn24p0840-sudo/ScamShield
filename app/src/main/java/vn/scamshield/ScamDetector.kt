@@ -93,6 +93,15 @@ object ScamDetector {
     private val historyClauseSeparators = Regex(
         """(?<=[.!?;,\n])|(?=\b(?:nhung|bay gio|hien tai|luc nay)\b)"""
     )
+    // A reported instruction can continue after a comma without repeating who said it:
+    // "Bên kia kêu mình truy cập link, sau đó gửi mã xác thực".
+    private val reportedInstructionContinuation = Regex(
+        """^\s*(?:va\s+)?(?:sau do|roi|tiep theo|xong roi)\s+(?:(?:thi|la)\s+)?(?:vao link|truy cap|bam|gui|doc|cung cap|nhap|chuyen|dang nhap|xac minh)\b"""
+    )
+    // Do not absorb a new, reader-directed action such as "sau đó em gửi mã cho anh".
+    private val explicitSubjectAtReportedContinuation = Regex(
+        """^\s*(?:va\s+)?(?:sau do|roi|tiep theo|xong roi)\s+(?:toi|minh|tao|tui|em|anh|chi|ban|quy khach)\b"""
+    )
 
     private fun hasRetrospectiveNarrative(normalized: String): Boolean =
         retrospectiveStoryPatterns.any { it.containsMatchIn(normalized) }
@@ -100,17 +109,32 @@ object ScamDetector {
     /**
      * Keep historical/quoted evidence out of the rule and context layers, but preserve
      * a separate current request in the same message. ML still receives the untouched text.
+     * Follow-up clauses that continue an attributed instruction remain part of that quote.
      */
-    private fun removeRetrospectiveContent(normalized: String): String =
-        normalized.split(historyClauseSeparators).joinToString(" ") { rawClause ->
-            var clause = retrospectiveLeadSpan.replace(rawClause, " ")
-            clause = reportedSpeech.replace(clause, " ")
-            clause = reportedPastCause.replace(clause, " ")
-            retrospectiveStoryPatterns.forEach { pattern ->
-                clause = pattern.replace(clause, " ")
+    private fun removeRetrospectiveContent(normalized: String): String {
+        var followsReportedInstruction = false
+        return normalized.split(historyClauseSeparators).joinToString(" ") { rawClause ->
+            val isReportedContinuation = followsReportedInstruction &&
+                reportedInstructionContinuation.containsMatchIn(rawClause) &&
+                !explicitSubjectAtReportedContinuation.containsMatchIn(rawClause)
+
+            if (isReportedContinuation) {
+                // The omitted subject is inherited from the preceding reported speech.
+                followsReportedInstruction = true
+                ""
+            } else {
+                var clause = retrospectiveLeadSpan.replace(rawClause, " ")
+                val containsReportedInstruction = reportedSpeech.containsMatchIn(clause)
+                clause = reportedSpeech.replace(clause, " ")
+                clause = reportedPastCause.replace(clause, " ")
+                retrospectiveStoryPatterns.forEach { pattern ->
+                    clause = pattern.replace(clause, " ")
+                }
+                followsReportedInstruction = containsReportedInstruction
+                clause
             }
-            clause
         }.replace(Regex("\\s+"), " ").trim()
+    }
 
     /**
      * Conversation-level heuristics for gradual coercion/manipulation.
