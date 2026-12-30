@@ -148,7 +148,7 @@ class SocialListener : NotificationListenerService() {
         val eventKey = "generic_notification|" + sbn.key + "|" + sbn.postTime + "|" + text.hashCode()
         if (!markIfNew(eventKey)) return
 
-        val risk = ScamDetector.analyzeRulesOnly(text)
+        val risk = ScamDetector.analyzeConversation(text)
         if (risk.level < 1) return
 
         val appLabel = runCatching {
@@ -328,7 +328,7 @@ class SocialListener : NotificationListenerService() {
         val newest = newestIncoming
         if (newestIncomingIsNew && newest != null && newest.sender != "Bạn") {
             val contextText = conversationContext(conversationKey, newest.body)
-            val risk = ScamDetector.analyzeRulesOnly(contextText)
+            val risk = ScamDetector.analyzeConversation(contextText)
             if (risk.level >= 1) {
                 // Old notification history is rejected by the persistent message insert above.
                 // A genuinely new message remains alertable even if the contact was flagged before.
