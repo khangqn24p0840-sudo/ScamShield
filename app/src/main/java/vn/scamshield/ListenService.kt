@@ -517,7 +517,7 @@ class ListenService : Service() {
 
                 Log.i(TAG, "Sherpa-ONNX performance config: threads=" + SHERPA_THREAD_COUNT +
                     ", chunkSeconds=" + (SHERPA_CHUNK_SAMPLES / SHERPA_SAMPLE_RATE) +
-                    ", overlapMs=500, model=Zipformer-30M-INT8, decode=offline-greedy")
+                    ", overlapMs=500, model=Zipformer-VI-INT8-2025-04-20, decode=offline-greedy")
                 updateForegroundNotification("Sherpa-ONNX đang nghe micro. Nhận dạng tiếng Việt theo từng đoạn 4 giây.")
                 workerThread.start()
                 captureThread.start()

@@ -20,6 +20,7 @@ class SocialListener : NotificationListenerService() {
         private val socialCallPackages = setOf(
             "com.facebook.orca",
             "com.facebook.mlite",
+            "com.facebook.katana",
             "com.zing.zalo",
             "org.telegram.messenger",
             "com.viber.voip",
@@ -258,7 +259,7 @@ class SocialListener : NotificationListenerService() {
         val actionTitles = notification.actions.orEmpty().mapNotNull { it.title?.toString() }
         val normalized = ScamDetector.norm("$title $body ${actionTitles.joinToString(" ")}")
         val incomingWords = Regex(
-            """\b(incoming call|incoming video call|incoming voice call|video call|voice call|is calling you|calling you|cuoc goi den|goi den|goi video den|goi thoai den|dang goi cho ban)\b"""
+            """\b(incoming call|incoming video call|incoming voice call|is calling you|calling you|cuoc goi den|goi den|goi video den|goi thoai den|dang goi cho ban)\b"""
         ).containsMatchIn(normalized)
         val hasAnswerAction = actionTitles.any {
             Regex("""\b(answer|accept|tra loi|chap nhan|nhan cuoc goi)\b""")
@@ -634,6 +635,15 @@ class SocialListener : NotificationListenerService() {
                     )
                     Alerter.fire(this, risk.level)
                 }
+            }
+        }
+    }
+
+    override fun onNotificationRemoved(sbn: StatusBarNotification) {
+        super.onNotificationRemoved(sbn)
+        if (sbn.packageName in socialCallPackages) {
+            synchronized(this) {
+                recentSocialCallPrompts.remove(sbn.key)
             }
         }
     }

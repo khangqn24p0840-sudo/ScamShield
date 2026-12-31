@@ -636,7 +636,7 @@ fun linkCheck(u: String): Result {
                 )
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Box(Modifier.size(9.dp).background(if (listening) C.Bad else if (autoEnabled) C.Mint else C.Faint, CircleShape))
+                Box(Modifier.size(9.dp).background(if (recognitionLoading) C.Warn else if (listening) C.Bad else if (autoEnabled) C.Mint else C.Faint, CircleShape))
                 Text(
                     when {
                         recognitionLoading -> "Đang nạp mô hình Sherpa-ONNX…"
