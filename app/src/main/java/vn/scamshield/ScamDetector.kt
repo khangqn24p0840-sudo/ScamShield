@@ -234,6 +234,36 @@ object ScamDetector {
             if (hasLink && paymentConfirmation) reasons += "Gửi liên kết để xác nhận thông tin/thanh toán sau khi yêu cầu chuyển tiền"
         }
 
+        // Debt-recovery/transfer funnel: assess the complete conversation, not a single
+        // generic mention of money. Require a debt/loan context, repeated transfer actions,
+        // multiple stated amounts, and a named/numbered account or a third-party recipient.
+        val debtContext = Regex(
+            """\b(?:no\s+(?:tien|em|anh|chi|ban|\d)|hen\s+no|doi\s+no|tra\s+no|khoan\s+no|cho\s+muon|muon\s+tien|vay\s+tien)\b"""
+        ).containsMatchIn(normalizedFlat)
+        val transferActionCount = Regex(
+            """\b(?:chuyen(?:\s+tiep)?|gui\s+tien|chuyen\s+khoan|chuyen\s+tien)\b"""
+        ).findAll(normalizedFlat).count()
+        val moneyAmountCount = Regex(
+            """\b\d+(?:[.,]\d+)?\s*(?:trieu|tr|nghin|ngan|dong|k)\b"""
+        ).findAll(normalizedFlat).count()
+        val hasNumberedBankDestination = Regex(
+            """\bstk\b.{0,45}\b\d{6,}\b|\b\d{6,}\b.{0,35}\b(?:mb\s*bank|vietcombank|techcombank|bidv|agribank)\b"""
+        ).containsMatchIn(normalizedFlat)
+        val hasThirdPartyRecipient = Regex(
+            """\b(?:chuyen|gui\s+tien|chuyen\s+khoan)\b.{0,45}\b(?:cho|vao|qua)\s+(?:han|no|ho|nguoi\s+do|ben\s+kia)\b|\btai\s+khoan\b.{0,35}\b(?:cua\s+(?:no|ho|nguoi\s+khac)|ben\s+thu\s+ba)\b"""
+        ).containsMatchIn(normalizedFlat)
+        val debtTransferFunnelScore = if (
+            debtContext &&
+            transferActionCount >= 2 &&
+            moneyAmountCount >= 2 &&
+            (hasNumberedBankDestination || hasThirdPartyRecipient)
+        ) 55 else 0
+
+        if (debtTransferFunnelScore > 0) {
+            contextualScore = maxOf(contextualScore, debtTransferFunnelScore)
+            reasons += "Chuỗi đòi nợ kèm nhiều lần chuyển tiền và tài khoản người nhận cần xác minh"
+        }
+
         return Result(contextualScore.coerceAtMost(100), reasons.distinct())
     }
 
