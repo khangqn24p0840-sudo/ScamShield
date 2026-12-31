@@ -178,7 +178,6 @@ class ListenService : Service() {
                 callWasActive = currentCallState() == TelephonyManager.CALL_STATE_OFFHOOK
                 transcriptBuffer = ""
                 bestRiskLevel = 0
-                lastPartialAnalysisAt = 0L
                 lastFinalTranscriptSegment = ""
                 lastFinalTranscriptAt = 0L
                 speechRecognizedSinceStart = false
