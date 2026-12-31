@@ -368,4 +368,87 @@ class ScamDetectorConversationTest {
         })
     }
 
+
+    @Test
+    fun flagsDebtStoryWithRepeatedTransfersAndThirdPartyBankAccountFromScreenshot() {
+        val transcript = """
+            Thằng bạn em hẹn nợ 80 triệu mà chứ em không có cách đòi.
+            Bây giờ chị em mình chơi kịch bản không chị.
+            Chị chuyển cho hắn xong cái em đòi lại.
+            Chứ nó nợ em có 2 triệu mà em đòi hắn miết.
+            Chuyển cho hắn 20 triệu trước.
+            Qua STK ni nè 2981936 MB Bank.
+            Ok rồi chứ chị chuyển tiếp 30 triệu thôi.
+            Số tài khoản của nó á.
+        """.trimIndent()
+
+        val result = ScamDetector.analyzeConversationWithPredictor(transcript) { fullText ->
+            assertEquals("ML must receive the complete multi-message transcript", transcript, fullText)
+            TextModel.Prediction(baseProbability = 0.10f, personalizedProbability = 0.10f)
+        }
+
+        assertTrue(
+            "The full debt/transfer sequence should require verification: score=" +
+                result.score + ", reasons=" + result.reasons,
+            result.level >= 1
+        )
+        assertTrue(
+            "The detector must identify the chain, not only a generic transfer mention",
+            result.reasons.any { it.contains("nhiều lần chuyển tiền") && it.contains("tài khoản") }
+        )
+        assertEquals("This pattern is a warning for verification, not a proven-fraud verdict", 1, result.level)
+    }
+
+    @Test
+    fun flagsDebtTransferChainWhenMessagesAreSplitAndWordingChanges() {
+        val transcript = """
+            Người quen nói đang có khoản nợ 60 triệu chưa giải quyết.
+            Nhờ chị chuyển hộ 15 triệu vào STK 0123456789 trước để xử lý.
+            Vài phút sau họ lại bảo chuyển tiếp 10 triệu nữa qua tài khoản đó.
+        """.trimIndent()
+
+        val result = ScamDetector.analyzeConversationWithPredictor(transcript) {
+            TextModel.Prediction(baseProbability = 0.10f, personalizedProbability = 0.10f)
+        }
+
+        assertTrue(
+            "Repeated transfer requests to a numbered account should be flagged: " + result.reasons,
+            result.level >= 1
+        )
+        assertTrue(result.reasons.any { it.contains("nhiều lần chuyển tiền") })
+    }
+
+    @Test
+    fun doesNotEscalateAOneTimeOrdinaryDebtRepaymentToTheDebtTransferFunnel() {
+        val transcript = """
+            Bạn mình còn nợ mình 2 triệu từ tháng trước.
+            Bạn ấy tự chuyển khoản trả đúng 2 triệu vào tài khoản của mình.
+        """.trimIndent()
+
+        val result = ScamDetector.analyzeConversationWithPredictor(transcript) {
+            TextModel.Prediction(baseProbability = 0.10f, personalizedProbability = 0.10f)
+        }
+
+        assertEquals(
+            "A single ordinary repayment must not match the repeated-transfer funnel",
+            0,
+            result.level
+        )
+        assertTrue(result.reasons.none { it.contains("nhiều lần chuyển tiền") })
+    }
+
+    @Test
+    fun doesNotTreatAConversationThatOnlyMentionsDebtAsTheTransferFunnel() {
+        val transcript = """
+            Bạn mình đang nợ 80 triệu nên hai bên đang trao đổi cách trả dần.
+            Mình khuyên bạn ấy lập kế hoạch chi tiêu và xác nhận lại giấy vay tiền.
+        """.trimIndent()
+
+        val result = ScamDetector.analyzeConversationWithPredictor(transcript) {
+            TextModel.Prediction(baseProbability = 0.10f, personalizedProbability = 0.10f)
+        }
+
+        assertEquals("Debt discussion without repeated transfers/account details is not enough", 0, result.level)
+    }
+
 }
