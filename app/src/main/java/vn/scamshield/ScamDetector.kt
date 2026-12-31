@@ -239,7 +239,7 @@ object ScamDetector {
         // multiple stated amounts, and an explicit third-party recipient. A bank account alone
         // is insufficient because legitimate debts are often repaid in several instalments.
         val debtContext = Regex(
-            """\b(?:no\s+(?:tien|em|anh|chi|ban|minh|\d)|hen\s+no|doi\s+no|tra\s+no|khoan\s+no|cho\s+muon|muon\s+tien|vay\s+tien)\b"""
+            """\b(?:no\s+(?:tien|em|anh|chi|ban|minh|\d+)|hen\s+no|doi\s+no|tra\s+no|khoan\s+no|cho\s+muon|muon\s+tien|vay\s+tien)\b"""
         ).containsMatchIn(normalizedFlat)
         val transferActionCount = Regex(
             """\b(?:chuyen(?:\s+tiep)?|gui\s+tien|chuyen\s+khoan|chuyen\s+tien)\b"""
