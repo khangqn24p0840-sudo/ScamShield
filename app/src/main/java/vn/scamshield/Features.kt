@@ -514,15 +514,16 @@ fun linkCheck(u: String): Result {
     var pulse by remember { mutableIntStateOf(0) }
     val isLoggedIn = Store.str(c, "token").isNotBlank()
     var cloudAiEnabled by remember(c) { mutableStateOf(ListenService.isCloudAiEnabled(c)) }
-    var modelReady by remember(c) { mutableStateOf(VoskModelManager.isInstalled(c)) }
+    val modelSupported = remember(c) { WhisperModelManager.isSupportedDevice() }
+    var modelReady by remember(c) { mutableStateOf(modelSupported && WhisperModelManager.isInstalled(c)) }
     var modelDownloading by remember { mutableStateOf(VoskModelManager.isDownloading()) }
     var modelProgress by remember { mutableFloatStateOf(0f) }
     var modelStatus by remember { mutableStateOf("") }
     LaunchedEffect(Unit) {
         while (true) {
             kotlinx.coroutines.delay(1000)
-            modelReady = VoskModelManager.isInstalled(c)
-            modelDownloading = VoskModelManager.isDownloading()
+            modelReady = modelSupported && WhisperModelManager.isInstalled(c)
+            modelDownloading = WhisperModelManager.isDownloading()
             pulse++
         }
     }
@@ -540,7 +541,7 @@ fun linkCheck(u: String): Result {
                 }
             }
             Text(
-                "ScamShield dùng Vosk Vietnamese Small để chuyển giọng nói thành văn bản ngay trên điện thoại. Sau khi cài mô hình một lần, nhận dạng không cần Internet và không phụ thuộc bộ nhận dạng có sẵn của One UI.",
+                "ScamShield đang thử Whisper.cpp tiny đa ngôn ngữ để chuyển giọng nói thành văn bản ngay trên điện thoại. Mô hình tải một lần, sau đó chạy offline. Âm thanh được xử lý theo từng đoạn khoảng 8 giây nên cảnh báo có thể trễ tùy tốc độ thiết bị.",
                 fontSize = 13.sp, color = C.Sub, lineHeight = 18.sp
             )
             Text(
@@ -549,25 +550,26 @@ fun linkCheck(u: String): Result {
             )
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Text("Mô hình STT tiếng Việt (Vosk)", color = C.Text, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                    Text("Mô hình STT tiếng Việt (Whisper tiny)", color = C.Text, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
                     Text(
                         if (modelReady) "Đã cài trong bộ nhớ ứng dụng. Có thể nhận dạng offline."
-                        else "Cần Internet để tải mô hình khoảng 34 MB một lần. Sau đó có thể dùng offline.",
+                        else if (!modelSupported) "Bản Whisper thử nghiệm hiện chỉ hỗ trợ thiết bị arm64-v8a."
+                        else "Cần Internet để tải mô hình khoảng 75 MB một lần. Sau đó có thể dùng offline.",
                         color = C.Sub, fontSize = 11.sp, lineHeight = 15.sp
                     )
                 }
                 StatusPill(modelReady, onText = "Sẵn sàng", offText = "Chưa cài")
             }
-            if (!modelReady) {
+            if (modelSupported && !modelReady) {
                 GoldButton(
-                    if (modelDownloading) "Đang tải mô hình…" else "Tải mô hình Vosk tiếng Việt (~34 MB)",
+                    if (modelDownloading) "Đang tải mô hình…" else "Tải Whisper tiny đa ngôn ngữ (~75 MB)",
                     enabled = !modelDownloading,
                     leading = Icons.Rounded.Download
                 ) {
                     modelDownloading = true
                     modelProgress = 0f
                     modelStatus = "Đang chuẩn bị tải mô hình…"
-                    VoskModelManager.install(
+                    WhisperModelManager.install(
                         c,
                         onProgress = { progress, status ->
                             modelProgress = progress / 100f
@@ -579,9 +581,9 @@ fun linkCheck(u: String): Result {
                             modelReady = success
                             modelProgress = if (success) 1f else modelProgress
                             modelStatus = if (success) {
-                                "Đã cài đặt. Từ giờ nhận dạng tiếng Việt chạy offline."
+                                "Đã cài đặt. Từ giờ Whisper nhận dạng tiếng Việt offline."
                             } else {
-                                error ?: "Không thể cài mô hình Vosk."
+                                error ?: "Không thể cài mô hình Whisper."
                             }
                         }
                     )
@@ -592,6 +594,8 @@ fun linkCheck(u: String): Result {
                 if (modelStatus.isNotBlank()) {
                     Text(modelStatus, color = if (modelReady) C.Mint else C.Dim, fontSize = 10.5.sp, lineHeight = 15.sp)
                 }
+            } else if (!modelSupported) {
+                Text("Whisper chưa thể chạy trên thiết bị này vì gói native hiện chỉ có arm64-v8a.", color = C.Warn, fontSize = 10.5.sp, lineHeight = 15.sp)
             }
             Divider(color = C.Stroke)
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -663,7 +667,7 @@ fun linkCheck(u: String): Result {
                     leading = Icons.Rounded.Mic
                 ) { h.toggleListen() }
                 if (!modelReady) {
-                    Text("Cài mô hình Vosk trước khi bắt đầu nghe cuộc gọi.", color = C.Warn, fontSize = 10.5.sp)
+                    Text("Cài mô hình Whisper trước khi bắt đầu nghe cuộc gọi.", color = C.Warn, fontSize = 10.5.sp)
                 }
             }
             if (autoEnabled) {
