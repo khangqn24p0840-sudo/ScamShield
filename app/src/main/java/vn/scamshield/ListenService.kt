@@ -425,9 +425,9 @@ class ListenService : Service() {
     }
 
     /**
-     * Load Sherpa once, then keep microphone capture and native inference on separate
-     * threads. The free Android AAR exposes file-based transcription, so audio is grouped
-     * into 4-second PCM/WAV chunks before it enters the shared ScamDetector pipeline.
+     * Load the offline Sherpa-ONNX recognizer once. Microphone capture stays on its own
+     * thread; Float PCM is decoded from short overlapping windows and sent into the
+     * shared ScamDetector pipeline.
      */
     private fun startRecognition() {
         if (!SherpaModelManager.isSupportedDevice()) {
@@ -590,8 +590,8 @@ class ListenService : Service() {
                             )
                             break
                         }
-                        // Keep one second from the previous chunk so words at boundaries
-                        // remain understandable. The transcript merger removes duplicated words.
+                        // Keep a 0.5-second overlap from the previous chunk so words at
+                        // boundaries remain understandable. The transcript merger removes duplicates.
                         chunk = ShortArray(SHERPA_CHUNK_SAMPLES)
                         System.arraycopy(
                             completedChunk,
@@ -601,7 +601,7 @@ class ListenService : Service() {
                             SHERPA_OVERLAP_SAMPLES
                         )
                         samplesInChunk = SHERPA_OVERLAP_SAMPLES
-                        Log.i(TAG, "Sherpa captured an 4-second audio chunk with 0.5s overlap; queued=" + queue.size)
+                        Log.i(TAG, "Sherpa captured a 4-second audio chunk with 0.5s overlap; queued=" + queue.size)
                     }
                 } else if (samples < 0) {
                     if (isCurrentCapture(generation, record)) {
@@ -726,7 +726,7 @@ class ListenService : Service() {
                     val result = recognizer.getResult(stream)
                     processedChunks += 1
                     val rtfTenths = inferenceMs * 10L / audioDurationMs
-                    val rtfLabel = rtfTenths / 10L + "." + rtfTenths % 10L + "x"
+                    val rtfLabel = "${rtfTenths / 10L}.${rtfTenths % 10L}x"
                     Log.i(TAG, "Sherpa-ONNX chunk #" + chunkIndex + ": inference=" + inferenceMs +
                         "ms, audio=" + audioDurationMs + "ms, RTF=" + rtfLabel +
                         ", threads=" + SHERPA_THREAD_COUNT + ", " + result.text.length +
@@ -787,7 +787,6 @@ class ListenService : Service() {
     }
 
     /**
-     * Merge exact word overlap    /**
      * Merge exact word overlap between adjacent Sherpa chunks so boundary audio can be
      * transcribed twice without duplicating the same words in the conversation context.
      */
