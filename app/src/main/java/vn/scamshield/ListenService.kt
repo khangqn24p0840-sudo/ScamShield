@@ -745,14 +745,14 @@ class ListenService : Service() {
             )
             updateForegroundNotification(
                 if (notificationShown) {
-                    "Đã phát cảnh báo cuộc gọi: SCORE/100. ${if (result.live == 2) "Nguy cơ cao." else "Cần xác minh."}."
+                    "Đã phát cảnh báo cuộc gọi: ${result.score}/100. ${if (result.live == 2) "Nguy cơ cao." else "Cần xác minh."}."
                 } else {
-                    "Đã phát hiện dấu hiệu đáng ngờ (SCORE/100); cảnh báo hệ thống có thể đã được gộp do trùng lặp."
+                    "Đã phát hiện dấu hiệu đáng ngờ (${result.score}/100); cảnh báo hệ thống có thể đã được gộp do trùng lặp."
                 }
             )
         } else if (!partial) {
             updateForegroundNotification(
-                "Đã phân tích lời nói (LEN ký tự): SCORE/100. Chưa đủ ngưỡng cảnh báo."
+                "Đã phân tích lời nói (${recognized.length} ký tự): ${result.score}/100. Chưa đủ ngưỡng cảnh báo."
             )
         }
     }
