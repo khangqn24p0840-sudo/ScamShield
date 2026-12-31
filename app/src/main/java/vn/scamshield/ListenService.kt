@@ -645,6 +645,18 @@ class ListenService : Service() {
     }
 
     /**
+     * Keep diagnostics useful without writing URLs, email addresses, or long number sequences
+     * into Android logs. The recognized speech itself is never persisted in app history.
+     */
+    private fun diagnosticTranscriptPreview(text: String): String =
+        text
+            .replace(Regex("""https?://\S+|www\.\S+""", RegexOption.IGNORE_CASE), "[link]")
+            .replace(Regex("""[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}""", RegexOption.IGNORE_CASE), "[email]")
+            .replace(Regex("""(?<!\d)\d{4,}(?!\d)"""), "[dãy số]")
+            .replace(Regex("\\s+"), " ")
+            .take(180)
+
+    /**
      * Reuse the same conversation-level text analyzer as the message-analysis screen.
      * Partial Vosk hypotheses are throttled; finalized speech segments are accumulated and
      * optionally queued for the separately opted-in AI server.
@@ -676,30 +688,71 @@ class ListenService : Service() {
         }
 
         // This is the exact analyzer used by the "Phân tích tin nhắn" conversation flow.
-        val result = ScamDetector.analyzeConversation(fullText)
+        // Isolate analyzer failures so one bad hypothesis cannot terminate microphone capture.
+        val result = try {
+            ScamDetector.analyzeConversation(fullText)
+        } catch (error: Throwable) {
+            Log.e(TAG, "On-device analysis failed for a Vosk hypothesis", error)
+            if (!partial) {
+                updateForegroundNotification("Vosk đã nhận dạng lời nói nhưng ScamShield gặp lỗi khi phân tích. Hãy xem nhật ký ứng dụng.")
+            }
+            return
+        }
+
+        // Diagnostic only: redact URLs and long digit sequences; never save spoken content in history.
+        if (!partial) {
+            Log.i(
+                TAG,
+                "Vosk final transcript (${recognized.length} chars): ${diagnosticTranscriptPreview(recognized)}"
+            )
+        }
+        Log.i(
+            TAG,
+            "On-device call analysis: score=${result.score}, live=${result.live}, " +
+                "previousBest=$bestRiskLevel, reasons=${result.reasons.joinToString(" | ").take(500)}"
+        )
+
         if (result.live >= 1 && result.live > bestRiskLevel) {
             bestRiskLevel = result.live
-            Alerter.fire(this, result.live)
             val title = if (result.live == 2) {
                 "🚨 CẢNH BÁO: cuộc gọi có dấu hiệu LỪA ĐẢO"
             } else {
                 "⚠️ Cuộc gọi đáng ngờ"
             }
-            Notifier.show(
-                this,
-                title,
-                result.reasons.joinToString(", ") +
-                    ". Hãy dừng trao đổi, xác minh qua kênh chính thức và không cung cấp mã xác thực hoặc chuyển tiền.",
-                feedbackEventId = AppChatMonitor.newEventId(),
-                feedbackCategory = result.reasons.take(3).joinToString("|").ifBlank { "LIVE_CALL_TEXT" },
-                feedbackConfidence = if (result.live >= 2) "HIGH" else "MEDIUM",
-                learningText = fullText
-            )
+            // A failure in the vibration/overlay path must not prevent the notification.
+            runCatching { Alerter.fire(this, result.live) }
+                .onFailure { Log.e(TAG, "Could not show call overlay/vibration alert", it) }
+            val notificationShown = runCatching {
+                Notifier.show(
+                    this,
+                    title,
+                    result.reasons.joinToString(", ") +
+                        ". Hãy dừng trao đổi, xác minh qua kênh chính thức và không cung cấp mã xác thực hoặc chuyển tiền.",
+                    feedbackEventId = AppChatMonitor.newEventId(),
+                    feedbackCategory = result.reasons.take(3).joinToString("|").ifBlank { "LIVE_CALL_TEXT" },
+                    feedbackConfidence = if (result.live >= 2) "HIGH" else "MEDIUM",
+                    learningText = fullText,
+                    alertLevel = result.live
+                )
+            }.onFailure { Log.e(TAG, "Could not post call-risk notification", it) }
+                .getOrDefault(false)
+
             Store.log(
                 this,
                 if (result.live == 2) 2 else 1,
                 "Cuộc gọi đang diễn ra",
                 result.reasons.joinToString(", ")
+            )
+            updateForegroundNotification(
+                if (notificationShown) {
+                    "Đã phát cảnh báo cuộc gọi: SCORE/100. ${if (result.live == 2) "Nguy cơ cao." else "Cần xác minh."}."
+                } else {
+                    "Đã phát hiện dấu hiệu đáng ngờ (SCORE/100); cảnh báo hệ thống có thể đã được gộp do trùng lặp."
+                }
+            )
+        } else if (!partial) {
+            updateForegroundNotification(
+                "Đã phân tích lời nói (LEN ký tự): SCORE/100. Chưa đủ ngưỡng cảnh báo."
             )
         }
     }
