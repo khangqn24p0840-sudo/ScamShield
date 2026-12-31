@@ -516,7 +516,7 @@ fun linkCheck(u: String): Result {
     var cloudAiEnabled by remember(c) { mutableStateOf(ListenService.isCloudAiEnabled(c)) }
     val modelSupported = remember(c) { WhisperModelManager.isSupportedDevice() }
     var modelReady by remember(c) { mutableStateOf(modelSupported && WhisperModelManager.isInstalled(c)) }
-    var modelDownloading by remember { mutableStateOf(VoskModelManager.isDownloading()) }
+    var modelDownloading by remember { mutableStateOf(WhisperModelManager.isDownloading()) }
     var modelProgress by remember { mutableFloatStateOf(0f) }
     var modelStatus by remember { mutableStateOf("") }
     LaunchedEffect(Unit) {
@@ -574,7 +574,7 @@ fun linkCheck(u: String): Result {
                         onProgress = { progress, status ->
                             modelProgress = progress / 100f
                             modelStatus = status
-                            modelDownloading = VoskModelManager.isDownloading()
+                            modelDownloading = WhisperModelManager.isDownloading()
                         },
                         onComplete = { success, error ->
                             modelDownloading = false
@@ -666,7 +666,7 @@ fun linkCheck(u: String): Result {
                     enabled = modelReady && !modelDownloading,
                     leading = Icons.Rounded.Mic
                 ) { h.toggleListen() }
-                if (!modelReady) {
+                if (!modelReady && modelSupported) {
                     Text("Cài mô hình Whisper trước khi bắt đầu nghe cuộc gọi.", color = C.Warn, fontSize = 10.5.sp)
                 }
             }
