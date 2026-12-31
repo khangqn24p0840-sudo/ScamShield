@@ -6,8 +6,8 @@ android {
         applicationId = "vn.scamshield"
         minSdk = 24
         targetSdk = 34
-        versionCode = 29
-        versionName = "4.24"
+        versionCode = 30
+        versionName = "4.25"
 
         // Android phones/tablets use ARM; do not package emulator-only x86 native libraries.
         ndk {

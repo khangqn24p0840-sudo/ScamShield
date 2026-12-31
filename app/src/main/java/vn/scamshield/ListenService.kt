@@ -60,7 +60,12 @@ class ListenService : Service() {
         private const val WHISPER_MIN_FINAL_SAMPLES = WHISPER_SAMPLE_RATE * 3 / 2
         private const val WHISPER_OVERLAP_SAMPLES = WHISPER_SAMPLE_RATE
         private const val WHISPER_QUEUE_CAPACITY = 2
-        private const val WHISPER_THREAD_COUNT = 2
+        // Use up to four available CPU cores. The Tab A has a quad-core CPU; the
+        // runtime cap keeps this bounded on other devices.
+        private val WHISPER_THREAD_COUNT = Runtime.getRuntime().availableProcessors().coerceIn(2, 4)
+        // Deliberately conservative: skip only chunks that are almost digitally silent.
+        private const val WHISPER_SILENCE_MEAN_ABS_THRESHOLD = 90L
+        private const val WHISPER_SILENCE_PEAK_THRESHOLD = 600
 
         private const val ACTION_MANUAL_START = "vn.scamshield.action.MANUAL_LISTEN_START"
         private const val ACTION_AUTO_ARM = "vn.scamshield.action.AUTO_LISTEN_ARM"
@@ -502,6 +507,12 @@ class ListenService : Service() {
                     return@Thread
                 }
 
+                Log.i(
+                    TAG,
+                    "Whisper performance config: threads=$WHISPER_THREAD_COUNT, " +
+                        "chunkSeconds=${WHISPER_CHUNK_SAMPLES / WHISPER_SAMPLE_RATE}, " +
+                        "nearSilenceGate=meanAbs<$WHISPER_SILENCE_MEAN_ABS_THRESHOLD && peak<$WHISPER_SILENCE_PEAK_THRESHOLD"
+                )
                 updateForegroundNotification(
                     "Whisper đang nghe micro. Âm thanh được phân tích theo từng đoạn khoảng 8 giây."
                 )
@@ -580,7 +591,9 @@ class ListenService : Service() {
                     samplesInChunk += samples
                     if (samplesInChunk == chunk.size) {
                         val completedChunk = chunk
-                        if (!queue.offer(completedChunk)) {
+                        if (isNearSilence(completedChunk)) {
+                            Log.i(TAG, "Skipped near-silent Whisper chunk (${completedChunk.size} samples)")
+                        } else if (!queue.offer(completedChunk)) {
                             pendingChunk = completedChunk
                             samplesInChunk = 0
                             overloaded = true
@@ -628,10 +641,21 @@ class ListenService : Service() {
 
             // Preserve a complete chunk that could not be queued, then transcribe any
             // useful final tail (at least 1.5 seconds) before the worker receives EOS.
-            pendingChunk?.let { enqueueWhisperChunk(queue, it) }
+            pendingChunk?.let { pending ->
+                if (isNearSilence(pending)) {
+                    Log.i(TAG, "Skipped near-silent pending Whisper chunk (${pending.size} samples)")
+                } else {
+                    enqueueWhisperChunk(queue, pending)
+                }
+            }
             if (samplesInChunk >= WHISPER_MIN_FINAL_SAMPLES) {
-                enqueueWhisperChunk(queue, chunk.copyOf(samplesInChunk))
-                Log.i(TAG, "Whisper queued final partial chunk (${samplesInChunk} samples)")
+                val finalChunk = chunk.copyOf(samplesInChunk)
+                if (isNearSilence(finalChunk)) {
+                    Log.i(TAG, "Skipped near-silent final Whisper chunk (${finalChunk.size} samples)")
+                } else {
+                    enqueueWhisperChunk(queue, finalChunk)
+                    Log.i(TAG, "Whisper queued final partial chunk (${samplesInChunk} samples)")
+                }
             }
             enqueueWhisperChunk(queue, ShortArray(0))
 
@@ -658,6 +682,24 @@ class ListenService : Service() {
                 updateForegroundNotification(status)
             }
         }
+    }
+
+    /**
+     * Very low-cost near-silence gate based on mean absolute PCM amplitude and peak.
+     * It drops only near-digital-silence; an audible speech peak keeps the chunk.
+     */
+    private fun isNearSilence(samples: ShortArray): Boolean {
+        if (samples.isEmpty()) return true
+        var absoluteSum = 0L
+        var peak = 0
+        for (sample in samples) {
+            val amplitude = kotlin.math.abs(sample.toInt())
+            absoluteSum += amplitude.toLong()
+            if (amplitude > peak) peak = amplitude
+        }
+        val meanAbsoluteAmplitude = absoluteSum / samples.size
+        return meanAbsoluteAmplitude < WHISPER_SILENCE_MEAN_ABS_THRESHOLD &&
+            peak < WHISPER_SILENCE_PEAK_THRESHOLD
     }
 
     private fun enqueueWhisperChunk(queue: ArrayBlockingQueue<ShortArray>, chunk: ShortArray) {
@@ -703,9 +745,16 @@ class ListenService : Service() {
                         )
                     }
                     processedChunks += 1
+                    val audioDurationMs = maxOf(
+                        1L,
+                        samples.size.toLong() * 1_000L / WHISPER_SAMPLE_RATE
+                    )
+                    val rtfTenths = result.processingTimeMs.toLong() * 10L / audioDurationMs
+                    val rtfLabel = "${rtfTenths / 10L}.${rtfTenths % 10L}x"
                     Log.i(
                         TAG,
-                        "Whisper chunk #${chunkIndex}: ${result.processingTimeMs}ms, " +
+                        "Whisper chunk #${chunkIndex}: inference=${result.processingTimeMs}ms, " +
+                            "audio=${audioDurationMs}ms, RTF=${rtfLabel}, threads=${WHISPER_THREAD_COUNT}, " +
                             "${result.text.length} chars, transcript=${diagnosticTranscriptPreview(result.text)}"
                     )
                     if (result.text.isNotBlank()) {
