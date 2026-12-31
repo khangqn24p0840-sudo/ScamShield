@@ -8,6 +8,8 @@ import java.io.BufferedOutputStream
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.concurrent.Executors
@@ -21,6 +23,7 @@ object WhisperModelManager {
     private const val MODEL_FILE_NAME = "ggml-tiny.bin"
     private const val MODEL_URL =
         "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-tiny.bin?download=true"
+    private const val GGML_FILE_MAGIC = 0x67676d6c
     private const val MAX_MODEL_BYTES = 100L * 1024L * 1024L
     private const val MIN_MODEL_BYTES = 50L * 1024L * 1024L
 
@@ -39,12 +42,7 @@ object WhisperModelManager {
     fun isInstalled(context: Context): Boolean {
         val file = modelFile(context)
         if (!file.isFile || file.length() !in MIN_MODEL_BYTES..MAX_MODEL_BYTES) return false
-        return runCatching {
-            file.inputStream().use { input ->
-                val header = ByteArray(4)
-                input.read(header) == 4 && String(header, Charsets.US_ASCII) == "ggml"
-            }
-        }.getOrDefault(false)
+        return hasGgmlMagic(file)
     }
 
     fun isDownloading(): Boolean = installing.get()
@@ -129,12 +127,14 @@ object WhisperModelManager {
                 if (partial.length() < MIN_MODEL_BYTES) {
                     throw IOException("Tệp Whisper tải về quá nhỏ hoặc bị gián đoạn.")
                 }
-                val hasExpectedHeader = partial.inputStream().use { input ->
-                    val header = ByteArray(4)
-                    input.read(header) == 4 && String(header, Charsets.US_ASCII) == "ggml"
+                if (expectedLength > 0L && downloaded != expectedLength) {
+                    throw IOException("Tệp Whisper tải chưa đủ dung lượng, vui lòng tải lại.")
                 }
-                if (!hasExpectedHeader) {
-                    throw IOException("Tệp tải về không phải mô hình Whisper ggml hợp lệ.")
+                if (!hasGgmlMagic(partial)) {
+                    throw IOException(
+                        "Tệp tải về không phải mô hình Whisper GGML hợp lệ. " +
+                            "Có thể máy chủ đã trả về trang HTML thay vì dữ liệu mô hình."
+                    )
                 }
 
                 if (destination.exists() && !destination.delete()) {
@@ -168,6 +168,19 @@ object WhisperModelManager {
             }
         }
     }
+
+    /**
+     * whisper.cpp writes GGML_FILE_MAGIC (0x67676d6c) as a little-endian
+     * 32-bit integer. Its four bytes on disk are therefore "lmgg", not the
+     * printable string "ggml".
+     */
+    private fun hasGgmlMagic(file: File): Boolean = runCatching {
+        file.inputStream().use { input ->
+            val header = ByteArray(4)
+            input.read(header) == 4 &&
+                ByteBuffer.wrap(header).order(ByteOrder.LITTLE_ENDIAN).getInt() == GGML_FILE_MAGIC
+        }
+    }.getOrDefault(false)
 
     private fun postProgress(callback: (Int, String) -> Unit, progress: Int, message: String) {
         mainHandler.post { callback(progress, message) }
