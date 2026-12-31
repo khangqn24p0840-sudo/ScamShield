@@ -7,11 +7,13 @@
 - Runtime license: Apache License 2.0 (see the upstream project).
 
 ## Vietnamese Zipformer model
-- Model: Zipformer-30M-RNNT-6000h (Vietnamese), INT8 ONNX package
-- Original model repository: https://huggingface.co/hynt/Zipformer-30M-RNNT-6000h
-- Model creator: hynt
-- Sherpa-ONNX distribution archive: `sherpa-onnx-zipformer-vi-30M-int8-2026-02-09.tar.bz2`
-- The original model repository lists the license as Creative Commons Attribution-NonCommercial-NoDerivatives 4.0 International (CC BY-NC-ND 4.0).
+- Model: sherpa-onnx-zipformer-vi-int8-2025-04-20 (Vietnamese), INT8 ONNX package
+- Original model repository: https://huggingface.co/zzasdf/viet_iter3_pseudo_label
+- Model source/maintainer account: zzasdf
+- Sherpa-ONNX distribution archive: `sherpa-onnx-zipformer-vi-int8-2025-04-20.tar.bz2`
+- The original Hugging Face repository declares Apache License 2.0 in its model metadata.
+- Sherpa-ONNX documents this model as trained on approximately 70,000 hours of Vietnamese speech data.
+- The INT8 archive is approximately 60.2 MB to download and approximately 74 MB after extraction; the encoder is approximately 68 MB.
 - This application downloads the upstream archive at first use; model weights are not bundled in the APK.
 
-The model license is non-commercial and no-derivatives. Review its terms and retain attribution before any redistribution or use outside a non-commercial educational/demo context.
+Retain the upstream attribution and Apache License 2.0 notice when redistributing or modifying this application. Refer to the original model repository and Sherpa-ONNX model documentation for the current terms and model details.
