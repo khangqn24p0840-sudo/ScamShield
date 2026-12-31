@@ -25,13 +25,11 @@ import android.telephony.TelephonyManager
 import android.util.Log
 import org.json.JSONArray
 import org.json.JSONObject
-import dev.ffmpegkit.whisper.Whisper
-import dev.ffmpegkit.whisper.WhisperConfig
-import dev.ffmpegkit.whisper.WhisperModel
-import kotlinx.coroutines.runBlocking
-import java.io.BufferedOutputStream
-import java.io.File
-import java.io.FileOutputStream
+import com.k2fsa.sherpa.onnx.FeatureConfig
+import com.k2fsa.sherpa.onnx.OfflineModelConfig
+import com.k2fsa.sherpa.onnx.OfflineRecognizer
+import com.k2fsa.sherpa.onnx.OfflineRecognizerConfig
+import com.k2fsa.sherpa.onnx.OfflineTransducerModelConfig
 import java.io.IOException
 import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.Executor
@@ -42,7 +40,7 @@ import androidx.core.content.ContextCompat
  *
  * Dịch vụ microphone được khởi chạy khi Activity còn hiển thị để tuân thủ
  * giới hạn while-in-use trên Android mới. Khi chờ cuộc gọi, dịch vụ không mở
- * mô hình Whisper và không thu âm. Chỉ khi cuộc gọi chuyển sang OFFHOOK mới nghe.
+ * mô hình Sherpa và không thu âm. Chỉ khi cuộc gọi chuyển sang OFFHOOK mới nghe.
  *
  * Âm thanh đầu bên kia chỉ có thể được nhận qua micro khi người dùng bật loa ngoài;
  * ứng dụng thông thường không được đọc trực tiếp luồng âm thanh cuộc gọi hệ thống.
@@ -55,17 +53,17 @@ class ListenService : Service() {
         private const val KEY_CALL_AI_ENABLED = "call_ai_server_enabled"
         private const val CHANNEL_ID = "listen"
         private const val NOTIFICATION_ID = 7
-        private const val WHISPER_SAMPLE_RATE = 16_000
-        private const val WHISPER_CHUNK_SAMPLES = WHISPER_SAMPLE_RATE * 8
-        private const val WHISPER_MIN_FINAL_SAMPLES = WHISPER_SAMPLE_RATE * 3 / 2
-        private const val WHISPER_OVERLAP_SAMPLES = WHISPER_SAMPLE_RATE
-        private const val WHISPER_QUEUE_CAPACITY = 2
+        private const val SHERPA_SAMPLE_RATE = 16_000
+        private const val SHERPA_CHUNK_SAMPLES = SHERPA_SAMPLE_RATE * 4
+        private const val SHERPA_MIN_FINAL_SAMPLES = SHERPA_SAMPLE_RATE * 3 / 2
+        private const val SHERPA_OVERLAP_SAMPLES = SHERPA_SAMPLE_RATE / 2
+        private const val SHERPA_QUEUE_CAPACITY = 2
         // Use up to four available CPU cores. The Tab A has a quad-core CPU; the
         // runtime cap keeps this bounded on other devices.
-        private val WHISPER_THREAD_COUNT = Runtime.getRuntime().availableProcessors().coerceIn(2, 4)
+        private val SHERPA_THREAD_COUNT = Runtime.getRuntime().availableProcessors().coerceIn(2, 4)
         // Deliberately conservative: skip only chunks that are almost digitally silent.
-        private const val WHISPER_SILENCE_MEAN_ABS_THRESHOLD = 90L
-        private const val WHISPER_SILENCE_PEAK_THRESHOLD = 600
+        private const val SHERPA_SILENCE_MEAN_ABS_THRESHOLD = 90L
+        private const val SHERPA_SILENCE_PEAK_THRESHOLD = 600
 
         private const val ACTION_MANUAL_START = "vn.scamshield.action.MANUAL_LISTEN_START"
         private const val ACTION_AUTO_ARM = "vn.scamshield.action.AUTO_LISTEN_ARM"
@@ -111,12 +109,12 @@ class ListenService : Service() {
 
     private val handler = Handler(Looper.getMainLooper())
     private val recognitionLock = Any()
-    private var whisperModel: WhisperModel? = null
-    private var whisperAudioRecord: AudioRecord? = null
+    private var sherpaRecognizer: OfflineRecognizer? = null
+    private var sherpaAudioRecord: AudioRecord? = null
     private var audioRecordingCallback: AudioManager.AudioRecordingCallback? = null
-    private var whisperCaptureThread: Thread? = null
-    private var whisperWorkerThread: Thread? = null
-    private var whisperQueue: ArrayBlockingQueue<ShortArray>? = null
+    private var sherpaCaptureThread: Thread? = null
+    private var sherpaWorkerThread: Thread? = null
+    private var sherpaQueue: ArrayBlockingQueue<ShortArray>? = null
     @Volatile private var audioInputSilenced: Boolean? = null
     @Volatile private var speechRecognizedSinceStart = false
 
@@ -188,7 +186,7 @@ class ListenService : Service() {
                 speechRecognizedSinceStart = false
                 audioInputSilenced = null
                 resetCallAiState()
-                startAsForeground("Đang nghe thủ công bằng Whisper offline. Hãy bật loa ngoài để nhận lời thoại phía bên kia.")
+                startAsForeground("Đang nghe thủ công bằng Sherpa offline. Hãy bật loa ngoài để nhận lời thoại phía bên kia.")
                 startRecognition()
                 return START_NOT_STICKY
             }
@@ -368,23 +366,23 @@ class ListenService : Service() {
      * Build a 16 kHz mono microphone recorder. Android may silence this input while
      * another calling app owns the microphone; the recording callback reports that state.
      */
-    private fun createWhisperAudioRecord(): AudioRecord {
+    private fun createSherpaAudioRecord(): AudioRecord {
         val channel = AudioFormat.CHANNEL_IN_MONO
         val encoding = AudioFormat.ENCODING_PCM_16BIT
-        val minBufferBytes = AudioRecord.getMinBufferSize(WHISPER_SAMPLE_RATE, channel, encoding)
+        val minBufferBytes = AudioRecord.getMinBufferSize(SHERPA_SAMPLE_RATE, channel, encoding)
         if (minBufferBytes <= 0) {
-            throw IllegalStateException("Thiết bị không hỗ trợ đầu vào micro 16 kHz cho Whisper.")
+            throw IllegalStateException("Thiết bị không hỗ trợ đầu vào micro 16 kHz cho Sherpa.")
         }
 
         val format = AudioFormat.Builder()
             .setEncoding(encoding)
-            .setSampleRate(WHISPER_SAMPLE_RATE)
+            .setSampleRate(SHERPA_SAMPLE_RATE)
             .setChannelMask(channel)
             .build()
         val record = AudioRecord.Builder()
             .setAudioSource(MediaRecorder.AudioSource.VOICE_RECOGNITION)
             .setAudioFormat(format)
-            .setBufferSizeInBytes(maxOf(minBufferBytes, WHISPER_SAMPLE_RATE * 2 / 2))
+            .setBufferSizeInBytes(maxOf(minBufferBytes, SHERPA_SAMPLE_RATE * 2 / 2))
             .build()
 
         if (record.state != AudioRecord.STATE_INITIALIZED) {
@@ -417,35 +415,29 @@ class ListenService : Service() {
         audioInputSilenced = silenced
 
         if (silenced) {
-            val message = "Android đang tạm tắt đầu vào micro của ScamShield vì ứng dụng gọi đang ưu tiên micro. Whisper không nhận được âm thanh trong lúc này."
+            val message = "Android đang tạm tắt đầu vào micro của ScamShield vì ứng dụng gọi đang ưu tiên micro. Sherpa-ONNX không nhận được âm thanh trong lúc này."
             updateForegroundNotification(message)
             Log.w(TAG, "AudioRecord input is silenced by Android capture policy")
         } else {
-            updateForegroundNotification("Micro đã cấp âm thanh cho Whisper. Đang thu đoạn âm thanh để nhận dạng tiếng Việt offline.")
+            updateForegroundNotification("Micro đã cấp âm thanh cho Sherpa. Đang thu đoạn âm thanh để nhận dạng tiếng Việt offline.")
             Log.i(TAG, "AudioRecord input is no longer silenced")
         }
     }
 
     /**
-     * Load Whisper once, then keep microphone capture and native inference on separate
+     * Load Sherpa once, then keep microphone capture and native inference on separate
      * threads. The free Android AAR exposes file-based transcription, so audio is grouped
-     * into 8-second PCM/WAV chunks before it enters the shared ScamDetector pipeline.
+     * into 4-second PCM/WAV chunks before it enters the shared ScamDetector pipeline.
      */
     private fun startRecognition() {
-        if (!WhisperModelManager.isSupportedDevice()) {
-            updateForegroundNotification("Bản Whisper thử nghiệm yêu cầu thiết bị arm64-v8a. Chưa thể bắt đầu nghe.")
+        if (!SherpaModelManager.isSupportedDevice()) {
+            updateForegroundNotification("Bản Sherpa-ONNX này yêu cầu thiết bị arm64-v8a. Chưa thể bắt đầu nghe.")
             return
         }
-        if (!WhisperModelManager.isInstalled(this)) {
-            updateForegroundNotification(
-                "Chưa cài mô hình Whisper tiny. Hãy mở ScamShield và tải mô hình một lần trước khi nghe."
-            )
-            Store.log(
-                this,
-                1,
-                "Chưa có mô hình nhận dạng Whisper",
-                "Cần tải mô hình Whisper tiny một lần; sau khi cài, nhận dạng tiếng Việt chạy offline."
-            )
+        if (!SherpaModelManager.isInstalled(this)) {
+            updateForegroundNotification("Chưa cài mô hình Zipformer tiếng Việt. Hãy tải mô hình một lần trước khi nghe.")
+            Store.log(this, 1, "Chưa có mô hình nhận dạng Sherpa-ONNX",
+                "Cần tải Zipformer tiếng Việt INT8 một lần; sau khi cài, nhận dạng chạy offline.")
             return
         }
 
@@ -456,66 +448,66 @@ class ListenService : Service() {
             recognitionStarting = true
             generation = ++recognitionGeneration
         }
-        updateForegroundNotification("Đang nạp mô hình Whisper tiny tiếng Việt offline…")
+        updateForegroundNotification("Đang nạp Sherpa-ONNX Zipformer tiếng Việt INT8…")
 
         Thread({
-            var createdModel: WhisperModel? = null
+            var createdRecognizer: OfflineRecognizer? = null
             var createdAudioRecord: AudioRecord? = null
             var createdAudioCallback: AudioManager.AudioRecordingCallback? = null
             try {
-                val loadedModel = runBlocking {
-                    Whisper.loadModel(this@ListenService, WhisperModelManager.modelFile(this@ListenService).absolutePath)
-                }
-                createdModel = loadedModel
-                val loadedAudioRecord = createWhisperAudioRecord()
+                val loadedRecognizer = OfflineRecognizer(
+                    config = OfflineRecognizerConfig(
+                        featConfig = FeatureConfig(sampleRate = SHERPA_SAMPLE_RATE, featureDim = 80),
+                        modelConfig = OfflineModelConfig(
+                            transducer = OfflineTransducerModelConfig(
+                                encoder = SherpaModelManager.encoderFile(this@ListenService).absolutePath,
+                                decoder = SherpaModelManager.decoderFile(this@ListenService).absolutePath,
+                                joiner = SherpaModelManager.joinerFile(this@ListenService).absolutePath
+                            ),
+                            tokens = SherpaModelManager.tokensFile(this@ListenService).absolutePath,
+                            numThreads = SHERPA_THREAD_COUNT,
+                            provider = "cpu"
+                        )
+                    )
+                )
+                createdRecognizer = loadedRecognizer
+                val loadedAudioRecord = createSherpaAudioRecord()
                 createdAudioRecord = loadedAudioRecord
                 val loadedAudioCallback = registerAudioRecordingCallback(loadedAudioRecord)
                 createdAudioCallback = loadedAudioCallback
-                val queue = ArrayBlockingQueue<ShortArray>(WHISPER_QUEUE_CAPACITY)
+                val queue = ArrayBlockingQueue<ShortArray>(SHERPA_QUEUE_CAPACITY)
 
                 val workerThread = Thread({
-                    transcribeWhisperQueue(generation, loadedModel, queue)
-                }, "ScamShield-WhisperInfer")
+                    transcribeSherpaQueue(generation, loadedRecognizer, queue)
+                }, "ScamShield-SherpaInfer")
                 val captureThread = Thread({
-                    captureWhisperAudio(
-                        generation,
-                        loadedAudioRecord,
-                        loadedAudioCallback,
-                        queue
-                    )
-                }, "ScamShield-WhisperAudio")
+                    captureSherpaAudio(generation, loadedAudioRecord, loadedAudioCallback, queue)
+                }, "ScamShield-SherpaAudio")
 
                 val accepted = synchronized(recognitionLock) {
                     if (generation == recognitionGeneration && running) {
-                        whisperModel = loadedModel
-                        whisperAudioRecord = loadedAudioRecord
+                        sherpaRecognizer = loadedRecognizer
+                        sherpaAudioRecord = loadedAudioRecord
                         audioRecordingCallback = loadedAudioCallback
-                        whisperCaptureThread = captureThread
-                        whisperWorkerThread = workerThread
-                        whisperQueue = queue
+                        sherpaCaptureThread = captureThread
+                        sherpaWorkerThread = workerThread
+                        sherpaQueue = queue
                         audioInputSilenced = null
                         speechRecognizedSinceStart = false
                         recognitionStarting = false
                         true
-                    } else {
-                        false
-                    }
+                    } else false
                 }
 
                 if (!accepted) {
-                    releaseWhisperLoadResources(loadedModel, loadedAudioRecord, loadedAudioCallback)
+                    releaseSherpaLoadResources(loadedRecognizer, loadedAudioRecord, loadedAudioCallback)
                     return@Thread
                 }
 
-                Log.i(
-                    TAG,
-                    "Whisper performance config: threads=$WHISPER_THREAD_COUNT, " +
-                        "chunkSeconds=${WHISPER_CHUNK_SAMPLES / WHISPER_SAMPLE_RATE}, " +
-                        "nearSilenceGate=meanAbs<$WHISPER_SILENCE_MEAN_ABS_THRESHOLD && peak<$WHISPER_SILENCE_PEAK_THRESHOLD"
-                )
-                updateForegroundNotification(
-                    "Whisper đang nghe micro. Âm thanh được phân tích theo từng đoạn khoảng 8 giây."
-                )
+                Log.i(TAG, "Sherpa-ONNX performance config: threads=" + SHERPA_THREAD_COUNT +
+                    ", chunkSeconds=" + (SHERPA_CHUNK_SAMPLES / SHERPA_SAMPLE_RATE) +
+                    ", overlapMs=500, model=Zipformer-30M-INT8, decode=offline-greedy")
+                updateForegroundNotification("Sherpa-ONNX đang nghe micro. Nhận dạng tiếng Việt theo từng đoạn 4 giây.")
                 workerThread.start()
                 captureThread.start()
             } catch (error: Throwable) {
@@ -523,26 +515,21 @@ class ListenService : Service() {
                     if (generation == recognitionGeneration) {
                         recognitionStarting = false
                         running = false
-                        whisperModel = null
-                        whisperAudioRecord = null
+                        sherpaRecognizer = null
+                        sherpaAudioRecord = null
                         audioRecordingCallback = null
-                        whisperCaptureThread = null
-                        whisperWorkerThread = null
-                        whisperQueue = null
+                        sherpaCaptureThread = null
+                        sherpaWorkerThread = null
+                        sherpaQueue = null
                     }
                 }
-                releaseWhisperLoadResources(createdModel, createdAudioRecord, createdAudioCallback)
-                Log.e(TAG, "Could not load Whisper or initialize microphone", error)
+                releaseSherpaLoadResources(createdRecognizer, createdAudioRecord, createdAudioCallback)
+                Log.e(TAG, "Could not load Sherpa-ONNX or initialize microphone", error)
                 val message = error.localizedMessage ?: error.javaClass.simpleName
-                updateForegroundNotification("Không khởi tạo được Whisper: " + message.take(100))
-                Store.log(
-                    this,
-                    1,
-                    "Không khởi tạo được Whisper",
-                    message.take(300)
-                )
+                updateForegroundNotification("Không khởi tạo được Sherpa-ONNX: " + message.take(100))
+                Store.log(this, 1, "Không khởi tạo được Sherpa-ONNX", message.take(300))
             }
-        }, "ScamShield-WhisperStart").apply {
+        }, "ScamShield-SherpaStart").apply {
             isDaemon = true
             start()
         }
@@ -552,17 +539,17 @@ class ListenService : Service() {
         synchronized(recognitionLock) {
             generation == recognitionGeneration &&
                 running &&
-                whisperAudioRecord === record
+                sherpaAudioRecord === record
         }
 
-    private fun captureWhisperAudio(
+    private fun captureSherpaAudio(
         generation: Int,
         record: AudioRecord,
         callback: AudioManager.AudioRecordingCallback?,
         queue: ArrayBlockingQueue<ShortArray>
     ) {
         var samplesInChunk = 0
-        var chunk = ShortArray(WHISPER_CHUNK_SAMPLES)
+        var chunk = ShortArray(SHERPA_CHUNK_SAMPLES)
         var pendingChunk: ShortArray? = null
         var overloaded = false
         var captureFailure: String? = null
@@ -580,10 +567,10 @@ class ListenService : Service() {
             }
             if (audioInputSilenced != true) {
                 updateForegroundNotification(
-                    "Đang thu âm cho Whisper. Mỗi đoạn khoảng 8 giây sẽ được nhận dạng offline."
+                    "Đang thu âm cho Sherpa. Mỗi đoạn khoảng 4 giây sẽ được nhận dạng offline."
                 )
             }
-            Log.i(TAG, "Whisper AudioRecord started; session=${record.audioSessionId}")
+            Log.i(TAG, "Sherpa AudioRecord started; session=${record.audioSessionId}")
 
             while (isCurrentCapture(generation, record) && !Thread.currentThread().isInterrupted) {
                 val samples = record.read(chunk, samplesInChunk, chunk.size - samplesInChunk)
@@ -592,29 +579,29 @@ class ListenService : Service() {
                     if (samplesInChunk == chunk.size) {
                         val completedChunk = chunk
                         if (isNearSilence(completedChunk)) {
-                            Log.i(TAG, "Skipped near-silent Whisper chunk (${completedChunk.size} samples)")
+                            Log.i(TAG, "Skipped near-silent Sherpa chunk (${completedChunk.size} samples)")
                         } else if (!queue.offer(completedChunk)) {
                             pendingChunk = completedChunk
                             samplesInChunk = 0
                             overloaded = true
-                            Log.w(TAG, "Whisper inference queue is full; stopping capture to avoid unbounded lag")
+                            Log.w(TAG, "Sherpa inference queue is full; stopping capture to avoid unbounded lag")
                             updateForegroundNotification(
-                                "Whisper đang xử lý chậm hơn tốc độ thu âm. ScamShield tạm dừng micro và hoàn tất các đoạn đã thu."
+                                "Sherpa-ONNX đang xử lý chậm hơn tốc độ thu âm. ScamShield tạm dừng micro và hoàn tất các đoạn đã thu."
                             )
                             break
                         }
                         // Keep one second from the previous chunk so words at boundaries
                         // remain understandable. The transcript merger removes duplicated words.
-                        chunk = ShortArray(WHISPER_CHUNK_SAMPLES)
+                        chunk = ShortArray(SHERPA_CHUNK_SAMPLES)
                         System.arraycopy(
                             completedChunk,
-                            completedChunk.size - WHISPER_OVERLAP_SAMPLES,
+                            completedChunk.size - SHERPA_OVERLAP_SAMPLES,
                             chunk,
                             0,
-                            WHISPER_OVERLAP_SAMPLES
+                            SHERPA_OVERLAP_SAMPLES
                         )
-                        samplesInChunk = WHISPER_OVERLAP_SAMPLES
-                        Log.i(TAG, "Whisper captured an 8-second audio chunk with 1s overlap; queued=" + queue.size)
+                        samplesInChunk = SHERPA_OVERLAP_SAMPLES
+                        Log.i(TAG, "Sherpa captured an 4-second audio chunk with 0.5s overlap; queued=" + queue.size)
                     }
                 } else if (samples < 0) {
                     if (isCurrentCapture(generation, record)) {
@@ -626,7 +613,7 @@ class ListenService : Service() {
         } catch (error: Throwable) {
             if (isCurrentCapture(generation, record)) {
                 captureFailure = error.localizedMessage ?: error.javaClass.simpleName
-                Log.e(TAG, "Whisper microphone capture failed", error)
+                Log.e(TAG, "Sherpa microphone capture failed", error)
                 Store.log(
                     this,
                     1,
@@ -643,28 +630,28 @@ class ListenService : Service() {
             // useful final tail (at least 1.5 seconds) before the worker receives EOS.
             pendingChunk?.let { pending ->
                 if (isNearSilence(pending)) {
-                    Log.i(TAG, "Skipped near-silent pending Whisper chunk (${pending.size} samples)")
+                    Log.i(TAG, "Skipped near-silent pending Sherpa chunk (${pending.size} samples)")
                 } else {
-                    enqueueWhisperChunk(queue, pending)
+                    enqueueSherpaChunk(queue, pending)
                 }
             }
-            if (samplesInChunk >= WHISPER_MIN_FINAL_SAMPLES) {
+            if (samplesInChunk >= SHERPA_MIN_FINAL_SAMPLES) {
                 val finalChunk = chunk.copyOf(samplesInChunk)
                 if (isNearSilence(finalChunk)) {
-                    Log.i(TAG, "Skipped near-silent final Whisper chunk (${finalChunk.size} samples)")
+                    Log.i(TAG, "Skipped near-silent final Sherpa chunk (${finalChunk.size} samples)")
                 } else {
-                    enqueueWhisperChunk(queue, finalChunk)
-                    Log.i(TAG, "Whisper queued final partial chunk (${samplesInChunk} samples)")
+                    enqueueSherpaChunk(queue, finalChunk)
+                    Log.i(TAG, "Sherpa queued final partial chunk (${samplesInChunk} samples)")
                 }
             }
-            enqueueWhisperChunk(queue, ShortArray(0))
+            enqueueSherpaChunk(queue, ShortArray(0))
 
-            releaseWhisperAudioRecord(record, callback)
+            releaseSherpaAudioRecord(record, callback)
             val wasCurrent = synchronized(recognitionLock) {
-                if (whisperAudioRecord === record && generation == recognitionGeneration) {
-                    whisperAudioRecord = null
+                if (sherpaAudioRecord === record && generation == recognitionGeneration) {
+                    sherpaAudioRecord = null
                     audioRecordingCallback = null
-                    whisperCaptureThread = null
+                    sherpaCaptureThread = null
                     running = false
                     audioInputSilenced = null
                     speechRecognizedSinceStart = false
@@ -675,9 +662,9 @@ class ListenService : Service() {
             }
             if (wasCurrent) {
                 val status = when {
-                    overloaded -> "Đã tạm dừng thu âm vì Whisper xử lý chậm. Đang hoàn tất phần âm thanh đã thu."
-                    captureFailure != null -> "Thu âm đã dừng: " + captureFailure.take(80) + ". Whisper đang hoàn tất."
-                    else -> "Đã dừng thu âm. Whisper đang xử lý nốt các đoạn đã ghi."
+                    overloaded -> "Đã tạm dừng thu âm vì Sherpa xử lý chậm. Đang hoàn tất phần âm thanh đã thu."
+                    captureFailure != null -> "Thu âm đã dừng: " + captureFailure.take(80) + ". Sherpa-ONNX đang hoàn tất."
+                    else -> "Đã dừng thu âm. Sherpa-ONNX đang xử lý nốt các đoạn đã ghi."
                 }
                 updateForegroundNotification(status)
             }
@@ -698,11 +685,11 @@ class ListenService : Service() {
             if (amplitude > peak) peak = amplitude
         }
         val meanAbsoluteAmplitude = absoluteSum / samples.size
-        return meanAbsoluteAmplitude < WHISPER_SILENCE_MEAN_ABS_THRESHOLD &&
-            peak < WHISPER_SILENCE_PEAK_THRESHOLD
+        return meanAbsoluteAmplitude < SHERPA_SILENCE_MEAN_ABS_THRESHOLD &&
+            peak < SHERPA_SILENCE_PEAK_THRESHOLD
     }
 
-    private fun enqueueWhisperChunk(queue: ArrayBlockingQueue<ShortArray>, chunk: ShortArray) {
+    private fun enqueueSherpaChunk(queue: ArrayBlockingQueue<ShortArray>, chunk: ShortArray) {
         var interrupted = false
         while (true) {
             try {
@@ -715,9 +702,9 @@ class ListenService : Service() {
         if (interrupted) Thread.currentThread().interrupt()
     }
 
-    private fun transcribeWhisperQueue(
+    private fun transcribeSherpaQueue(
         generation: Int,
-        model: WhisperModel,
+        recognizer: OfflineRecognizer,
         queue: ArrayBlockingQueue<ShortArray>
     ) {
         var chunkIndex = 0
@@ -727,109 +714,55 @@ class ListenService : Service() {
             while (true) {
                 val samples = queue.take()
                 if (samples.isEmpty()) break
-
                 chunkIndex += 1
-                val audioFile = File(cacheDir, "scamshield-whisper-${generation}-${chunkIndex}.wav")
+                val audioDurationMs = maxOf(1L, samples.size.toLong() * 1_000L / SHERPA_SAMPLE_RATE)
+                val stream = recognizer.createStream()
                 try {
-                    writePcmWav(audioFile, samples)
-                    val result = runBlocking {
-                        Whisper.transcribe(
-                            model,
-                            audioFile.absolutePath,
-                            WhisperConfig(
-                                language = "vi",
-                                translate = false,
-                                threads = WHISPER_THREAD_COUNT,
-                                printTimestamps = false
-                            )
-                        )
-                    }
+                    val floatSamples = FloatArray(samples.size) { index -> samples[index].toFloat() / 32768.0f }
+                    stream.acceptWaveform(floatSamples, sampleRate = SHERPA_SAMPLE_RATE)
+                    val inferenceStarted = SystemClock.elapsedRealtimeNanos()
+                    recognizer.decode(stream)
+                    val inferenceMs = (SystemClock.elapsedRealtimeNanos() - inferenceStarted) / 1_000_000L
+                    val result = recognizer.getResult(stream)
                     processedChunks += 1
-                    val audioDurationMs = maxOf(
-                        1L,
-                        samples.size.toLong() * 1_000L / WHISPER_SAMPLE_RATE
-                    )
-                    val rtfTenths = result.processingTimeMs.toLong() * 10L / audioDurationMs
-                    val rtfLabel = "${rtfTenths / 10L}.${rtfTenths % 10L}x"
-                    Log.i(
-                        TAG,
-                        "Whisper chunk #${chunkIndex}: inference=${result.processingTimeMs}ms, " +
-                            "audio=${audioDurationMs}ms, RTF=${rtfLabel}, threads=${WHISPER_THREAD_COUNT}, " +
-                            "${result.text.length} chars, transcript=${diagnosticTranscriptPreview(result.text)}"
-                    )
-                    if (result.text.isNotBlank()) {
-                        feedRecognizedText(result.text)
-                    }
-                } catch (error: Throwable) {
-                    lastFailure = error.localizedMessage ?: error.javaClass.simpleName
-                    Log.e(TAG, "Whisper transcription failed for chunk #${chunkIndex}", error)
-                    updateForegroundNotification("Whisper gặp lỗi khi nhận dạng: " + lastFailure.take(90))
+                    val rtfTenths = inferenceMs * 10L / audioDurationMs
+                    val rtfLabel = rtfTenths / 10L + "." + rtfTenths % 10L + "x"
+                    Log.i(TAG, "Sherpa-ONNX chunk #" + chunkIndex + ": inference=" + inferenceMs +
+                        "ms, audio=" + audioDurationMs + "ms, RTF=" + rtfLabel +
+                        ", threads=" + SHERPA_THREAD_COUNT + ", " + result.text.length +
+                        " chars, transcript=" + diagnosticTranscriptPreview(result.text))
+                    if (result.text.isNotBlank()) feedRecognizedText(result.text)
                 } finally {
-                    audioFile.delete()
+                    runCatching { stream.release() }
+                        .onFailure { Log.w(TAG, "Could not release Sherpa-ONNX stream", it) }
                 }
             }
         } catch (error: InterruptedException) {
             Thread.currentThread().interrupt()
-            Log.w(TAG, "Whisper inference worker interrupted", error)
+            Log.w(TAG, "Sherpa-ONNX inference worker interrupted", error)
         } catch (error: Throwable) {
-            Log.e(TAG, "Whisper inference worker failed", error)
+            Log.e(TAG, "Sherpa-ONNX inference worker failed", error)
             lastFailure = error.localizedMessage ?: error.javaClass.simpleName
         } finally {
-            runCatching { Whisper.releaseModel(model) }
-                .onFailure { Log.e(TAG, "Could not release Whisper model", it) }
+            runCatching { recognizer.release() }
+                .onFailure { Log.e(TAG, "Could not release Sherpa-ONNX recognizer", it) }
             synchronized(recognitionLock) {
-                if (whisperModel === model) whisperModel = null
-                if (whisperWorkerThread === Thread.currentThread()) whisperWorkerThread = null
-                if (whisperQueue === queue) whisperQueue = null
+                if (sherpaRecognizer === recognizer) sherpaRecognizer = null
+                if (sherpaWorkerThread === Thread.currentThread()) sherpaWorkerThread = null
+                if (sherpaQueue === queue) sherpaQueue = null
             }
             if (serviceAlive) {
                 val status = when {
-                    lastFailure != null -> "Whisper đã dừng sau lỗi: " + lastFailure.take(90)
-                    processedChunks > 0 -> "Whisper đã nhận dạng xong " + processedChunks + " đoạn âm thanh."
-                    else -> "Whisper đã dừng. Chưa có đoạn âm thanh đủ dài để nhận dạng."
+                    lastFailure != null -> "Sherpa-ONNX đã dừng sau lỗi: " + lastFailure.take(90)
+                    processedChunks > 0 -> "Sherpa-ONNX đã nhận dạng xong " + processedChunks + " đoạn âm thanh."
+                    else -> "Sherpa-ONNX đã dừng. Chưa có đoạn âm thanh đủ dài để nhận dạng."
                 }
                 updateForegroundNotification(status)
             }
         }
     }
 
-    private fun writePcmWav(file: File, samples: ShortArray) {
-        val dataBytes = samples.size * 2
-        BufferedOutputStream(FileOutputStream(file)).use { output ->
-            output.write("RIFF".toByteArray(Charsets.US_ASCII))
-            writeWavInt(output, 36 + dataBytes)
-            output.write("WAVE".toByteArray(Charsets.US_ASCII))
-            output.write("fmt ".toByteArray(Charsets.US_ASCII))
-            writeWavInt(output, 16)
-            writeWavShort(output, 1) // PCM
-            writeWavShort(output, 1) // mono
-            writeWavInt(output, WHISPER_SAMPLE_RATE)
-            writeWavInt(output, WHISPER_SAMPLE_RATE * 2)
-            writeWavShort(output, 2)
-            writeWavShort(output, 16)
-            output.write("data".toByteArray(Charsets.US_ASCII))
-            writeWavInt(output, dataBytes)
-            samples.forEach { sample ->
-                val value = sample.toInt()
-                output.write(value and 0xff)
-                output.write((value shr 8) and 0xff)
-            }
-        }
-    }
-
-    private fun writeWavInt(output: BufferedOutputStream, value: Int) {
-        output.write(value and 0xff)
-        output.write((value shr 8) and 0xff)
-        output.write((value shr 16) and 0xff)
-        output.write((value shr 24) and 0xff)
-    }
-
-    private fun writeWavShort(output: BufferedOutputStream, value: Int) {
-        output.write(value and 0xff)
-        output.write((value shr 8) and 0xff)
-    }
-
-    private fun releaseWhisperAudioRecord(
+    private fun releaseSherpaAudioRecord(
         record: AudioRecord?,
         callback: AudioManager.AudioRecordingCallback?
     ) {
@@ -838,26 +771,27 @@ class ListenService : Service() {
                 .onFailure { Log.w(TAG, "Could not unregister AudioRecord callback", it) }
         }
         runCatching { record?.release() }
-            .onFailure { Log.w(TAG, "Could not release Whisper AudioRecord", it) }
+            .onFailure { Log.w(TAG, "Could not release Sherpa AudioRecord", it) }
     }
 
-    private fun releaseWhisperLoadResources(
-        model: WhisperModel?,
+    private fun releaseSherpaLoadResources(
+        recognizer: OfflineRecognizer?,
         record: AudioRecord?,
         callback: AudioManager.AudioRecordingCallback?
     ) {
-        releaseWhisperAudioRecord(record, callback)
-        model?.let {
-            runCatching { Whisper.releaseModel(it) }
-                .onFailure { error -> Log.w(TAG, "Could not release unused Whisper model", error) }
+        releaseSherpaAudioRecord(record, callback)
+        recognizer?.let {
+            runCatching { it.release() }
+                .onFailure { error -> Log.w(TAG, "Could not release unused Sherpa-ONNX recognizer", error) }
         }
     }
 
     /**
-     * Merge exact word overlap between adjacent Whisper chunks so boundary audio can be
+     * Merge exact word overlap    /**
+     * Merge exact word overlap between adjacent Sherpa chunks so boundary audio can be
      * transcribed twice without duplicating the same words in the conversation context.
      */
-    private fun mergeWhisperTranscript(previous: String, next: String): String {
+    private fun mergeSherpaTranscript(previous: String, next: String): String {
         val previousWords = previous.trim().split(Regex("\\s+")).filter(String::isNotBlank)
         val nextWords = next.trim().split(Regex("\\s+")).filter(String::isNotBlank)
         if (previousWords.isEmpty()) return nextWords.joinToString(" ")
@@ -881,7 +815,7 @@ class ListenService : Service() {
 
     /**
      * Reuse the same conversation-level analyzer as typed messages and chat monitoring.
-     * Whisper produces a finalized transcript per chunk; the shared analyzer still owns
+     * Sherpa produces a finalized transcript per chunk; the shared analyzer still owns
      * the single score and the single final verdict.
      */
     private fun feedRecognizedText(recognized: String) {
@@ -891,7 +825,7 @@ class ListenService : Service() {
         if (!speechRecognizedSinceStart) {
             speechRecognizedSinceStart = true
             if (audioInputSilenced != true) {
-                updateForegroundNotification("Whisper đã nhận dạng lời nói. ScamShield đang phân tích trên thiết bị.")
+                updateForegroundNotification("Sherpa-ONNX đã nhận dạng lời nói. ScamShield đang phân tích trên thiết bị.")
             }
         }
         if (text == lastFinalTranscriptSegment && now - lastFinalTranscriptAt < 1_500L) return
@@ -899,21 +833,21 @@ class ListenService : Service() {
         lastFinalTranscriptAt = now
 
         // Keep the same 2,000-character context window as the on-device Logistic model.
-        val fullText = mergeWhisperTranscript(transcriptBuffer, text).takeLast(2_000)
+        val fullText = mergeSherpaTranscript(transcriptBuffer, text).takeLast(2_000)
         transcriptBuffer = fullText
         queueCallAiSegment(text)
 
         val result = try {
             ScamDetector.analyzeConversation(fullText)
         } catch (error: Throwable) {
-            Log.e(TAG, "On-device analysis failed for a Whisper transcript", error)
-            updateForegroundNotification("Whisper đã nhận dạng lời nói nhưng ScamShield gặp lỗi khi phân tích.")
+            Log.e(TAG, "On-device analysis failed for a Sherpa-ONNX transcript", error)
+            updateForegroundNotification("Sherpa-ONNX đã nhận dạng lời nói nhưng ScamShield gặp lỗi khi phân tích.")
             return
         }
 
         Log.i(
             TAG,
-            "Whisper final transcript (${text.length} chars): ${diagnosticTranscriptPreview(text)}"
+            "Sherpa-ONNX final transcript (${text.length} chars): ${diagnosticTranscriptPreview(text)}"
         )
         Log.i(
             TAG,
@@ -953,14 +887,14 @@ class ListenService : Service() {
             )
             updateForegroundNotification(
                 if (notificationShown) {
-                    "Whisper phát cảnh báo cuộc gọi: ${result.score}/100. ${if (result.live == 2) "Nguy cơ cao." else "Cần xác minh."}"
+                    "Sherpa-ONNX phát cảnh báo cuộc gọi: ${result.score}/100. ${if (result.live == 2) "Nguy cơ cao." else "Cần xác minh."}"
                 } else {
                     "Đã phát hiện dấu hiệu đáng ngờ (${result.score}/100); cảnh báo có thể đã được gộp do trùng lặp."
                 }
             )
         } else {
             updateForegroundNotification(
-                "Whisper đã phân tích lời nói: ${result.score}/100. Chưa đủ ngưỡng cảnh báo."
+                "Sherpa-ONNX đã phân tích lời nói: ${result.score}/100. Chưa đủ ngưỡng cảnh báo."
             )
         }
     }
@@ -978,13 +912,13 @@ class ListenService : Service() {
             recognitionGeneration += 1
             recognitionStarting = false
             running = false
-            val oldRecord = whisperAudioRecord
-            whisperModel = null
-            whisperAudioRecord = null
+            val oldRecord = sherpaAudioRecord
+            sherpaRecognizer = null
+            sherpaAudioRecord = null
             audioRecordingCallback = null
-            whisperCaptureThread = null
-            whisperWorkerThread = null
-            whisperQueue = null
+            sherpaCaptureThread = null
+            sherpaWorkerThread = null
+            sherpaQueue = null
             audioInputSilenced = null
             speechRecognizedSinceStart = false
             oldRecord

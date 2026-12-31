@@ -514,16 +514,16 @@ fun linkCheck(u: String): Result {
     var pulse by remember { mutableIntStateOf(0) }
     val isLoggedIn = Store.str(c, "token").isNotBlank()
     var cloudAiEnabled by remember(c) { mutableStateOf(ListenService.isCloudAiEnabled(c)) }
-    val modelSupported = remember(c) { WhisperModelManager.isSupportedDevice() }
-    var modelReady by remember(c) { mutableStateOf(modelSupported && WhisperModelManager.isInstalled(c)) }
-    var modelDownloading by remember { mutableStateOf(WhisperModelManager.isDownloading()) }
+    val modelSupported = remember(c) { SherpaModelManager.isSupportedDevice() }
+    var modelReady by remember(c) { mutableStateOf(modelSupported && SherpaModelManager.isInstalled(c)) }
+    var modelDownloading by remember { mutableStateOf(SherpaModelManager.isDownloading()) }
     var modelProgress by remember { mutableFloatStateOf(0f) }
     var modelStatus by remember { mutableStateOf("") }
     LaunchedEffect(Unit) {
         while (true) {
             kotlinx.coroutines.delay(1000)
-            modelReady = modelSupported && WhisperModelManager.isInstalled(c)
-            modelDownloading = WhisperModelManager.isDownloading()
+            modelReady = modelSupported && SherpaModelManager.isInstalled(c)
+            modelDownloading = SherpaModelManager.isDownloading()
             pulse++
         }
     }
@@ -541,7 +541,7 @@ fun linkCheck(u: String): Result {
                 }
             }
             Text(
-                "ScamShield đang thử Whisper.cpp tiny đa ngôn ngữ để chuyển giọng nói thành văn bản ngay trên điện thoại. Mô hình tải một lần, sau đó chạy offline. Âm thanh được xử lý theo từng đoạn khoảng 8 giây nên cảnh báo có thể trễ tùy tốc độ thiết bị.",
+                "ScamShield dùng Sherpa-ONNX với mô hình Zipformer 30M INT8 chuyên tiếng Việt. Mô hình tải một lần, sau đó chạy offline. Âm thanh được nhận dạng theo từng đoạn khoảng 4 giây có chồng lấn 0,5 giây.",
                 fontSize = 13.sp, color = C.Sub, lineHeight = 18.sp
             )
             Text(
@@ -550,11 +550,11 @@ fun linkCheck(u: String): Result {
             )
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Text("Mô hình STT tiếng Việt (Whisper tiny)", color = C.Text, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                    Text("Mô hình STT tiếng Việt (Zipformer 30M INT8)", color = C.Text, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
                     Text(
                         if (modelReady) "Đã cài trong bộ nhớ ứng dụng. Có thể nhận dạng offline."
-                        else if (!modelSupported) "Bản Whisper thử nghiệm hiện chỉ hỗ trợ thiết bị arm64-v8a."
-                        else "Cần Internet để tải mô hình khoảng 75 MB một lần. Sau đó có thể dùng offline.",
+                        else if (!modelSupported) "Bản Sherpa-ONNX hiện yêu cầu thiết bị arm64-v8a."
+                        else "Cần Internet để tải gói mô hình khoảng 26,4 MB một lần. Sau đó có thể dùng offline.",
                         color = C.Sub, fontSize = 11.sp, lineHeight = 15.sp
                     )
                 }
@@ -562,28 +562,28 @@ fun linkCheck(u: String): Result {
             }
             if (modelSupported && !modelReady) {
                 GoldButton(
-                    if (modelDownloading) "Đang tải mô hình…" else "Tải Whisper tiny đa ngôn ngữ (~75 MB)",
+                    if (modelDownloading) "Đang tải mô hình…" else "Tải Zipformer tiếng Việt INT8 (~26,4 MB)",
                     enabled = !modelDownloading,
                     leading = Icons.Rounded.Download
                 ) {
                     modelDownloading = true
                     modelProgress = 0f
                     modelStatus = "Đang chuẩn bị tải mô hình…"
-                    WhisperModelManager.install(
+                    SherpaModelManager.install(
                         c,
                         onProgress = { progress, status ->
                             modelProgress = progress / 100f
                             modelStatus = status
-                            modelDownloading = WhisperModelManager.isDownloading()
+                            modelDownloading = SherpaModelManager.isDownloading()
                         },
                         onComplete = { success, error ->
                             modelDownloading = false
                             modelReady = success
                             modelProgress = if (success) 1f else modelProgress
                             modelStatus = if (success) {
-                                "Đã cài đặt. Từ giờ Whisper nhận dạng tiếng Việt offline."
+                                "Đã cài đặt. Sherpa-ONNX Zipformer nhận dạng tiếng Việt offline."
                             } else {
-                                error ?: "Không thể cài mô hình Whisper."
+                                error ?: "Không thể cài mô hình Zipformer tiếng Việt."
                             }
                         }
                     )
@@ -595,7 +595,7 @@ fun linkCheck(u: String): Result {
                     Text(modelStatus, color = if (modelReady) C.Mint else C.Dim, fontSize = 10.5.sp, lineHeight = 15.sp)
                 }
             } else if (!modelSupported) {
-                Text("Whisper chưa thể chạy trên thiết bị này vì gói native hiện chỉ có arm64-v8a.", color = C.Warn, fontSize = 10.5.sp, lineHeight = 15.sp)
+                Text("Sherpa-ONNX chưa thể chạy trên thiết bị này vì gói native yêu cầu arm64-v8a.", color = C.Warn, fontSize = 10.5.sp, lineHeight = 15.sp)
             }
             Divider(color = C.Stroke)
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -667,7 +667,7 @@ fun linkCheck(u: String): Result {
                     leading = Icons.Rounded.Mic
                 ) { h.toggleListen() }
                 if (!modelReady && modelSupported) {
-                    Text("Cài mô hình Whisper trước khi bắt đầu nghe cuộc gọi.", color = C.Warn, fontSize = 10.5.sp)
+                    Text("Cài mô hình Zipformer tiếng Việt trước khi bắt đầu nghe cuộc gọi.", color = C.Warn, fontSize = 10.5.sp)
                 }
             }
             if (autoEnabled) {

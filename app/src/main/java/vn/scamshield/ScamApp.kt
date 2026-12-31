@@ -8,7 +8,7 @@ class ScamApp : Application() {
     override fun onCreate() {
         super.onCreate()
         TextModel.init(this)
-        WhisperModelManager.removeLegacyVoskModel(this)
+        SherpaModelManager.removeLegacySpeechModels(this)
         Rive.init(this)
         ScreenState.register(this)
         VoiceAlerter.warmUp(this)
