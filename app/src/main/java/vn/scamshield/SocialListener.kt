@@ -78,14 +78,13 @@ class SocialListener : NotificationListenerService() {
     }
 
     @Synchronized
-    private fun conversationContext(
+    private fun recentMessagesFromSender(
         key: String,
-        fallback: String,
         senderIdentity: String,
         senderName: String
-    ): String {
+    ): List<IncomingMessage> {
         val now = System.currentTimeMillis()
-        val messages = recentConversationContext[key] ?: return fallback
+        val messages = recentConversationContext[key] ?: return emptyList()
         messages.removeAll { now - it.timestamp > 5 * 60 * 1000L }
         // Prefer the stable platform sender key; use a display name only as a fallback.
         val scopedMessages = when {
@@ -95,10 +94,24 @@ class SocialListener : NotificationListenerService() {
                 messages.filter { it.sender.equals(senderName, ignoreCase = true) }
             else -> emptyList()
         }
-        return scopedMessages.joinToString("\n") { "${it.sender}: ${it.body}" }
+        return scopedMessages.toList()
+    }
+
+    private fun conversationContext(
+        key: String,
+        fallback: String,
+        senderIdentity: String,
+        senderName: String
+    ): String =
+        recentMessagesFromSender(key, senderIdentity, senderName)
+            .joinToString("\n") { "${it.sender}: ${it.body}" }
             .takeLast(3500)
             .ifBlank { fallback }
-    }
+
+    @Suppress("DEPRECATION")
+    private fun legacyMessagingSenderName(
+        message: Notification.MessagingStyle.Message
+    ): String? = message.sender?.toString()?.trim()?.takeIf { it.isNotBlank() }
 
     private fun isMessageNotification(
         sbn: StatusBarNotification,
@@ -113,22 +126,11 @@ class SocialListener : NotificationListenerService() {
             .isNullOrBlank()
     }
 
-    private fun fallbackSenderName(title: String, conversationTitle: String): String? {
-        val candidate = title.trim()
-        if (candidate.isBlank() ||
-            candidate.equals(conversationTitle.trim(), ignoreCase = true)
-        ) return null
-        val normalized = ScamDetector.norm(candidate)
-            .replace(Regex("[^a-z0-9 ]"), " ")
-            .replace(Regex("\\s+"), " ")
-            .trim()
-        val genericTitles = setOf(
-            "zalo", "messenger", "messenger lite", "facebook", "telegram",
-            "viber", "instagram", "whatsapp", "tiktok", "tin nhan google",
-            "messages", "new message", "tin nhan moi", "thong bao"
-        )
-        return candidate.takeIf { normalized !in genericTitles }
-    }
+    private fun fallbackSenderName(
+        title: String,
+        conversationTitle: String,
+        isGroupConversation: Boolean
+    ): String? = SocialSenderResolver.fallbackName(title, conversationTitle, isGroupConversation)
 
     @Synchronized
     private fun markIfNew(key: String): Boolean {
@@ -402,6 +404,8 @@ class SocialListener : NotificationListenerService() {
 
         val captured = mutableListOf<IncomingMessage>()
         var newestIncoming: IncomingMessage? = null
+        var hasMessagingStylePayload = false
+        var allowNotificationBodyFallback = true
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             val current = Notification.MessagingStyle.Message.getMessagesFromBundleArray(
                 extras.getParcelableArray(Notification.EXTRA_MESSAGES)
@@ -409,57 +413,63 @@ class SocialListener : NotificationListenerService() {
             val historic = Notification.MessagingStyle.Message.getMessagesFromBundleArray(
                 extras.getParcelableArray(Notification.EXTRA_HISTORIC_MESSAGES)
             )
-            historic.forEach { item ->
+            hasMessagingStylePayload = current.isNotEmpty() || historic.isNotEmpty()
+            // If the app supplied current messages but all are from the device user,
+            // do not reinterpret EXTRA_TEXT as a message from the contact.
+            allowNotificationBodyFallback = current.isEmpty()
+            val isGroupConversation = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P &&
+                extras.getBoolean(Notification.EXTRA_IS_GROUP_CONVERSATION, false)
+            val fallbackName = fallbackSenderName(title, conversationTitle, isGroupConversation)
+
+            fun appendMessagingMessage(item: Notification.MessagingStyle.Message, currentMessage: Boolean) {
                 val body = item.text?.toString()?.trim().orEmpty()
-                if (body.isNotBlank()) {
-                    val person = item.senderPerson
-                    val personName = person?.name?.toString()?.trim()?.takeIf { it.isNotBlank() }
-                    val fallbackName = fallbackSenderName(title, conversationTitle)
-                    val senderPhone = person?.uri?.toString()?.takeIf { it.startsWith("tel:", ignoreCase = true) }
-                        ?.substringAfter(':')?.let { Store.digits(it) }?.takeIf { it.length >= 7 }
-                    val senderName = personName ?: fallbackName ?: senderPhone?.let { "+$it" } ?: "Người gửi"
-                    val senderIdentity = when {
-                        !senderPhone.isNullOrBlank() -> "phone:$senderPhone"
-                        !person?.key.isNullOrBlank() && personName != null -> "person:${person?.key}"
-                        personName != null -> "name:$personName"
-                        fallbackName != null -> "name:$fallbackName"
-                        else -> ""
-                    }
-                    captured += IncomingMessage(senderName, body, item.timestamp, senderIdentity)
+                if (body.isBlank()) return
+                val person = item.senderPerson
+                val resolved = SocialSenderResolver.resolveMessagingStyleSender(
+                    hasSenderPerson = person != null,
+                    personName = person?.name?.toString(),
+                    personKey = person?.key,
+                    personUri = person?.uri?.toString(),
+                    legacySenderName = legacyMessagingSenderName(item),
+                    fallbackName = fallbackName
+                )
+                val entry = IncomingMessage(
+                    resolved.displayName,
+                    body,
+                    item.timestamp,
+                    resolved.identity
+                )
+                captured += entry
+                if (currentMessage && !resolved.isOutgoing &&
+                    (newestIncoming == null || entry.timestamp > newestIncoming!!.timestamp)
+                ) {
+                    newestIncoming = entry
+                }
+                if (currentMessage) {
+                    Log.d(
+                        "ScamShieldNotificationScan",
+                        "MessagingStyle sender parsed: package=${sbn.packageName}, " +
+                            "source=${resolved.identitySource}, outgoing=${resolved.isOutgoing}, " +
+                            "group=$isGroupConversation"
+                    )
                 }
             }
-            current.forEach { item ->
-                val body = item.text?.toString()?.trim().orEmpty()
-                if (body.isNotBlank()) {
-                    val person = item.senderPerson
-                    val personName = person?.name?.toString()?.trim()?.takeIf { it.isNotBlank() }
-                    val fallbackName = fallbackSenderName(title, conversationTitle)
-                    val senderPhone = person?.uri?.toString()?.takeIf { it.startsWith("tel:", ignoreCase = true) }
-                        ?.substringAfter(':')?.let { Store.digits(it) }?.takeIf { it.length >= 7 }
-                    val senderName = personName ?: fallbackName ?: senderPhone?.let { "+$it" } ?: "Người gửi"
-                    val senderIdentity = when {
-                        !senderPhone.isNullOrBlank() -> "phone:$senderPhone"
-                        !person?.key.isNullOrBlank() && personName != null -> "person:${person?.key}"
-                        personName != null -> "name:$personName"
-                        fallbackName != null -> "name:$fallbackName"
-                        else -> ""
-                    }
-                    val entry = IncomingMessage(senderName, body, item.timestamp, senderIdentity)
-                    captured += entry
-                    // Ưu tiên tin mới nhất từ phía đối thoại; không để tin do chính người dùng gửi
-                    // làm mất cảnh báo cho tin đến trong cùng một payload MessagingStyle.
-                    if (entry.sender != "Bạn" &&
-                        (newestIncoming == null || entry.timestamp > newestIncoming!!.timestamp)
-                    ) {
-                        newestIncoming = entry
-                    }
-                }
-            }
+
+            historic.forEach { appendMessagingMessage(it, false) }
+            current.forEach { appendMessagingMessage(it, true) }
         }
 
-        // Fallback cả khi ứng dụng chỉ cung cấp lịch sử MessagingStyle nhưng không có
-        // tin hiện tại. Một số phiên bản Zalo/Messenger đặt tin mới ở EXTRA_TEXT/EXTRA_BIG_TEXT.
-        if (newestIncoming == null) {
+        // When only historic MessagingStyle messages exist, allow the explicit notification
+        // body as a last resort only if it is not a replay of already captured content.
+        if (newestIncoming == null &&
+            (!hasMessagingStylePayload || (allowNotificationBodyFallback &&
+                captured.none { it.body.equals(
+                    (extras.getCharSequence(Notification.EXTRA_BIG_TEXT)
+                        ?: extras.getCharSequence(Notification.EXTRA_TEXT)
+                        ?: "").toString().trim(),
+                    ignoreCase = true
+                ) }))
+        ) {
             val body = (
                 extras.getCharSequence(Notification.EXTRA_BIG_TEXT)
                     ?: extras.getCharSequence(Notification.EXTRA_TEXT)
@@ -468,7 +478,9 @@ class SocialListener : NotificationListenerService() {
                     ?: ""
                 ).toString().trim()
             if (body.isNotBlank()) {
-                val fallbackName = fallbackSenderName(title, conversationTitle)
+                val isGroupConversation = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P &&
+                    extras.getBoolean(Notification.EXTRA_IS_GROUP_CONVERSATION, false)
+                val fallbackName = fallbackSenderName(title, conversationTitle, isGroupConversation)
                 val fallback = IncomingMessage(
                     fallbackName ?: "Người gửi",
                     body,
@@ -541,30 +553,59 @@ class SocialListener : NotificationListenerService() {
                     MonitorStore.markTargetRisk(this, it, risk.level, risk.reasons, "social_notification")
                 }
 
-                // Count only a message that is suspicious on its own. The rolling context
-                // can still raise an alert for split tactics, but a harmless follow-up must
-                // not be counted as another suspicious message from the same sender.
                 val individualRisk = ScamDetector.analyzeConversation(newest.body)
+                val isDebtTransferSequence = risk.reasons.any {
+                    it.startsWith("Chuỗi đòi nợ kèm nhiều lần chuyển tiền")
+                }
+                val senderEvidenceMessages = if (
+                    isDebtTransferSequence && newest.senderIdentity.isNotBlank()
+                ) {
+                    recentMessagesFromSender(
+                        conversationKey,
+                        newest.senderIdentity,
+                        newest.sender
+                    ).filter { SocialSenderResolver.isDebtTransferEvidenceMessage(it.body) }
+                } else {
+                    emptyList()
+                }
+
+                // Count the individual warning, or the component messages that together
+                // completed the contextual debt-transfer pattern. Benign follow-ups are excluded.
+                val senderEvents = LinkedHashMap<String, IncomingMessage>()
+                if (individualRisk.level >= 1) {
+                    senderEvents["${newest.timestamp}|${newest.body}"] = newest
+                }
+                senderEvidenceMessages.forEach { item ->
+                    senderEvents["${item.timestamp}|${item.body}"] = item
+                }
+
                 val senderProfile = if (newest.senderIdentity.isNotBlank()) {
-                    if (individualRisk.level >= 1) {
-                        SenderTrustStore.recordSuspicious(
+                    var savedProfile: SenderReputation? = null
+                    senderEvents.values.forEach { item ->
+                        savedProfile = SenderTrustStore.recordSuspicious(
                             context = this,
                             packageName = sbn.packageName,
                             conversationKey = conversationKey,
                             senderIdentity = newest.senderIdentity,
                             displayName = newest.sender,
-                            eventFingerprint = "${newest.timestamp}|${newest.body}"
-                        )
-                    } else {
-                        SenderTrustStore.findProfile(
-                            context = this,
-                            packageName = sbn.packageName,
-                            conversationKey = conversationKey,
-                            senderIdentity = newest.senderIdentity,
-                            displayName = newest.sender
-                        )
+                            eventFingerprint = "${item.timestamp}|${item.body}"
+                        ) ?: savedProfile
                     }
+                    savedProfile ?: SenderTrustStore.findProfile(
+                        context = this,
+                        packageName = sbn.packageName,
+                        conversationKey = conversationKey,
+                        senderIdentity = newest.senderIdentity,
+                        displayName = newest.sender
+                    )
                 } else null
+
+                Log.d(
+                    "ScamShieldNotificationScan",
+                    "Sender reputation: identityAvailable=${newest.senderIdentity.isNotBlank()}, " +
+                        "individualRisk=${individualRisk.level}, contextualEvents=${senderEvidenceMessages.size}, " +
+                        "count=${senderProfile?.suspiciousCount ?: 0}, shouldAsk=${senderProfile?.shouldAsk ?: false}"
+                )
 
                 if (senderProfile != null &&
                     SenderTrustStore.shouldSuppressTrustedWarning(risk, senderProfile.decision)
