@@ -58,6 +58,7 @@ class ListenService : Service() {
         private const val SHERPA_MIN_FINAL_SAMPLES = SHERPA_SAMPLE_RATE * 3 / 2
         private const val SHERPA_OVERLAP_SAMPLES = SHERPA_SAMPLE_RATE / 2
         private const val SHERPA_QUEUE_CAPACITY = 2
+        private const val CALL_ALERT_REPEAT_COOLDOWN_MS = 12_000L
         // Use up to four available CPU cores. The Tab A has a quad-core CPU; the
         // runtime cap keeps this bounded on other devices.
         private val SHERPA_THREAD_COUNT = Runtime.getRuntime().availableProcessors().coerceIn(2, 4)
@@ -71,6 +72,8 @@ class ListenService : Service() {
         private const val ACTION_PHONE_STATE = "android.intent.action.PHONE_STATE"
 
         @Volatile var running = false
+            private set
+        @Volatile var recognitionLoading = false
             private set
         @Volatile var serviceAlive = false
             private set
@@ -128,6 +131,8 @@ class ListenService : Service() {
     private var receiverRegistered = false
     private var transcriptBuffer = ""
     private var bestRiskLevel = 0
+    private var lastAlertReasonFingerprint = ""
+    private var lastAlertAt = 0L
 
     // Chỉ gửi bản chép lời (không gửi audio) sau khi người dùng bật riêng tùy chọn AI.
     private val aiCallMessages = mutableListOf<JSONObject>()
@@ -181,6 +186,8 @@ class ListenService : Service() {
                 callWasActive = currentCallState() == TelephonyManager.CALL_STATE_OFFHOOK
                 transcriptBuffer = ""
                 bestRiskLevel = 0
+                lastAlertReasonFingerprint = ""
+                lastAlertAt = 0L
                 lastFinalTranscriptSegment = ""
                 lastFinalTranscriptAt = 0L
                 speechRecognizedSinceStart = false
@@ -284,6 +291,8 @@ class ListenService : Service() {
                     if (isNewCall) {
                         transcriptBuffer = ""
                         bestRiskLevel = 0
+                        lastAlertReasonFingerprint = ""
+                        lastAlertAt = 0L
                         speechRecognizedSinceStart = false
                         audioInputSilenced = null
                         resetCallAiState()
@@ -445,6 +454,7 @@ class ListenService : Service() {
         synchronized(recognitionLock) {
             if (running || recognitionStarting) return
             running = true
+            recognitionLoading = true
             recognitionStarting = true
             generation = ++recognitionGeneration
         }
@@ -495,6 +505,7 @@ class ListenService : Service() {
                         audioInputSilenced = null
                         speechRecognizedSinceStart = false
                         recognitionStarting = false
+                        recognitionLoading = false
                         true
                     } else false
                 }
@@ -514,6 +525,7 @@ class ListenService : Service() {
                 synchronized(recognitionLock) {
                     if (generation == recognitionGeneration) {
                         recognitionStarting = false
+                        recognitionLoading = false
                         running = false
                         sherpaRecognizer = null
                         sherpaAudioRecord = null
@@ -854,8 +866,32 @@ class ListenService : Service() {
                 "previousBest=$bestRiskLevel, reasons=${result.reasons.joinToString(" | ").take(500)}"
         )
 
-        if (result.live >= 1 && result.live > bestRiskLevel) {
-            bestRiskLevel = result.live
+        val semanticRiskFingerprint = result.reasons
+            .filterNot {
+                it.startsWith("Mô hình logistic Kotlin:") ||
+                    it.startsWith("Phản hồi cá nhân ") ||
+                    it.startsWith("Không áp dụng giảm điểm cá nhân")
+            }
+            .sorted()
+            .joinToString("|")
+        val riskEscalated = result.live > bestRiskLevel
+        val newSemanticEvidence = semanticRiskFingerprint.isNotBlank() &&
+            semanticRiskFingerprint != lastAlertReasonFingerprint
+        val cooldownComplete = lastAlertAt == 0L ||
+            now - lastAlertAt >= CALL_ALERT_REPEAT_COOLDOWN_MS
+        val shouldAlert = result.live >= 1 &&
+            (riskEscalated || (newSemanticEvidence && cooldownComplete))
+        bestRiskLevel = maxOf(bestRiskLevel, result.live)
+
+        Log.i(
+            TAG,
+            "Unified call verdict: contextChars=${fullText.length}, newEvidence=$newSemanticEvidence, " +
+                "riskEscalated=$riskEscalated, alert=$shouldAlert"
+        )
+
+        if (shouldAlert) {
+            lastAlertReasonFingerprint = semanticRiskFingerprint
+            lastAlertAt = now
             val title = if (result.live == 2) {
                 "🚨 CẢNH BÁO: cuộc gọi có dấu hiệu LỪA ĐẢO"
             } else {
@@ -910,6 +946,7 @@ class ListenService : Service() {
         val record = synchronized(recognitionLock) {
             recognitionGeneration += 1
             recognitionStarting = false
+            recognitionLoading = false
             running = false
             val oldRecord = sherpaAudioRecord
             sherpaRecognizer = null

@@ -1,7 +1,11 @@
 package vn.scamshield
 
 import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.Context
+import android.content.Intent
 import android.os.Build
 import android.util.Log
 import android.service.notification.NotificationListenerService
@@ -12,6 +16,18 @@ import java.util.LinkedHashMap
 /** Đọc phần nội dung ứng dụng nhắn tin công bố trong thông báo; không truy cập kho chat riêng của ứng dụng. */
 class SocialListener : NotificationListenerService() {
     companion object {
+        private const val SOCIAL_CALL_CHANNEL_ID = "social_call_detection"
+        private val socialCallPackages = setOf(
+            "com.facebook.orca",
+            "com.facebook.mlite",
+            "com.zing.zalo",
+            "org.telegram.messenger",
+            "com.viber.voip",
+            "com.whatsapp",
+            "com.instagram.android"
+        )
+        private val recentSocialCallPrompts = LinkedHashMap<String, Long>()
+
         val apps = mapOf(
             "com.zing.zalo" to "Zalo",
             "com.facebook.orca" to "Messenger",
@@ -206,9 +222,139 @@ class SocialListener : NotificationListenerService() {
         Log.i("ScamShieldNotificationScan", "Rule alert package=" + sbn.packageName + " score=" + risk.score)
     }
 
+    @Synchronized
+    private fun shouldPromptForSocialCall(key: String): Boolean {
+        val now = System.currentTimeMillis()
+        val iterator = recentSocialCallPrompts.entries.iterator()
+        while (iterator.hasNext()) {
+            if (now - iterator.next().value > 10 * 60 * 1000L) iterator.remove()
+        }
+        if (recentSocialCallPrompts.containsKey(key)) return false
+        recentSocialCallPrompts[key] = now
+        while (recentSocialCallPrompts.size > 128) {
+            val oldest = recentSocialCallPrompts.entries.iterator()
+            if (oldest.hasNext()) {
+                oldest.next()
+                oldest.remove()
+            } else break
+        }
+        return true
+    }
+
+    private fun isIncomingSocialCall(
+        sbn: StatusBarNotification,
+        extras: android.os.Bundle
+    ): Boolean {
+        if (sbn.packageName !in socialCallPackages) return false
+        val notification = sbn.notification
+        if (notification.flags and Notification.FLAG_GROUP_SUMMARY != 0) return false
+
+        val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty()
+        val body = listOf(
+            extras.getCharSequence(Notification.EXTRA_TEXT)?.toString().orEmpty(),
+            extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString().orEmpty(),
+            extras.getCharSequence(Notification.EXTRA_SUB_TEXT)?.toString().orEmpty()
+        ).joinToString(" ")
+        val actionTitles = notification.actions.orEmpty().mapNotNull { it.title?.toString() }
+        val normalized = ScamDetector.norm("$title $body ${actionTitles.joinToString(" ")}")
+        val incomingWords = Regex(
+            """\b(incoming call|incoming video call|incoming voice call|video call|voice call|is calling you|calling you|cuoc goi den|goi den|goi video den|goi thoai den|dang goi cho ban)\b"""
+        ).containsMatchIn(normalized)
+        val hasAnswerAction = actionTitles.any {
+            Regex("""\b(answer|accept|tra loi|chap nhan|nhan cuoc goi)\b""")
+                .containsMatchIn(ScamDetector.norm(it))
+        }
+        val hasDeclineAction = actionTitles.any {
+            Regex("""\b(decline|reject|refuse|tu choi)\b""")
+                .containsMatchIn(ScamDetector.norm(it))
+        }
+        val callCategory = notification.category == Notification.CATEGORY_CALL
+
+        // Require evidence of an incoming call, not an ongoing-call notification.
+        return (callCategory && (incomingWords || (hasAnswerAction && hasDeclineAction))) ||
+            (!callCategory && incomingWords && hasAnswerAction && hasDeclineAction)
+    }
+
+    private fun postSocialCallPrompt(
+        sbn: StatusBarNotification,
+        appName: String,
+        extras: android.os.Bundle
+    ) {
+        if (!shouldPromptForSocialCall(sbn.key)) return
+        try {
+            val manager = getSystemService(NotificationManager::class.java)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                manager.createNotificationChannel(
+                    NotificationChannel(
+                        SOCIAL_CALL_CHANNEL_ID,
+                        "Phát hiện cuộc gọi mạng xã hội",
+                        NotificationManager.IMPORTANCE_HIGH
+                    ).apply {
+                        description = "Thông báo khi Messenger, Zalo hoặc ứng dụng chat có cuộc gọi đến."
+                    }
+                )
+            }
+
+            val caller = extras.getCharSequence(Notification.EXTRA_TITLE)
+                ?.toString()?.trim()?.takeIf { it.isNotBlank() }
+            val callKey = sbn.key
+            val promptIntent = Intent(this, SocialCallPromptActivity::class.java).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                putExtra(SocialCallPromptActivity.EXTRA_APP_NAME, appName)
+                putExtra(SocialCallPromptActivity.EXTRA_CALLER_NAME, caller.orEmpty())
+                putExtra(SocialCallPromptActivity.EXTRA_CALL_KEY, callKey)
+            }
+            val requestCode = 0x5300 + (callKey.hashCode() and 0x0FFF)
+            val pendingIntent = PendingIntent.getActivity(
+                this,
+                requestCode,
+                promptIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            val text = if (caller.isNullOrBlank()) {
+                "Có cuộc gọi đến trên $appName. Chạm để chọn có phân tích lời thoại hay không."
+            } else {
+                "Có cuộc gọi từ $caller trên $appName. Chạm để chọn có phân tích lời thoại hay không."
+            }
+            val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                Notification.Builder(this, SOCIAL_CALL_CHANNEL_ID)
+            } else {
+                @Suppress("DEPRECATION")
+                Notification.Builder(this).setPriority(Notification.PRIORITY_HIGH)
+            }
+            builder
+                .setSmallIcon(android.R.drawable.sym_call_incoming)
+                .setContentTitle("Phát hiện cuộc gọi $appName")
+                .setContentText(text)
+                .setStyle(Notification.BigTextStyle().bigText(
+                    "$text ScamShield chỉ bật micro sau khi bạn xác nhận."
+                ))
+                .setContentIntent(pendingIntent)
+                .setAutoCancel(true)
+                .setCategory(Notification.CATEGORY_CALL)
+                .addAction(android.R.drawable.ic_btn_speak_now, "Phân tích", pendingIntent)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                builder.setTimeoutAfter(120_000L)
+            }
+            manager.notify(requestCode, builder.build())
+            Log.i(
+                "ScamShieldSocialCall",
+                "Incoming call prompt posted: app=$appName, notificationKeyHash=${callKey.hashCode()}"
+            )
+        } catch (error: Exception) {
+            Log.e("ScamShieldSocialCall", "Could not post incoming social-call prompt", error)
+        }
+    }
+
     override fun onNotificationPosted(sbn: StatusBarNotification) {
         val extras = sbn.notification.extras ?: return
         if (sbn.packageName == packageName) return
+
+        val socialAppName = apps[sbn.packageName]
+        if (socialAppName != null && isIncomingSocialCall(sbn, extras)) {
+            postSocialCallPrompt(sbn, socialAppName, extras)
+            return
+        }
 
         if (sbn.packageName in Habit.bankApps) {
             val text = (extras.getCharSequence(Notification.EXTRA_TEXT)

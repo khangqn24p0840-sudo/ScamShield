@@ -18,23 +18,23 @@ import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * Downloads the official Sherpa-ONNX Vietnamese Zipformer 30M INT8 bundle.
+ * Downloads the official Sherpa-ONNX Vietnamese Zipformer INT8 bundle (~74 MB extracted).
  * Attribution and license details are documented in docs/THIRD_PARTY_ASR_NOTICE.md.
  */
 object SherpaModelManager {
-    private const val MODEL_DIRECTORY = "sherpa-onnx-zipformer-vi-30M-int8"
-    private const val ARCHIVE_NAME = "sherpa-onnx-zipformer-vi-30M-int8-2026-02-09.tar.bz2"
+    private const val MODEL_DIRECTORY = "sherpa-onnx-zipformer-vi-int8"
+    private const val ARCHIVE_NAME = "sherpa-onnx-zipformer-vi-int8-2025-04-20.tar.bz2"
     private const val ARCHIVE_URL =
-        "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-zipformer-vi-30M-int8-2026-02-09.tar.bz2"
-    private const val EXPECTED_ARCHIVE_BYTES = 26_442_384L
-    private const val MIN_ARCHIVE_BYTES = 20L * 1024L * 1024L
-    private const val MAX_ARCHIVE_BYTES = 40L * 1024L * 1024L
-    private const val MAX_ENTRY_BYTES = 45L * 1024L * 1024L
+        "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-zipformer-vi-int8-2025-04-20.tar.bz2"
+    private const val EXPECTED_ARCHIVE_BYTES = 60_181_038L
+    private const val MIN_ARCHIVE_BYTES = 50L * 1024L * 1024L
+    private const val MAX_ARCHIVE_BYTES = 80L * 1024L * 1024L
+    private const val MAX_ENTRY_BYTES = 90L * 1024L * 1024L
 
     private val requiredFiles = setOf(
-        "encoder.int8.onnx",
-        "decoder.onnx",
-        "joiner.int8.onnx",
+        "encoder-epoch-12-avg-8.int8.onnx",
+        "decoder-epoch-12-avg-8.onnx",
+        "joiner-epoch-12-avg-8.int8.onnx",
         "tokens.txt"
     )
     private val executor = Executors.newSingleThreadExecutor { runnable ->
@@ -49,9 +49,9 @@ object SherpaModelManager {
     fun modelDirectory(context: Context): File =
         File(context.applicationContext.filesDir, MODEL_DIRECTORY)
 
-    fun encoderFile(context: Context): File = File(modelDirectory(context), "encoder.int8.onnx")
-    fun decoderFile(context: Context): File = File(modelDirectory(context), "decoder.onnx")
-    fun joinerFile(context: Context): File = File(modelDirectory(context), "joiner.int8.onnx")
+    fun encoderFile(context: Context): File = File(modelDirectory(context), "encoder-epoch-12-avg-8.int8.onnx")
+    fun decoderFile(context: Context): File = File(modelDirectory(context), "decoder-epoch-12-avg-8.onnx")
+    fun joinerFile(context: Context): File = File(modelDirectory(context), "joiner-epoch-12-avg-8.int8.onnx")
     fun tokensFile(context: Context): File = File(modelDirectory(context), "tokens.txt")
 
     fun isInstalled(context: Context): Boolean {
@@ -61,8 +61,8 @@ object SherpaModelManager {
         val joiner = joinerFile(context)
         val tokens = tokensFile(context)
         return modelDirectory(context).isDirectory &&
-            encoder.isFile && encoder.length() in (1L * 1024L * 1024L)..(40L * 1024L * 1024L) &&
-            decoder.isFile && decoder.length() in (512L * 1024L)..(10L * 1024L * 1024L) &&
+            encoder.isFile && encoder.length() in (40L * 1024L * 1024L)..(90L * 1024L * 1024L) &&
+            decoder.isFile && decoder.length() in (1L * 1024L * 1024L)..(10L * 1024L * 1024L) &&
             joiner.isFile && joiner.length() in (100L * 1024L)..(5L * 1024L * 1024L) &&
             tokens.isFile && tokens.length() in (10L * 1024L)..(500L * 1024L)
     }
@@ -98,7 +98,7 @@ object SherpaModelManager {
             try {
                 staging.deleteRecursively()
                 archive.delete()
-                postProgress(onProgress, 0, "Đang tải Zipformer tiếng Việt INT8 (~26,4 MB)…")
+                postProgress(onProgress, 0, "Đang tải Zipformer tiếng Việt INT8 (~60,2 MB)…")
 
                 connection = (URL(ARCHIVE_URL).openConnection() as HttpURLConnection).apply {
                     requestMethod = "GET"
@@ -153,7 +153,7 @@ object SherpaModelManager {
                 }
                 if (!staging.renameTo(modelRoot)) throw IOException("Không thể hoàn tất cài đặt mô hình Sherpa-ONNX.")
                 archive.delete()
-                postProgress(onProgress, 100, "Đã cài Zipformer tiếng Việt INT8. Có thể nghe offline.")
+                postProgress(onProgress, 100, "Đã cài Zipformer tiếng Việt INT8 (~70 MB). Có thể nghe offline.")
                 mainHandler.post { onComplete(true, null) }
             } catch (error: Exception) {
                 staging.deleteRecursively()
@@ -224,9 +224,9 @@ object SherpaModelManager {
             val file = File(directory, name)
             return file.isFile && file.length() in min..max
         }
-        return valid("encoder.int8.onnx", 1L * 1024L * 1024L, 40L * 1024L * 1024L) &&
-            valid("decoder.onnx", 512L * 1024L, 10L * 1024L * 1024L) &&
-            valid("joiner.int8.onnx", 100L * 1024L, 5L * 1024L * 1024L) &&
+        return valid("encoder-epoch-12-avg-8.int8.onnx", 40L * 1024L * 1024L, 90L * 1024L * 1024L) &&
+            valid("decoder-epoch-12-avg-8.onnx", 1L * 1024L * 1024L, 10L * 1024L * 1024L) &&
+            valid("joiner-epoch-12-avg-8.int8.onnx", 100L * 1024L, 5L * 1024L * 1024L) &&
             valid("tokens.txt", 10L * 1024L, 500L * 1024L)
     }
 

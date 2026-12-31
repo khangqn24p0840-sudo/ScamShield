@@ -23,6 +23,11 @@
     <application android:name=".ScamApp" android:label="ScamShield VN" android:icon="@mipmap/ic_launcher"
         android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
         <activity
+            android:name=".SocialCallPromptActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:theme="@android:style/Theme.DeviceDefault.Dialog.Alert" />
+        <activity
             android:name=".SenderTrustPromptActivity"
             android:exported="false"
             android:excludeFromRecents="true"

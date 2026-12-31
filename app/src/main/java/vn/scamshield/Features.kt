@@ -529,6 +529,8 @@ fun linkCheck(u: String): Result {
     }
     val autoEnabled = h.autoListenOn()
     val listening = ListenService.running
+    val recognitionLoading = ListenService.recognitionLoading
+    val socialCallNotificationsEnabled = SocialListener.enabled(c)
     // pulse buộc giao diện cập nhật khi receiver phát hiện cuộc gọi mà Activity không nhận sự kiện.
     pulse
     Page("Nghe cuộc gọi", back) {
@@ -541,7 +543,7 @@ fun linkCheck(u: String): Result {
                 }
             }
             Text(
-                "ScamShield dùng Sherpa-ONNX với mô hình Zipformer 30M INT8 chuyên tiếng Việt. Mô hình tải một lần, sau đó chạy offline. Âm thanh được nhận dạng theo từng đoạn khoảng 4 giây có chồng lấn 0,5 giây.",
+                "ScamShield dùng Sherpa-ONNX với mô hình Zipformer tiếng Việt INT8 khoảng 70 MB. Mô hình tải một lần, sau đó chạy offline. Âm thanh được nhận dạng theo từng đoạn khoảng 4 giây có chồng lấn 0,5 giây.",
                 fontSize = 13.sp, color = C.Sub, lineHeight = 18.sp
             )
             Text(
@@ -550,11 +552,11 @@ fun linkCheck(u: String): Result {
             )
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Text("Mô hình STT tiếng Việt (Zipformer 30M INT8)", color = C.Text, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                    Text("Mô hình STT tiếng Việt (Zipformer INT8 ~70 MB)", color = C.Text, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
                     Text(
                         if (modelReady) "Đã cài trong bộ nhớ ứng dụng. Có thể nhận dạng offline."
                         else if (!modelSupported) "Bản Sherpa-ONNX hiện yêu cầu thiết bị arm64-v8a."
-                        else "Cần Internet để tải gói mô hình khoảng 26,4 MB một lần. Sau đó có thể dùng offline.",
+                        else "Cần Internet để tải gói mô hình khoảng 60,2 MB một lần; sau giải nén chiếm khoảng 74 MB. Sau đó có thể dùng offline.",
                         color = C.Sub, fontSize = 11.sp, lineHeight = 15.sp
                     )
                 }
@@ -562,7 +564,7 @@ fun linkCheck(u: String): Result {
             }
             if (modelSupported && !modelReady) {
                 GoldButton(
-                    if (modelDownloading) "Đang tải mô hình…" else "Tải Zipformer tiếng Việt INT8 (~26,4 MB)",
+                    if (modelDownloading) "Đang tải mô hình…" else "Tải Zipformer tiếng Việt INT8 (~60,2 MB)",
                     enabled = !modelDownloading,
                     leading = Icons.Rounded.Download
                 ) {
@@ -637,15 +639,38 @@ fun linkCheck(u: String): Result {
                 Box(Modifier.size(9.dp).background(if (listening) C.Bad else if (autoEnabled) C.Mint else C.Faint, CircleShape))
                 Text(
                     when {
+                        recognitionLoading -> "Đang nạp mô hình Sherpa-ONNX…"
                         listening && autoEnabled -> "Đang nghe cuộc gọi tự động"
                         autoEnabled -> "Đã bật — đang chờ cuộc gọi"
                         listening -> "Đang nghe thủ công"
                         else -> "Chưa bật nghe"
                     },
                     fontSize = 12.sp,
-                    color = if (listening) C.Bad else if (autoEnabled) C.Mint else C.Sub,
+                    color = if (recognitionLoading) C.Warn else if (listening) C.Bad else if (autoEnabled) C.Mint else C.Sub,
                     fontWeight = FontWeight.SemiBold
                 )
+            }
+            if (recognitionLoading) {
+                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                Text(
+                    "Đang nạp mô hình vào bộ nhớ. Micro chỉ bắt đầu thu sau khi nạp xong; hãy chờ trạng thái chuyển sang đang nghe.",
+                    color = C.Warn, fontSize = 11.sp, lineHeight = 15.sp
+                )
+            }
+            Divider(color = C.Stroke)
+            Text("Tự động phát hiện cuộc gọi mạng xã hội", color = C.Text, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+            Text(
+                if (socialCallNotificationsEnabled) {
+                    "Đã bật quyền thông báo. Khi Messenger, Zalo, WhatsApp hoặc ứng dụng được hỗ trợ có cuộc gọi đến, ScamShield sẽ hỏi trước khi phân tích."
+                } else {
+                    "Cần bật quyền truy cập thông báo để nhận biết cuộc gọi đến từ Messenger, Zalo và một số ứng dụng chat. ScamShield không tự bật micro."
+                },
+                color = C.Sub, fontSize = 11.sp, lineHeight = 15.sp
+            )
+            if (!socialCallNotificationsEnabled) {
+                GhostButton("Bật quyền phát hiện cuộc gọi", leading = Icons.Rounded.Notifications) {
+                    h.openSocial()
+                }
             }
             Divider(color = C.Stroke)
             Text("Nghe cuộc gọi Zalo / Messenger / WhatsApp", color = C.Text, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
