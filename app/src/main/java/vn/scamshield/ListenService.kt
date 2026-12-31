@@ -25,9 +25,15 @@ import android.telephony.TelephonyManager
 import android.util.Log
 import org.json.JSONArray
 import org.json.JSONObject
-import org.vosk.Model
-import org.vosk.Recognizer
+import dev.ffmpegkit.whisper.Whisper
+import dev.ffmpegkit.whisper.WhisperConfig
+import dev.ffmpegkit.whisper.WhisperModel
+import kotlinx.coroutines.runBlocking
+import java.io.BufferedOutputStream
+import java.io.File
+import java.io.FileOutputStream
 import java.io.IOException
+import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.Executor
 import androidx.core.content.ContextCompat
 
@@ -49,6 +55,11 @@ class ListenService : Service() {
         private const val KEY_CALL_AI_ENABLED = "call_ai_server_enabled"
         private const val CHANNEL_ID = "listen"
         private const val NOTIFICATION_ID = 7
+        private const val WHISPER_SAMPLE_RATE = 16_000
+        private const val WHISPER_CHUNK_SAMPLES = WHISPER_SAMPLE_RATE * 8
+        private const val WHISPER_MIN_FINAL_SAMPLES = WHISPER_SAMPLE_RATE * 3 / 2
+        private const val WHISPER_QUEUE_CAPACITY = 2
+        private const val WHISPER_THREAD_COUNT = 2
 
         private const val ACTION_MANUAL_START = "vn.scamshield.action.MANUAL_LISTEN_START"
         private const val ACTION_AUTO_ARM = "vn.scamshield.action.AUTO_LISTEN_ARM"
@@ -94,24 +105,25 @@ class ListenService : Service() {
 
     private val handler = Handler(Looper.getMainLooper())
     private val recognitionLock = Any()
-    private var voskModel: Model? = null
-    private var voskRecognizer: Recognizer? = null
-    private var voskAudioRecord: AudioRecord? = null
+    private var whisperModel: WhisperModel? = null
+    private var whisperAudioRecord: AudioRecord? = null
     private var audioRecordingCallback: AudioManager.AudioRecordingCallback? = null
-    private var voskCaptureThread: Thread? = null
+    private var whisperCaptureThread: Thread? = null
+    private var whisperWorkerThread: Thread? = null
+    private var whisperQueue: ArrayBlockingQueue<ShortArray>? = null
     @Volatile private var audioInputSilenced: Boolean? = null
     @Volatile private var speechRecognizedSinceStart = false
 
-    private data class VoskResources(
-        val recognizer: Recognizer?,
-        val model: Model?,
+    private data class WhisperResources(
+        val model: WhisperModel?,
         val audioRecord: AudioRecord?,
         val audioCallback: AudioManager.AudioRecordingCallback?,
-        val captureThread: Thread?
+        val captureThread: Thread?,
+        val workerThread: Thread?,
+        val queue: ArrayBlockingQueue<ShortArray>?
     )
     private var recognitionGeneration = 0
     private var recognitionStarting = false
-    private var lastPartialAnalysisAt = 0L
     private var lastFinalTranscriptSegment = ""
     private var lastFinalTranscriptAt = 0L
     private var autoCallMode = false
@@ -179,7 +191,7 @@ class ListenService : Service() {
                 speechRecognizedSinceStart = false
                 audioInputSilenced = null
                 resetCallAiState()
-                startAsForeground("Đang nghe thủ công bằng Vosk offline. Hãy bật loa ngoài để nhận lời thoại phía bên kia.")
+                startAsForeground("Đang nghe thủ công bằng Whisper offline. Hãy bật loa ngoài để nhận lời thoại phía bên kia.")
                 startRecognition()
                 return START_NOT_STICKY
             }
@@ -356,27 +368,26 @@ class ListenService : Service() {
     }
 
     /**
-     * Build our own VOICE_RECOGNITION AudioRecord so Android 10+ can report whether
-     * the input is being silenced by another app (for example, an active Messenger call).
+     * Build a 16 kHz mono microphone recorder. Android may silence this input while
+     * another calling app owns the microphone; the recording callback reports that state.
      */
-    private fun createVoskAudioRecord(): AudioRecord {
-        val sampleRate = 16_000
+    private fun createWhisperAudioRecord(): AudioRecord {
         val channel = AudioFormat.CHANNEL_IN_MONO
         val encoding = AudioFormat.ENCODING_PCM_16BIT
-        val minBufferBytes = AudioRecord.getMinBufferSize(sampleRate, channel, encoding)
+        val minBufferBytes = AudioRecord.getMinBufferSize(WHISPER_SAMPLE_RATE, channel, encoding)
         if (minBufferBytes <= 0) {
-            throw IllegalStateException("Thiết bị không hỗ trợ đầu vào micro 16 kHz cho Vosk.")
+            throw IllegalStateException("Thiết bị không hỗ trợ đầu vào micro 16 kHz cho Whisper.")
         }
 
         val format = AudioFormat.Builder()
             .setEncoding(encoding)
-            .setSampleRate(sampleRate)
+            .setSampleRate(WHISPER_SAMPLE_RATE)
             .setChannelMask(channel)
             .build()
         val record = AudioRecord.Builder()
             .setAudioSource(MediaRecorder.AudioSource.VOICE_RECOGNITION)
             .setAudioFormat(format)
-            .setBufferSizeInBytes(maxOf(minBufferBytes, sampleRate * 2 / 5))
+            .setBufferSizeInBytes(maxOf(minBufferBytes, WHISPER_SAMPLE_RATE * 2 / 2))
             .build()
 
         if (record.state != AudioRecord.STATE_INITIALIZED) {
@@ -409,30 +420,34 @@ class ListenService : Service() {
         audioInputSilenced = silenced
 
         if (silenced) {
-            val message = "Android đang tạm tắt đầu vào micro của ScamShield vì ứng dụng gọi đang ưu tiên micro. Vosk không nhận được lời nói trong lúc này."
+            val message = "Android đang tạm tắt đầu vào micro của ScamShield vì ứng dụng gọi đang ưu tiên micro. Whisper không nhận được âm thanh trong lúc này."
             updateForegroundNotification(message)
             Log.w(TAG, "AudioRecord input is silenced by Android capture policy")
         } else {
-            updateForegroundNotification("Micro đã cấp âm thanh cho Vosk. Đang nhận dạng lời nói tiếng Việt trên thiết bị.")
+            updateForegroundNotification("Micro đã cấp âm thanh cho Whisper. Đang thu đoạn âm thanh để nhận dạng tiếng Việt offline.")
             Log.i(TAG, "AudioRecord input is no longer silenced")
         }
     }
 
     /**
-     * Start a caller-owned AudioRecord and feed PCM directly to the Vosk Recognizer.
-     * This avoids relying on a SpeechService constructor that is not present in the
-     * pinned vosk-android 0.3.70 artifact.
+     * Load Whisper once, then keep microphone capture and native inference on separate
+     * threads. The free Android AAR exposes file-based transcription, so audio is grouped
+     * into 8-second PCM/WAV chunks before it enters the shared ScamDetector pipeline.
      */
     private fun startRecognition() {
-        if (!VoskModelManager.isInstalled(this)) {
+        if (!WhisperModelManager.isSupportedDevice()) {
+            updateForegroundNotification("Bản Whisper thử nghiệm yêu cầu thiết bị arm64-v8a. Chưa thể bắt đầu nghe.")
+            return
+        }
+        if (!WhisperModelManager.isInstalled(this)) {
             updateForegroundNotification(
-                "Chưa cài mô hình Vosk tiếng Việt. Hãy mở ScamShield và tải mô hình một lần trước khi nghe."
+                "Chưa cài mô hình Whisper tiny. Hãy mở ScamShield và tải mô hình một lần trước khi nghe."
             )
             Store.log(
                 this,
                 1,
-                "Chưa có mô hình nhận dạng tiếng Việt",
-                "Cần tải mô hình Vosk một lần; sau khi cài, chuyển giọng nói thành văn bản sẽ chạy offline."
+                "Chưa có mô hình nhận dạng Whisper",
+                "Cần tải mô hình Whisper tiny một lần; sau khi cài, nhận dạng tiếng Việt chạy offline."
             )
             return
         }
@@ -444,40 +459,43 @@ class ListenService : Service() {
             recognitionStarting = true
             generation = ++recognitionGeneration
         }
-        updateForegroundNotification("Đang nạp mô hình Vosk tiếng Việt offline…")
+        updateForegroundNotification("Đang nạp mô hình Whisper tiny tiếng Việt offline…")
 
         Thread({
-            var createdModel: Model? = null
-            var createdRecognizer: Recognizer? = null
+            var createdModel: WhisperModel? = null
             var createdAudioRecord: AudioRecord? = null
             var createdAudioCallback: AudioManager.AudioRecordingCallback? = null
             try {
-                val loadedModel = Model(VoskModelManager.modelDirectory(this).absolutePath)
+                val loadedModel = runBlocking {
+                    Whisper.loadModel(this@ListenService, WhisperModelManager.modelFile(this@ListenService).absolutePath)
+                }
                 createdModel = loadedModel
-                val loadedRecognizer = Recognizer(loadedModel, 16_000.0f)
-                createdRecognizer = loadedRecognizer
-                val loadedAudioRecord = createVoskAudioRecord()
+                val loadedAudioRecord = createWhisperAudioRecord()
                 createdAudioRecord = loadedAudioRecord
                 val loadedAudioCallback = registerAudioRecordingCallback(loadedAudioRecord)
                 createdAudioCallback = loadedAudioCallback
+                val queue = ArrayBlockingQueue<ShortArray>(WHISPER_QUEUE_CAPACITY)
 
+                val workerThread = Thread({
+                    transcribeWhisperQueue(generation, loadedModel, queue)
+                }, "ScamShield-WhisperInfer")
                 val captureThread = Thread({
-                    captureVoskAudio(
+                    captureWhisperAudio(
                         generation,
                         loadedAudioRecord,
-                        loadedRecognizer,
-                        loadedModel,
-                        loadedAudioCallback
+                        loadedAudioCallback,
+                        queue
                     )
-                }, "ScamShield-VoskAudio")
+                }, "ScamShield-WhisperAudio")
 
                 val accepted = synchronized(recognitionLock) {
                     if (generation == recognitionGeneration && running) {
-                        voskModel = loadedModel
-                        voskRecognizer = loadedRecognizer
-                        voskAudioRecord = loadedAudioRecord
+                        whisperModel = loadedModel
+                        whisperAudioRecord = loadedAudioRecord
                         audioRecordingCallback = loadedAudioCallback
-                        voskCaptureThread = captureThread
+                        whisperCaptureThread = captureThread
+                        whisperWorkerThread = workerThread
+                        whisperQueue = queue
                         audioInputSilenced = null
                         speechRecognizedSinceStart = false
                         recognitionStarting = false
@@ -488,56 +506,40 @@ class ListenService : Service() {
                 }
 
                 if (!accepted) {
-                    releaseVoskResources(
-                        VoskResources(
-                            loadedRecognizer,
-                            loadedModel,
-                            loadedAudioRecord,
-                            loadedAudioCallback,
-                            null
-                        )
-                    )
+                    releaseWhisperLoadResources(loadedModel, loadedAudioRecord, loadedAudioCallback)
                     return@Thread
                 }
 
                 updateForegroundNotification(
-                    "Đang mở micro cho Vosk. ScamShield sẽ báo nếu Android tắt tiếng đầu vào."
+                    "Whisper đang nghe micro. Âm thanh được phân tích theo từng đoạn khoảng 8 giây."
                 )
+                workerThread.start()
                 captureThread.start()
-            } catch (error: Exception) {
+            } catch (error: Throwable) {
                 synchronized(recognitionLock) {
                     if (generation == recognitionGeneration) {
                         recognitionStarting = false
                         running = false
-                        voskRecognizer = null
-                        voskModel = null
-                        voskAudioRecord = null
+                        whisperModel = null
+                        whisperAudioRecord = null
                         audioRecordingCallback = null
-                        voskCaptureThread = null
+                        whisperCaptureThread = null
+                        whisperWorkerThread = null
+                        whisperQueue = null
                     }
                 }
-                releaseVoskResources(
-                    VoskResources(
-                        createdRecognizer,
-                        createdModel,
-                        createdAudioRecord,
-                        createdAudioCallback,
-                        null
-                    )
-                )
-                Log.e(TAG, "Could not load Vosk or initialize microphone", error)
-                updateForegroundNotification(
-                    "Không khởi tạo được Vosk: " +
-                        (error.localizedMessage ?: "kiểm tra mô hình và quyền micro.")
-                )
+                releaseWhisperLoadResources(createdModel, createdAudioRecord, createdAudioCallback)
+                Log.e(TAG, "Could not load Whisper or initialize microphone", error)
+                val message = error.localizedMessage ?: error.javaClass.simpleName
+                updateForegroundNotification("Không khởi tạo được Whisper: " + message.take(100))
                 Store.log(
                     this,
                     1,
-                    "Không khởi tạo được Vosk",
-                    (error.localizedMessage ?: "Không rõ nguyên nhân").take(300)
+                    "Không khởi tạo được Whisper",
+                    message.take(300)
                 )
             }
-        }, "ScamShield-VoskStart").apply {
+        }, "ScamShield-WhisperStart").apply {
             isDaemon = true
             start()
         }
@@ -547,16 +549,21 @@ class ListenService : Service() {
         synchronized(recognitionLock) {
             generation == recognitionGeneration &&
                 running &&
-                voskAudioRecord === record
+                whisperAudioRecord === record
         }
 
-    private fun captureVoskAudio(
+    private fun captureWhisperAudio(
         generation: Int,
         record: AudioRecord,
-        recognizer: Recognizer,
-        model: Model,
-        callback: AudioManager.AudioRecordingCallback?
+        callback: AudioManager.AudioRecordingCallback?,
+        queue: ArrayBlockingQueue<ShortArray>
     ) {
+        var samplesInChunk = 0
+        var chunk = ShortArray(WHISPER_CHUNK_SAMPLES)
+        var pendingChunk: ShortArray? = null
+        var overloaded = false
+        var captureFailure: String? = null
+
         try {
             if (!isCurrentCapture(generation, record)) return
             record.startRecording()
@@ -570,55 +577,68 @@ class ListenService : Service() {
             }
             if (audioInputSilenced != true) {
                 updateForegroundNotification(
-                    "Đang nhận dạng lời nói tiếng Việt offline. Hãy bật loa ngoài để thu tiếng đầu bên kia."
+                    "Đang thu âm cho Whisper. Mỗi đoạn khoảng 8 giây sẽ được nhận dạng offline."
                 )
             }
-            Log.i(TAG, "Vosk AudioRecord started; session=${record.audioSessionId}")
+            Log.i(TAG, "Whisper AudioRecord started; session=\${record.audioSessionId}")
 
-            val buffer = ShortArray(3_200)
             while (isCurrentCapture(generation, record) && !Thread.currentThread().isInterrupted) {
-                val samples = record.read(buffer, 0, buffer.size)
+                val samples = record.read(chunk, samplesInChunk, chunk.size - samplesInChunk)
                 if (samples > 0) {
-                    val isFinal = recognizer.acceptWaveForm(buffer, samples)
-                    val hypothesis = if (isFinal) recognizer.getResult() else recognizer.getPartialResult()
-                    feedVoskHypothesis(
-                        hypothesis,
-                        if (isFinal) "text" else "partial",
-                        partial = !isFinal
-                    )
+                    samplesInChunk += samples
+                    if (samplesInChunk == chunk.size) {
+                        val completedChunk = chunk
+                        if (!queue.offer(completedChunk)) {
+                            pendingChunk = completedChunk
+                            overloaded = true
+                            Log.w(TAG, "Whisper inference queue is full; stopping capture to avoid unbounded lag")
+                            updateForegroundNotification(
+                                "Whisper đang xử lý chậm hơn tốc độ thu âm. ScamShield tạm dừng micro và hoàn tất các đoạn đã thu."
+                            )
+                            break
+                        }
+                        chunk = ShortArray(WHISPER_CHUNK_SAMPLES)
+                        samplesInChunk = 0
+                        Log.i(TAG, "Whisper captured an 8-second audio chunk; queued=\${queue.size}")
+                    }
                 } else if (samples < 0) {
-                    throw IOException("AudioRecord trả lỗi khi đọc micro: $samples")
+                    if (isCurrentCapture(generation, record)) {
+                        throw IOException("AudioRecord trả lỗi khi đọc micro: $samples")
+                    }
+                    break
                 }
             }
-
+        } catch (error: Throwable) {
             if (isCurrentCapture(generation, record)) {
-                feedVoskHypothesis(recognizer.getFinalResult(), "text", partial = false)
-            }
-        } catch (error: Exception) {
-            if (isCurrentCapture(generation, record)) {
-                Log.e(TAG, "Vosk microphone capture failed", error)
-                updateForegroundNotification(
-                    "Không nhận được âm thanh từ micro: " +
-                        (error.localizedMessage ?: "hãy kiểm tra micro và quyền thu âm.")
-                )
+                captureFailure = error.localizedMessage ?: error.javaClass.simpleName
+                Log.e(TAG, "Whisper microphone capture failed", error)
                 Store.log(
                     this,
                     1,
                     "Lỗi thu âm cuộc gọi",
-                    (error.localizedMessage ?: "Không rõ nguyên nhân").take(300)
+                    captureFailure.take(300)
                 )
             }
         } finally {
             if (record.recordingState == AudioRecord.RECORDSTATE_RECORDING) {
                 runCatching { record.stop() }
             }
+
+            // Preserve a complete chunk that could not be queued, then transcribe any
+            // useful final tail (at least 1.5 seconds) before the worker receives EOS.
+            pendingChunk?.let { enqueueWhisperChunk(queue, it) }
+            if (samplesInChunk >= WHISPER_MIN_FINAL_SAMPLES) {
+                enqueueWhisperChunk(queue, chunk.copyOf(samplesInChunk))
+                Log.i(TAG, "Whisper queued final partial chunk (\${samplesInChunk} samples)")
+            }
+            enqueueWhisperChunk(queue, ShortArray(0))
+
+            releaseWhisperAudioRecord(record, callback)
             val wasCurrent = synchronized(recognitionLock) {
-                if (voskAudioRecord === record && generation == recognitionGeneration) {
-                    voskAudioRecord = null
-                    voskRecognizer = null
-                    voskModel = null
+                if (whisperAudioRecord === record && generation == recognitionGeneration) {
+                    whisperAudioRecord = null
                     audioRecordingCallback = null
-                    voskCaptureThread = null
+                    whisperCaptureThread = null
                     running = false
                     audioInputSilenced = null
                     speechRecognizedSinceStart = false
@@ -627,89 +647,201 @@ class ListenService : Service() {
                     false
                 }
             }
-            releaseVoskResources(
-                VoskResources(recognizer, model, record, callback, null)
-            )
             if (wasCurrent) {
-                updateForegroundNotification("Đã dừng nhận dạng lời thoại.")
+                val status = when {
+                    overloaded -> "Đã tạm dừng thu âm vì Whisper xử lý chậm. Đang hoàn tất phần âm thanh đã thu."
+                    captureFailure != null -> "Thu âm đã dừng: " + captureFailure.take(80) + ". Whisper đang hoàn tất."
+                    else -> "Đã dừng thu âm. Whisper đang xử lý nốt các đoạn đã ghi."
+                }
+                updateForegroundNotification(status)
             }
         }
     }
 
-    private fun feedVoskHypothesis(payload: String, field: String, partial: Boolean) {
-        val recognized = runCatching { JSONObject(payload).optString(field).trim() }
-            .getOrDefault("")
-            .takeIf { it.isNotBlank() }
-            ?: return
-        feedRecognizedText(recognized, partial)
+    private fun enqueueWhisperChunk(queue: ArrayBlockingQueue<ShortArray>, chunk: ShortArray) {
+        var interrupted = false
+        while (true) {
+            try {
+                queue.put(chunk)
+                break
+            } catch (_: InterruptedException) {
+                interrupted = true
+            }
+        }
+        if (interrupted) Thread.currentThread().interrupt()
+    }
+
+    private fun transcribeWhisperQueue(
+        generation: Int,
+        model: WhisperModel,
+        queue: ArrayBlockingQueue<ShortArray>
+    ) {
+        var chunkIndex = 0
+        var processedChunks = 0
+        var lastFailure: String? = null
+        try {
+            while (true) {
+                val samples = queue.take()
+                if (samples.isEmpty()) break
+
+                chunkIndex += 1
+                val audioFile = File(cacheDir, "scamshield-whisper-\${generation}-\${chunkIndex}.wav")
+                try {
+                    writePcmWav(audioFile, samples)
+                    val result = runBlocking {
+                        Whisper.transcribe(
+                            model,
+                            audioFile.absolutePath,
+                            WhisperConfig(
+                                language = "vi",
+                                translate = false,
+                                threads = WHISPER_THREAD_COUNT,
+                                printTimestamps = false
+                            )
+                        )
+                    }
+                    processedChunks += 1
+                    Log.i(
+                        TAG,
+                        "Whisper chunk #\${chunkIndex}: \${result.processingTimeMs}ms, " +
+                            "\${result.text.length} chars, transcript=\${diagnosticTranscriptPreview(result.text)}"
+                    )
+                    if (result.text.isNotBlank()) {
+                        feedRecognizedText(result.text)
+                    }
+                } catch (error: Throwable) {
+                    lastFailure = error.localizedMessage ?: error.javaClass.simpleName
+                    Log.e(TAG, "Whisper transcription failed for chunk #\${chunkIndex}", error)
+                    updateForegroundNotification("Whisper gặp lỗi khi nhận dạng: " + lastFailure.take(90))
+                } finally {
+                    audioFile.delete()
+                }
+            }
+        } catch (error: InterruptedException) {
+            Thread.currentThread().interrupt()
+            Log.w(TAG, "Whisper inference worker interrupted", error)
+        } catch (error: Throwable) {
+            Log.e(TAG, "Whisper inference worker failed", error)
+            lastFailure = error.localizedMessage ?: error.javaClass.simpleName
+        } finally {
+            runCatching { Whisper.releaseModel(model) }
+                .onFailure { Log.e(TAG, "Could not release Whisper model", it) }
+            synchronized(recognitionLock) {
+                if (whisperModel === model) whisperModel = null
+                if (whisperWorkerThread === Thread.currentThread()) whisperWorkerThread = null
+                if (whisperQueue === queue) whisperQueue = null
+            }
+            if (serviceAlive) {
+                val status = when {
+                    lastFailure != null -> "Whisper đã dừng sau lỗi: " + lastFailure.take(90)
+                    processedChunks > 0 -> "Whisper đã nhận dạng xong " + processedChunks + " đoạn âm thanh."
+                    else -> "Whisper đã dừng. Chưa có đoạn âm thanh đủ dài để nhận dạng."
+                }
+                updateForegroundNotification(status)
+            }
+        }
+    }
+
+    private fun writePcmWav(file: File, samples: ShortArray) {
+        val dataBytes = samples.size * 2
+        BufferedOutputStream(FileOutputStream(file)).use { output ->
+            output.write("RIFF".toByteArray(Charsets.US_ASCII))
+            writeWavInt(output, 36 + dataBytes)
+            output.write("WAVE".toByteArray(Charsets.US_ASCII))
+            output.write("fmt ".toByteArray(Charsets.US_ASCII))
+            writeWavInt(output, 16)
+            writeWavShort(output, 1) // PCM
+            writeWavShort(output, 1) // mono
+            writeWavInt(output, WHISPER_SAMPLE_RATE)
+            writeWavInt(output, WHISPER_SAMPLE_RATE * 2)
+            writeWavShort(output, 2)
+            writeWavShort(output, 16)
+            output.write("data".toByteArray(Charsets.US_ASCII))
+            writeWavInt(output, dataBytes)
+            samples.forEach { sample ->
+                val value = sample.toInt()
+                output.write(value and 0xff)
+                output.write((value shr 8) and 0xff)
+            }
+        }
+    }
+
+    private fun writeWavInt(output: BufferedOutputStream, value: Int) {
+        output.write(value and 0xff)
+        output.write((value shr 8) and 0xff)
+        output.write((value shr 16) and 0xff)
+        output.write((value shr 24) and 0xff)
+    }
+
+    private fun writeWavShort(output: BufferedOutputStream, value: Int) {
+        output.write(value and 0xff)
+        output.write((value shr 8) and 0xff)
+    }
+
+    private fun releaseWhisperAudioRecord(
+        record: AudioRecord?,
+        callback: AudioManager.AudioRecordingCallback?
+    ) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && record != null && callback != null) {
+            runCatching { record.unregisterAudioRecordingCallback(callback) }
+                .onFailure { Log.w(TAG, "Could not unregister AudioRecord callback", it) }
+        }
+        runCatching { record?.release() }
+            .onFailure { Log.w(TAG, "Could not release Whisper AudioRecord", it) }
+    }
+
+    private fun releaseWhisperLoadResources(
+        model: WhisperModel?,
+        record: AudioRecord?,
+        callback: AudioManager.AudioRecordingCallback?
+    ) {
+        releaseWhisperAudioRecord(record, callback)
+        model?.let {
+            runCatching { Whisper.releaseModel(it) }
+                .onFailure { error -> Log.w(TAG, "Could not release unused Whisper model", error) }
+        }
     }
 
     /**
-     * Keep diagnostics useful without writing URLs, email addresses, or long number sequences
-     * into Android logs. The recognized speech itself is never persisted in app history.
+     * Reuse the same conversation-level analyzer as typed messages and chat monitoring.
+     * Whisper produces a finalized transcript per chunk; the shared analyzer still owns
+     * the single score and the single final verdict.
      */
-    private fun diagnosticTranscriptPreview(text: String): String =
-        text
-            .replace(Regex("""https?://\S+|www\.\S+""", RegexOption.IGNORE_CASE), "[link]")
-            .replace(Regex("""[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}""", RegexOption.IGNORE_CASE), "[email]")
-            .replace(Regex("""(?<!\d)\d{4,}(?!\d)"""), "[dãy số]")
-            .replace(Regex("\\s+"), " ")
-            .take(180)
-
-    /**
-     * Reuse the same conversation-level text analyzer as the message-analysis screen.
-     * Partial Vosk hypotheses are throttled; finalized speech segments are accumulated and
-     * optionally queued for the separately opted-in AI server.
-     */
-    private fun feedRecognizedText(recognized: String, partial: Boolean) {
+    private fun feedRecognizedText(recognized: String) {
+        val text = recognized.trim()
+        if (text.isBlank()) return
         val now = SystemClock.elapsedRealtime()
         if (!speechRecognizedSinceStart) {
             speechRecognizedSinceStart = true
             if (audioInputSilenced != true) {
-                updateForegroundNotification("Vosk đã nhận được tiếng nói từ micro. ScamShield đang phân tích trên thiết bị.")
+                updateForegroundNotification("Whisper đã nhận dạng lời nói. ScamShield đang phân tích trên thiết bị.")
             }
         }
-        if (partial) {
-            if (now - lastPartialAnalysisAt < 900L) return
-            lastPartialAnalysisAt = now
-        } else {
-            if (recognized == lastFinalTranscriptSegment && now - lastFinalTranscriptAt < 1_500L) return
-            lastFinalTranscriptSegment = recognized
-            lastFinalTranscriptAt = now
-        }
+        if (text == lastFinalTranscriptSegment && now - lastFinalTranscriptAt < 1_500L) return
+        lastFinalTranscriptSegment = text
+        lastFinalTranscriptAt = now
 
         // Keep the same 2,000-character context window as the on-device Logistic model.
-        // Every rolling transcript still goes through ScamDetector.analyzeConversation(),
-        // which is also called by the app's message-analysis and chat-monitoring flows.
-        val fullText = (transcriptBuffer + " " + recognized).trim().takeLast(2_000)
-        if (!partial) {
-            transcriptBuffer = fullText
-            queueCallAiSegment(recognized)
-        }
+        val fullText = (transcriptBuffer + " " + text).trim().takeLast(2_000)
+        transcriptBuffer = fullText
+        queueCallAiSegment(text)
 
-        // This is the exact analyzer used by the "Phân tích tin nhắn" conversation flow.
-        // Isolate analyzer failures so one bad hypothesis cannot terminate microphone capture.
         val result = try {
             ScamDetector.analyzeConversation(fullText)
         } catch (error: Throwable) {
-            Log.e(TAG, "On-device analysis failed for a Vosk hypothesis", error)
-            if (!partial) {
-                updateForegroundNotification("Vosk đã nhận dạng lời nói nhưng ScamShield gặp lỗi khi phân tích. Hãy xem nhật ký ứng dụng.")
-            }
+            Log.e(TAG, "On-device analysis failed for a Whisper transcript", error)
+            updateForegroundNotification("Whisper đã nhận dạng lời nói nhưng ScamShield gặp lỗi khi phân tích.")
             return
         }
 
-        // Diagnostic only: redact URLs and long digit sequences; never save spoken content in history.
-        if (!partial) {
-            Log.i(
-                TAG,
-                "Vosk final transcript (${recognized.length} chars): ${diagnosticTranscriptPreview(recognized)}"
-            )
-        }
         Log.i(
             TAG,
-            "On-device call analysis: score=${result.score}, live=${result.live}, " +
-                "previousBest=$bestRiskLevel, reasons=${result.reasons.joinToString(" | ").take(500)}"
+            "Whisper final transcript (\${text.length} chars): \${diagnosticTranscriptPreview(text)}"
+        )
+        Log.i(
+            TAG,
+            "On-device call analysis: score=\${result.score}, live=\${result.live}, " +
+                "previousBest=$bestRiskLevel, reasons=\${result.reasons.joinToString(" | ").take(500)}"
         )
 
         if (result.live >= 1 && result.live > bestRiskLevel) {
@@ -719,7 +851,6 @@ class ListenService : Service() {
             } else {
                 "⚠️ Cuộc gọi đáng ngờ"
             }
-            // A failure in the vibration/overlay path must not prevent the notification.
             runCatching { Alerter.fire(this, result.live) }
                 .onFailure { Log.e(TAG, "Could not show call overlay/vibration alert", it) }
             val notificationShown = runCatching {
@@ -745,83 +876,56 @@ class ListenService : Service() {
             )
             updateForegroundNotification(
                 if (notificationShown) {
-                    "Đã phát cảnh báo cuộc gọi: ${result.score}/100. ${if (result.live == 2) "Nguy cơ cao." else "Cần xác minh."}."
+                    "Whisper phát cảnh báo cuộc gọi: \${result.score}/100. \${if (result.live == 2) "Nguy cơ cao." else "Cần xác minh."}"
                 } else {
-                    "Đã phát hiện dấu hiệu đáng ngờ (${result.score}/100); cảnh báo hệ thống có thể đã được gộp do trùng lặp."
+                    "Đã phát hiện dấu hiệu đáng ngờ (\${result.score}/100); cảnh báo có thể đã được gộp do trùng lặp."
                 }
             )
-        } else if (!partial) {
+        } else {
             updateForegroundNotification(
-                "Đã phân tích lời nói (${recognized.length} ký tự): ${result.score}/100. Chưa đủ ngưỡng cảnh báo."
+                "Whisper đã phân tích lời nói: \${result.score}/100. Chưa đủ ngưỡng cảnh báo."
             )
         }
     }
+
+    private fun diagnosticTranscriptPreview(text: String): String =
+        text
+            .replace(Regex("""https?://\S+|www\.\S+""", RegexOption.IGNORE_CASE), "[link]")
+            .replace(Regex("""[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}""", RegexOption.IGNORE_CASE), "[email]")
+            .replace(Regex("""(?<!\d)\d{4,}(?!\d)"""), "[dãy số]")
+            .replace(Regex("\\s+"), " ")
+            .take(180)
 
     private fun stopRecognition() {
         val resources = synchronized(recognitionLock) {
             recognitionGeneration += 1
             recognitionStarting = false
             running = false
-            val old = VoskResources(
-                voskRecognizer,
-                voskModel,
-                voskAudioRecord,
+            val old = WhisperResources(
+                whisperModel,
+                whisperAudioRecord,
                 audioRecordingCallback,
-                voskCaptureThread
+                whisperCaptureThread,
+                whisperWorkerThread,
+                whisperQueue
             )
-            voskRecognizer = null
-            voskModel = null
-            voskAudioRecord = null
+            whisperModel = null
+            whisperAudioRecord = null
             audioRecordingCallback = null
-            voskCaptureThread = null
+            whisperCaptureThread = null
+            whisperWorkerThread = null
+            whisperQueue = null
             audioInputSilenced = null
             speechRecognizedSinceStart = false
             old
         }
 
-        // Stop the recorder to unblock AudioRecord.read(); the capture thread owns release().
+        // Stop the recorder to unblock AudioRecord.read(). The capture thread queues EOS;
+        // the inference worker drains already-recorded chunks and releases the native model.
         resources.audioRecord?.let { record ->
             if (record.recordingState == AudioRecord.RECORDSTATE_RECORDING) {
                 runCatching { record.stop() }
             }
-        }
-        resources.captureThread?.interrupt()
-
-        if (resources.captureThread == null) {
-            Thread({
-                releaseVoskResources(resources)
-            }, "ScamShield-VoskStop").apply {
-                isDaemon = true
-                start()
-            }
-        }
-    }
-
-    private fun releaseVoskResources(resources: VoskResources) {
-        val record = resources.audioRecord
-        val callback = resources.audioCallback
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && record != null && callback != null) {
-            try {
-                record.unregisterAudioRecordingCallback(callback)
-            } catch (error: Exception) {
-                Log.w(TAG, "Could not unregister AudioRecord callback", error)
-            }
-        }
-
-        try {
-            record?.release()
-        } catch (error: Exception) {
-            Log.w(TAG, "Could not release Vosk AudioRecord", error)
-        }
-        try {
-            resources.recognizer?.close()
-        } catch (error: Exception) {
-            Log.w(TAG, "Could not close Vosk recognizer", error)
-        }
-        try {
-            resources.model?.close()
-        } catch (error: Exception) {
-            Log.w(TAG, "Could not close Vosk model", error)
         }
     }
 
