@@ -404,7 +404,6 @@ class SocialListener : NotificationListenerService() {
 
         val captured = mutableListOf<IncomingMessage>()
         var newestIncoming: IncomingMessage? = null
-        var hasMessagingStylePayload = false
         var allowNotificationBodyFallback = true
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             val current = Notification.MessagingStyle.Message.getMessagesFromBundleArray(
@@ -413,8 +412,7 @@ class SocialListener : NotificationListenerService() {
             val historic = Notification.MessagingStyle.Message.getMessagesFromBundleArray(
                 extras.getParcelableArray(Notification.EXTRA_HISTORIC_MESSAGES)
             )
-            hasMessagingStylePayload = current.isNotEmpty() || historic.isNotEmpty()
-            // If the app supplied current messages but all are from the device user,
+            // If the app supplied current structured messages but all are from the device user,
             // do not reinterpret EXTRA_TEXT as a message from the contact.
             allowNotificationBodyFallback = current.isEmpty()
             val isGroupConversation = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P &&
@@ -440,7 +438,7 @@ class SocialListener : NotificationListenerService() {
                     resolved.identity
                 )
                 captured += entry
-                if (currentMessage && !resolved.isOutgoing &&
+                if (!resolved.isOutgoing &&
                     (newestIncoming == null || entry.timestamp > newestIncoming!!.timestamp)
                 ) {
                     newestIncoming = entry
@@ -459,39 +457,29 @@ class SocialListener : NotificationListenerService() {
             current.forEach { appendMessagingMessage(it, true) }
         }
 
-        // When only historic MessagingStyle messages exist, allow the explicit notification
-        // body as a last resort only if it is not a replay of already captured content.
-        if (newestIncoming == null &&
-            (!hasMessagingStylePayload || (allowNotificationBodyFallback &&
-                captured.none { it.body.equals(
-                    (extras.getCharSequence(Notification.EXTRA_BIG_TEXT)
-                        ?: extras.getCharSequence(Notification.EXTRA_TEXT)
-                        ?: "").toString().trim(),
-                    ignoreCase = true
-                ) }))
+        // If structured current messages are absent, the explicit notification body can be
+        // newer than the historic list. Use it only when it is not already in that list.
+        val notificationBodyFallback = sequenceOf(
+            extras.getCharSequence(Notification.EXTRA_BIG_TEXT),
+            extras.getCharSequence(Notification.EXTRA_TEXT),
+            extras.getCharSequenceArray(Notification.EXTRA_TEXT_LINES)?.joinToString(" ")
+        ).mapNotNull { it?.toString()?.trim()?.takeIf { value -> value.isNotBlank() } }
+            .firstOrNull().orEmpty()
+        if (allowNotificationBodyFallback &&
+            notificationBodyFallback.isNotBlank() &&
+            captured.none { it.body.equals(notificationBodyFallback, ignoreCase = true) }
         ) {
-            val body = (
-                extras.getCharSequence(Notification.EXTRA_BIG_TEXT)
-                    ?: extras.getCharSequence(Notification.EXTRA_TEXT)
-                    ?: extras.getCharSequenceArray(Notification.EXTRA_TEXT_LINES)
-                        ?.joinToString(" ")
-                    ?: ""
-                ).toString().trim()
-            if (body.isNotBlank()) {
-                val isGroupConversation = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P &&
-                    extras.getBoolean(Notification.EXTRA_IS_GROUP_CONVERSATION, false)
-                val fallbackName = fallbackSenderName(title, conversationTitle, isGroupConversation)
-                val fallback = IncomingMessage(
-                    fallbackName ?: "Người gửi",
-                    body,
-                    sbn.postTime,
-                    fallbackName?.let { "name:$it" }.orEmpty()
-                )
-                if (captured.none { it.sender == fallback.sender && it.body == fallback.body }) {
-                    captured += fallback
-                }
-                newestIncoming = fallback
-            }
+            val isGroupConversation = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P &&
+                extras.getBoolean(Notification.EXTRA_IS_GROUP_CONVERSATION, false)
+            val fallbackName = fallbackSenderName(title, conversationTitle, isGroupConversation)
+            val fallback = IncomingMessage(
+                fallbackName ?: "Người gửi",
+                notificationBodyFallback,
+                sbn.postTime,
+                fallbackName?.let { "name:$it" }.orEmpty()
+            )
+            captured += fallback
+            newestIncoming = fallback
         }
 
         val uniqueMessages = captured.distinctBy {
