@@ -303,7 +303,7 @@ class ScamDetectorConversationTest {
     }
 
     @Test
-    fun flagsTheOtpPhraseWhenVoskSpellsOutTheLetters() {
+    fun flagsTheOtpPhraseWhenSpeechRecognitionSpellsOutTheLetters() {
         val transcript = "Yêu cầu anh chị gửi mã ô tê pê để tôi làm việc."
         val result = ScamDetector.analyzeConversationWithPredictor(transcript) { fullText ->
             assertEquals(transcript, fullText)
