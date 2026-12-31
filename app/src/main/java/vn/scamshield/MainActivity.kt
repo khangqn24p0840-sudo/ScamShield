@@ -52,7 +52,7 @@ class MainActivity : ComponentActivity() {
                 pendingManualListenAfterAccessibility = false
                 accessibilityListenWaitAttempts = 0
                 tick++
-                requestManualListenAfterAccessibility()
+                requestManualListenStart()
                 return
             }
 
