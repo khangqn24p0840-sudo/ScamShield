@@ -451,4 +451,41 @@ class ScamDetectorConversationTest {
         assertEquals("Debt discussion without repeated transfers/account details is not enough", 0, result.level)
     }
 
+
+    @Test
+    fun flagsRepeatedDebtTransfersToAThirdPartyEvenWhenTheBankAccountIsNotTranscribed() {
+        val transcript = """
+            Người đó đang nợ 40 triệu chưa trả.
+            Chị chuyển cho hắn 12 triệu trước để em xử lý.
+            Sau đó chuyển tiếp 8 triệu nữa cho hắn nhé.
+        """.trimIndent()
+
+        val result = ScamDetector.analyzeConversationWithPredictor(transcript) {
+            TextModel.Prediction(baseProbability = 0.10f, personalizedProbability = 0.10f)
+        }
+
+        assertTrue("Repeated transfers explicitly directed to a third party should alert", result.level >= 1)
+        assertTrue(result.reasons.any { it.contains("người thứ ba") })
+    }
+
+    @Test
+    fun doesNotFlagMultipleDebtInstallmentsPaidIntoTheLendersOwnAccount() {
+        val transcript = """
+            Bạn mình còn nợ mình 20 triệu.
+            Bạn ấy chuyển 10 triệu vào STK 0123456789 là tài khoản của mình.
+            Tháng sau bạn ấy chuyển tiếp 10 triệu vào tài khoản đó để trả hết.
+        """.trimIndent()
+
+        val result = ScamDetector.analyzeConversationWithPredictor(transcript) {
+            TextModel.Prediction(baseProbability = 0.10f, personalizedProbability = 0.10f)
+        }
+
+        assertEquals(
+            "Several instalments sent to the lender's own account are not a third-party funnel",
+            0,
+            result.level
+        )
+        assertTrue(result.reasons.none { it.contains("người thứ ba/tài khoản trung gian") })
+    }
+
 }

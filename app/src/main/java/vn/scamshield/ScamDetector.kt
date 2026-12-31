@@ -236,9 +236,10 @@ object ScamDetector {
 
         // Debt-recovery/transfer funnel: assess the complete conversation, not a single
         // generic mention of money. Require a debt/loan context, repeated transfer actions,
-        // multiple stated amounts, and a named/numbered account or a third-party recipient.
+        // multiple stated amounts, and an explicit third-party recipient. A bank account alone
+        // is insufficient because legitimate debts are often repaid in several instalments.
         val debtContext = Regex(
-            """\b(?:no\s+(?:tien|em|anh|chi|ban|\d)|hen\s+no|doi\s+no|tra\s+no|khoan\s+no|cho\s+muon|muon\s+tien|vay\s+tien)\b"""
+            """\b(?:no\s+(?:tien|em|anh|chi|ban|minh|\d)|hen\s+no|doi\s+no|tra\s+no|khoan\s+no|cho\s+muon|muon\s+tien|vay\s+tien)\b"""
         ).containsMatchIn(normalizedFlat)
         val transferActionCount = Regex(
             """\b(?:chuyen(?:\s+tiep)?|gui\s+tien|chuyen\s+khoan|chuyen\s+tien)\b"""
@@ -250,18 +251,21 @@ object ScamDetector {
             """\bstk\b.{0,45}\b\d{6,}\b|\b\d{6,}\b.{0,35}\b(?:mb\s*bank|vietcombank|techcombank|bidv|agribank)\b"""
         ).containsMatchIn(normalizedFlat)
         val hasThirdPartyRecipient = Regex(
-            """\b(?:chuyen|gui\s+tien|chuyen\s+khoan)\b.{0,45}\b(?:cho|vao|qua)\s+(?:han|no|ho|nguoi\s+do|ben\s+kia)\b|\btai\s+khoan\b.{0,35}\b(?:cua\s+(?:no|ho|nguoi\s+khac)|ben\s+thu\s+ba)\b"""
+            """\bchuyen\s+ho\b|\b(?:chuyen|gui\s+tien|chuyen\s+khoan)\b.{0,45}\b(?:cho|vao|qua)\s+(?:han|no|ho|nguoi\s+do|ben\s+kia)\b|\btai\s+khoan\b.{0,35}\b(?:cua\s+(?:no|ho|nguoi\s+khac)|ben\s+thu\s+ba)\b"""
         ).containsMatchIn(normalizedFlat)
         val debtTransferFunnelScore = if (
             debtContext &&
             transferActionCount >= 2 &&
             moneyAmountCount >= 2 &&
-            (hasNumberedBankDestination || hasThirdPartyRecipient)
+            hasThirdPartyRecipient
         ) 55 else 0
 
         if (debtTransferFunnelScore > 0) {
             contextualScore = maxOf(contextualScore, debtTransferFunnelScore)
-            reasons += "Chuỗi đòi nợ kèm nhiều lần chuyển tiền và tài khoản người nhận cần xác minh"
+            reasons += "Chuỗi đòi nợ kèm nhiều lần chuyển tiền cho người thứ ba/tài khoản trung gian cần xác minh"
+            if (hasNumberedBankDestination) {
+                reasons += "Có số tài khoản ngân hàng trong chuỗi yêu cầu chuyển tiền"
+            }
         }
 
         return Result(contextualScore.coerceAtMost(100), reasons.distinct())
