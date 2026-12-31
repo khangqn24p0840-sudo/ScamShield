@@ -823,7 +823,7 @@ class ListenService : Service() {
         for (candidate in maxOverlap downTo 2) {
             val suffix = previousWords.takeLast(candidate).map(::normalizeWord)
             val prefix = nextWords.take(candidate).map(::normalizeWord)
-            if (suffix == prefix && suffix.all(String::isNotBlank)) {
+            if (suffix == prefix && suffix.all { it.isNotBlank() }) {
                 overlap = candidate
                 break
             }
