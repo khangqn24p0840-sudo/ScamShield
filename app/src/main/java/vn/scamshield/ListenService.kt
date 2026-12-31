@@ -580,7 +580,7 @@ class ListenService : Service() {
                     "Đang thu âm cho Whisper. Mỗi đoạn khoảng 8 giây sẽ được nhận dạng offline."
                 )
             }
-            Log.i(TAG, "Whisper AudioRecord started; session=\${record.audioSessionId}")
+            Log.i(TAG, "Whisper AudioRecord started; session=${record.audioSessionId}")
 
             while (isCurrentCapture(generation, record) && !Thread.currentThread().isInterrupted) {
                 val samples = record.read(chunk, samplesInChunk, chunk.size - samplesInChunk)
@@ -599,7 +599,7 @@ class ListenService : Service() {
                         }
                         chunk = ShortArray(WHISPER_CHUNK_SAMPLES)
                         samplesInChunk = 0
-                        Log.i(TAG, "Whisper captured an 8-second audio chunk; queued=\${queue.size}")
+                        Log.i(TAG, "Whisper captured an 8-second audio chunk; queued=${queue.size}")
                     }
                 } else if (samples < 0) {
                     if (isCurrentCapture(generation, record)) {
@@ -629,7 +629,7 @@ class ListenService : Service() {
             pendingChunk?.let { enqueueWhisperChunk(queue, it) }
             if (samplesInChunk >= WHISPER_MIN_FINAL_SAMPLES) {
                 enqueueWhisperChunk(queue, chunk.copyOf(samplesInChunk))
-                Log.i(TAG, "Whisper queued final partial chunk (\${samplesInChunk} samples)")
+                Log.i(TAG, "Whisper queued final partial chunk (${samplesInChunk} samples)")
             }
             enqueueWhisperChunk(queue, ShortArray(0))
 
@@ -685,7 +685,7 @@ class ListenService : Service() {
                 if (samples.isEmpty()) break
 
                 chunkIndex += 1
-                val audioFile = File(cacheDir, "scamshield-whisper-\${generation}-\${chunkIndex}.wav")
+                val audioFile = File(cacheDir, "scamshield-whisper-${generation}-${chunkIndex}.wav")
                 try {
                     writePcmWav(audioFile, samples)
                     val result = runBlocking {
@@ -703,15 +703,15 @@ class ListenService : Service() {
                     processedChunks += 1
                     Log.i(
                         TAG,
-                        "Whisper chunk #\${chunkIndex}: \${result.processingTimeMs}ms, " +
-                            "\${result.text.length} chars, transcript=\${diagnosticTranscriptPreview(result.text)}"
+                        "Whisper chunk #${chunkIndex}: ${result.processingTimeMs}ms, " +
+                            "${result.text.length} chars, transcript=${diagnosticTranscriptPreview(result.text)}"
                     )
                     if (result.text.isNotBlank()) {
                         feedRecognizedText(result.text)
                     }
                 } catch (error: Throwable) {
                     lastFailure = error.localizedMessage ?: error.javaClass.simpleName
-                    Log.e(TAG, "Whisper transcription failed for chunk #\${chunkIndex}", error)
+                    Log.e(TAG, "Whisper transcription failed for chunk #${chunkIndex}", error)
                     updateForegroundNotification("Whisper gặp lỗi khi nhận dạng: " + lastFailure.take(90))
                 } finally {
                     audioFile.delete()
@@ -836,12 +836,12 @@ class ListenService : Service() {
 
         Log.i(
             TAG,
-            "Whisper final transcript (\${text.length} chars): \${diagnosticTranscriptPreview(text)}"
+            "Whisper final transcript (${text.length} chars): ${diagnosticTranscriptPreview(text)}"
         )
         Log.i(
             TAG,
-            "On-device call analysis: score=\${result.score}, live=\${result.live}, " +
-                "previousBest=$bestRiskLevel, reasons=\${result.reasons.joinToString(" | ").take(500)}"
+            "On-device call analysis: score=${result.score}, live=${result.live}, " +
+                "previousBest=$bestRiskLevel, reasons=${result.reasons.joinToString(" | ").take(500)}"
         )
 
         if (result.live >= 1 && result.live > bestRiskLevel) {
@@ -876,14 +876,14 @@ class ListenService : Service() {
             )
             updateForegroundNotification(
                 if (notificationShown) {
-                    "Whisper phát cảnh báo cuộc gọi: \${result.score}/100. \${if (result.live == 2) "Nguy cơ cao." else "Cần xác minh."}"
+                    "Whisper phát cảnh báo cuộc gọi: ${result.score}/100. ${if (result.live == 2) "Nguy cơ cao." else "Cần xác minh."}"
                 } else {
-                    "Đã phát hiện dấu hiệu đáng ngờ (\${result.score}/100); cảnh báo có thể đã được gộp do trùng lặp."
+                    "Đã phát hiện dấu hiệu đáng ngờ (${result.score}/100); cảnh báo có thể đã được gộp do trùng lặp."
                 }
             )
         } else {
             updateForegroundNotification(
-                "Whisper đã phân tích lời nói: \${result.score}/100. Chưa đủ ngưỡng cảnh báo."
+                "Whisper đã phân tích lời nói: ${result.score}/100. Chưa đủ ngưỡng cảnh báo."
             )
         }
     }
