@@ -62,6 +62,12 @@ class ChatAccessibilityService : AccessibilityService() {
             return enabledServices.split(':').any { it.equals(expected, ignoreCase = true) }
         }
 
+        /** Android Settings can say "enabled" before the service is actually bound. */
+        fun isServiceConnected(): Boolean = activeService != null
+
+        fun isServiceReady(c: Context): Boolean =
+            isServiceEnabled(c) && isServiceConnected()
+
         fun refreshPackageFilter(c: Context) {
             activeService?.updatePackageFilter()
         }
@@ -869,6 +875,11 @@ class ChatAccessibilityService : AccessibilityService() {
     }
 
     override fun onInterrupt() = Unit
+
+    override fun onUnbind(intent: android.content.Intent?): Boolean {
+        if (activeService === this) activeService = null
+        return super.onUnbind(intent)
+    }
 
     override fun onDestroy() {
         pendingScan?.let(mainHandler::removeCallbacks)

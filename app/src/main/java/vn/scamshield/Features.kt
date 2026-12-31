@@ -531,6 +531,10 @@ fun linkCheck(u: String): Result {
     val listening = ListenService.running
     val recognitionLoading = ListenService.recognitionLoading
     val socialCallNotificationsEnabled = SocialListener.enabled(c)
+    val accessibilityEnabled = Build.VERSION.SDK_INT < Build.VERSION_CODES.Q ||
+        ChatAccessibilityService.isServiceEnabled(c)
+    val accessibilityConnected = Build.VERSION.SDK_INT < Build.VERSION_CODES.Q ||
+        ChatAccessibilityService.isServiceConnected()
     // pulse buộc giao diện cập nhật khi receiver phát hiện cuộc gọi mà Activity không nhận sự kiện.
     pulse
     Page("Nghe cuộc gọi", back) {
@@ -678,6 +682,21 @@ fun linkCheck(u: String): Result {
                 "ScamShield không đọc luồng âm thanh nội bộ của Messenger/Zalo/WhatsApp; tính năng này chỉ nhận âm thanh từ micro. Trên Android 10 trở lên, hãy bật “ScamShield – Theo dõi chat” trong Trợ năng để Android cho phép thử thu micro đồng thời với ứng dụng gọi. Bật loa ngoài nếu muốn micro thu được tiếng người ở đầu bên kia. Android vẫn có thể tắt tiếng đầu vào trên một số thiết bị; thông báo trạng thái sẽ cho biết khi điều đó xảy ra.",
                 color = C.Sub, fontSize = 11.sp, lineHeight = 15.sp
             )
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                Text(
+                    when {
+                        !accessibilityEnabled ->
+                            "Trợ năng: Chưa bật ScamShield – Theo dõi chat. Cần bật để Android cho phép thử thu micro đồng thời với ứng dụng gọi."
+                        !accessibilityConnected ->
+                            "Trợ năng: Android đã lưu trạng thái bật nhưng dịch vụ chưa kết nối với ScamShield. Không nên bắt đầu nghe cho đến khi dịch vụ kết nối; nếu kẹt, tắt rồi bật lại mục ScamShield – Theo dõi chat."
+                        else ->
+                            "Trợ năng: Đã bật và dịch vụ đang kết nối. ScamShield có thể thử thu micro đồng thời; Android vẫn có thể áp dụng chính sách tắt tiếng."
+                    },
+                    color = if (!accessibilityEnabled || !accessibilityConnected) C.Warn else C.Mint,
+                    fontSize = 10.5.sp,
+                    lineHeight = 15.sp
+                )
+            }
             if (autoEnabled) {
                 Text(
                     "Bạn đang bật chế độ tự động cho cuộc gọi SIM. Hãy tắt chế độ này trước khi bắt đầu nghe cuộc gọi mạng xã hội.",
