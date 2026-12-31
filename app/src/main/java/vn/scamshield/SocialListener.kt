@@ -438,7 +438,7 @@ class SocialListener : NotificationListenerService() {
                     resolved.identity
                 )
                 captured += entry
-                if (!resolved.isOutgoing &&
+                if ((currentMessage || current.isEmpty()) && !resolved.isOutgoing &&
                     (newestIncoming == null || entry.timestamp > newestIncoming!!.timestamp)
                 ) {
                     newestIncoming = entry
