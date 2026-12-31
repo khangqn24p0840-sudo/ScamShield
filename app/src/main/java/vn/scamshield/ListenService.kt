@@ -42,7 +42,7 @@ import androidx.core.content.ContextCompat
  *
  * Dịch vụ microphone được khởi chạy khi Activity còn hiển thị để tuân thủ
  * giới hạn while-in-use trên Android mới. Khi chờ cuộc gọi, dịch vụ không mở
- * recognizer và không thu âm. Chỉ khi cuộc gọi chuyển sang OFFHOOK mới nghe.
+ * mô hình Whisper và không thu âm. Chỉ khi cuộc gọi chuyển sang OFFHOOK mới nghe.
  *
  * Âm thanh đầu bên kia chỉ có thể được nhận qua micro khi người dùng bật loa ngoài;
  * ứng dụng thông thường không được đọc trực tiếp luồng âm thanh cuộc gọi hệ thống.
@@ -58,6 +58,7 @@ class ListenService : Service() {
         private const val WHISPER_SAMPLE_RATE = 16_000
         private const val WHISPER_CHUNK_SAMPLES = WHISPER_SAMPLE_RATE * 8
         private const val WHISPER_MIN_FINAL_SAMPLES = WHISPER_SAMPLE_RATE * 3 / 2
+        private const val WHISPER_OVERLAP_SAMPLES = WHISPER_SAMPLE_RATE
         private const val WHISPER_QUEUE_CAPACITY = 2
         private const val WHISPER_THREAD_COUNT = 2
 
@@ -114,14 +115,6 @@ class ListenService : Service() {
     @Volatile private var audioInputSilenced: Boolean? = null
     @Volatile private var speechRecognizedSinceStart = false
 
-    private data class WhisperResources(
-        val model: WhisperModel?,
-        val audioRecord: AudioRecord?,
-        val audioCallback: AudioManager.AudioRecordingCallback?,
-        val captureThread: Thread?,
-        val workerThread: Thread?,
-        val queue: ArrayBlockingQueue<ShortArray>?
-    )
     private var recognitionGeneration = 0
     private var recognitionStarting = false
     private var lastFinalTranscriptSegment = ""
@@ -590,6 +583,7 @@ class ListenService : Service() {
                         val completedChunk = chunk
                         if (!queue.offer(completedChunk)) {
                             pendingChunk = completedChunk
+                            samplesInChunk = 0
                             overloaded = true
                             Log.w(TAG, "Whisper inference queue is full; stopping capture to avoid unbounded lag")
                             updateForegroundNotification(
@@ -597,9 +591,18 @@ class ListenService : Service() {
                             )
                             break
                         }
+                        // Keep one second from the previous chunk so words at boundaries
+                        // remain understandable. The transcript merger removes duplicated words.
                         chunk = ShortArray(WHISPER_CHUNK_SAMPLES)
-                        samplesInChunk = 0
-                        Log.i(TAG, "Whisper captured an 8-second audio chunk; queued=${queue.size}")
+                        System.arraycopy(
+                            completedChunk,
+                            completedChunk.size - WHISPER_OVERLAP_SAMPLES,
+                            chunk,
+                            0,
+                            WHISPER_OVERLAP_SAMPLES
+                        )
+                        samplesInChunk = WHISPER_OVERLAP_SAMPLES
+                        Log.i(TAG, "Whisper captured an 8-second audio chunk with 1s overlap; queued=" + queue.size)
                     }
                 } else if (samples < 0) {
                     if (isCurrentCapture(generation, record)) {
@@ -803,6 +806,32 @@ class ListenService : Service() {
     }
 
     /**
+     * Merge exact word overlap between adjacent Whisper chunks so boundary audio can be
+     * transcribed twice without duplicating the same words in the conversation context.
+     */
+    private fun mergeWhisperTranscript(previous: String, next: String): String {
+        val previousWords = previous.trim().split(Regex("\\s+")).filter(String::isNotBlank)
+        val nextWords = next.trim().split(Regex("\\s+")).filter(String::isNotBlank)
+        if (previousWords.isEmpty()) return nextWords.joinToString(" ")
+        if (nextWords.isEmpty()) return previousWords.joinToString(" ")
+
+        fun normalizeWord(word: String): String =
+            ScamDetector.norm(word).replace(Regex("[^a-z0-9]+"), "")
+
+        val maxOverlap = minOf(10, previousWords.size, nextWords.size)
+        var overlap = 0
+        for (candidate in maxOverlap downTo 2) {
+            val suffix = previousWords.takeLast(candidate).map(::normalizeWord)
+            val prefix = nextWords.take(candidate).map(::normalizeWord)
+            if (suffix == prefix && suffix.all(String::isNotBlank)) {
+                overlap = candidate
+                break
+            }
+        }
+        return (previousWords + nextWords.drop(overlap)).joinToString(" ")
+    }
+
+    /**
      * Reuse the same conversation-level analyzer as typed messages and chat monitoring.
      * Whisper produces a finalized transcript per chunk; the shared analyzer still owns
      * the single score and the single final verdict.
@@ -822,7 +851,7 @@ class ListenService : Service() {
         lastFinalTranscriptAt = now
 
         // Keep the same 2,000-character context window as the on-device Logistic model.
-        val fullText = (transcriptBuffer + " " + text).trim().takeLast(2_000)
+        val fullText = mergeWhisperTranscript(transcriptBuffer, text).takeLast(2_000)
         transcriptBuffer = fullText
         queueCallAiSegment(text)
 
@@ -897,18 +926,11 @@ class ListenService : Service() {
             .take(180)
 
     private fun stopRecognition() {
-        val resources = synchronized(recognitionLock) {
+        val record = synchronized(recognitionLock) {
             recognitionGeneration += 1
             recognitionStarting = false
             running = false
-            val old = WhisperResources(
-                whisperModel,
-                whisperAudioRecord,
-                audioRecordingCallback,
-                whisperCaptureThread,
-                whisperWorkerThread,
-                whisperQueue
-            )
+            val oldRecord = whisperAudioRecord
             whisperModel = null
             whisperAudioRecord = null
             audioRecordingCallback = null
@@ -917,15 +939,13 @@ class ListenService : Service() {
             whisperQueue = null
             audioInputSilenced = null
             speechRecognizedSinceStart = false
-            old
+            oldRecord
         }
 
         // Stop the recorder to unblock AudioRecord.read(). The capture thread queues EOS;
         // the inference worker drains already-recorded chunks and releases the native model.
-        resources.audioRecord?.let { record ->
-            if (record.recordingState == AudioRecord.RECORDSTATE_RECORDING) {
-                runCatching { record.stop() }
-            }
+        if (record?.recordingState == AudioRecord.RECORDSTATE_RECORDING) {
+            runCatching { record.stop() }
         }
     }
 
