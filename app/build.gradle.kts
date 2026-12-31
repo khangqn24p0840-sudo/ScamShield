@@ -6,8 +6,8 @@ android {
         applicationId = "vn.scamshield"
         minSdk = 24
         targetSdk = 34
-        versionCode = 28
-        versionName = "4.23"
+        versionCode = 29
+        versionName = "4.24"
 
         // Android phones/tablets use ARM; do not package emulator-only x86 native libraries.
         ndk {
@@ -38,6 +38,7 @@ dependencies {
     implementation("com.google.mlkit:text-recognition:16.0.1")
     implementation("org.tensorflow:tensorflow-lite:2.14.0")   // giữ tương thích với các bộ phân loại TFLite khác
     implementation("app.rive:rive-android:11.16.0")
-    implementation("com.alphacephei:vosk-android:0.3.70")
+    implementation("dev.ffmpegkit-maintained:whisper-android:1.0.0")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
     testImplementation("junit:junit:4.13.2")
 }
