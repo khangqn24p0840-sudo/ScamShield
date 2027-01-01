@@ -8,6 +8,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import android.util.Log
@@ -56,6 +57,7 @@ object VoiceAlerter {
                 pendingAnnouncement = null
                 pendingPriority = -1
                 activeUtteranceId = null
+                speakingUntilElapsedMs = 0L
                 focusReleaseTask?.let(mainHandler::removeCallbacks)
                 focusReleaseTask = null
                 try {
@@ -105,6 +107,11 @@ object VoiceAlerter {
     private var audioFocusRequest: Any? = null
     private var activeUtteranceId: String? = null
     private var focusReleaseTask: Runnable? = null
+    @Volatile private var speakingUntilElapsedMs = 0L
+
+    /** Prevent call ASR from transcribing ScamShield's own spoken warning. */
+    fun isSpeakingOrCoolingDown(): Boolean =
+        SystemClock.elapsedRealtime() < speakingUntilElapsedMs
 
     private val legacyFocusListener = AudioManager.OnAudioFocusChangeListener { change ->
         if (change == AudioManager.AUDIOFOCUS_LOSS) {
@@ -291,6 +298,7 @@ object VoiceAlerter {
             pendingAnnouncement = null
             pendingPriority = -1
             activeUtteranceId = null
+            speakingUntilElapsedMs = 0L
             focusReleaseTask?.let(mainHandler::removeCallbacks)
             focusReleaseTask = null
             try {
@@ -553,6 +561,7 @@ object VoiceAlerter {
 
         val utteranceId = "scamshield-alert-" + System.nanoTime()
         activeUtteranceId = utteranceId
+        speakingUntilElapsedMs = Long.MAX_VALUE
         statusMessage = "Đang phát cảnh báo bằng giọng nói…"
         val result = try {
             engine.speak(
@@ -570,6 +579,7 @@ object VoiceAlerter {
             statusMessage = "Android từ chối phát giọng đọc (mã $result)."
             Log.e(TAG, "TextToSpeech.speak returned error: " + result)
             activeUtteranceId = null
+            speakingUntilElapsedMs = 0L
             releaseAudioFocusLocked()
             return
         }
@@ -580,6 +590,7 @@ object VoiceAlerter {
                 if (activeUtteranceId == utteranceId) {
                     Log.w(TAG, "TTS callback timed out; releasing audio focus")
                     activeUtteranceId = null
+                    speakingUntilElapsedMs = SystemClock.elapsedRealtime() + 1_200L
                     releaseAudioFocusLocked()
                 }
             }
@@ -599,6 +610,7 @@ object VoiceAlerter {
                     statusMessage = "Sẵn sàng đọc tiếng Việt."
                 }
                 activeUtteranceId = null
+                speakingUntilElapsedMs = SystemClock.elapsedRealtime() + 1_500L
                 releaseAudioFocusLocked()
             }
         }
