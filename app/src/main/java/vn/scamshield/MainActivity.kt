@@ -437,6 +437,10 @@ class MainActivity : ComponentActivity() {
     override fun onDestroy() {
         pendingManualListenAfterAccessibility = false
         accessibilityListenHandler.removeCallbacks(accessibilityListenCheck)
+        // Back/finish at the root Activity is an explicit app exit; Home/minimize is not.
+        if (isFinishing && isTaskRoot && WindowsDesktopBridgeService.isEnabled(this)) {
+            WindowsDesktopBridgeService.disable(this)
+        }
         super.onDestroy()
     }
 
