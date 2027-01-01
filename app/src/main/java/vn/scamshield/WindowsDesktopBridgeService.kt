@@ -135,6 +135,7 @@ class WindowsDesktopBridgeService : Service() {
                     if (now >= nextStartAttemptAt) {
                         val started = request("POST", "/session/start")
                         if (started?.optBoolean("running") == true) {
+                            nextStartAttemptAt = Long.MAX_VALUE
                             setStatus(this, "Đang đọc cửa sổ Windows ở phía trước")
                             updateNotification("Đang giám sát cửa sổ Windows · thu nhỏ vẫn tiếp tục")
                         } else {
@@ -212,7 +213,7 @@ class WindowsDesktopBridgeService : Service() {
         var connection: HttpURLConnection? = null
         return try {
             val url = URL("http://$hostAddress:$PORT$path")
-            connection = (url.openConnection() as HttpURLConnection).apply {
+            val con = (url.openConnection() as HttpURLConnection).apply {
                 requestMethod = method
                 connectTimeout = 1_800
                 readTimeout = 2_200
@@ -222,9 +223,10 @@ class WindowsDesktopBridgeService : Service() {
                 setRequestProperty("Connection", "close")
                 if (method == "POST") doOutput = true
             }
-            if (method == "POST") connection.outputStream.use { }
-            val code = connection.responseCode
-            val stream = if (code in 200..299) connection.inputStream else connection.errorStream
+            connection = con
+            if (method == "POST") con.outputStream.use { }
+            val code = con.responseCode
+            val stream = if (code in 200..299) con.inputStream else con.errorStream
             val body = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: return null
             if (code !in 200..299) {
                 Log.w(TAG, "Bridge returned HTTP $code")
