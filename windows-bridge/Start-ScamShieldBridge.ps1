@@ -9,12 +9,21 @@ $stateDir = Join-Path $env:LOCALAPPDATA "ScamShieldVN\WindowsBridge"
 $keyPath = Join-Path $stateDir "bridge.key"
 Start-Process -FilePath $exe -WindowStyle Hidden
 
-for ($i = 0; $i -lt 30 -and -not (Test-Path $keyPath); $i++) {
-    Start-Sleep -Milliseconds 200
+$ready = $false
+for ($i = 0; $i -lt 30; $i++) {
+    try {
+        $health = Invoke-RestMethod -Uri "http://127.0.0.1:47655/health" -TimeoutSec 1
+        if ($health.ok -eq $true) { $ready = $true; break }
+    } catch {
+        Start-Sleep -Milliseconds 300
+    }
 }
 
+if (-not $ready) {
+    throw "Windows Bridge khong khoi dong duoc. Kiem tra Windows Defender, log va port 47655."
+}
 if (-not (Test-Path $keyPath)) {
-    throw "Windows Bridge chua tao duoc pairing key. Kiem tra Windows Defender va quyen thu muc."
+    throw "Windows Bridge chua tao duoc pairing key. Kiem tra quyen thu muc LocalAppData."
 }
 
 Write-Host ""
