@@ -277,6 +277,8 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         tick++
+        // Restore the explicitly enabled Windows host session when ScamShield is reopened.
+        WindowsDesktopBridgeService.ensureStarted(this)
         if (pendingManualListenAfterAccessibility) {
             accessibilityListenHandler.removeCallbacks(accessibilityListenCheck)
             accessibilityListenWaitAttempts = 0
