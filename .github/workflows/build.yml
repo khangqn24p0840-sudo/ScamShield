@@ -2,7 +2,7 @@ name: Build APK
 
 on:
   push:
-    branches: [main, thu-nghiem, feature/floating-robot-screenshot-menu-2026-12-16]
+    branches: [main, thu-nghiem, feature/floating-robot-screenshot-menu-2026-12-16, feature/windows-desktop-screen-reader-experiment-2027-01-01]
   pull_request:
     branches: [main]
   workflow_dispatch:
