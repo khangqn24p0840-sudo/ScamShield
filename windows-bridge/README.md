@@ -9,6 +9,9 @@ This helper makes the Android ScamShield app inside BlueStacks able to receive t
 - Intentionally skips edit controls and password fields.
 - Ignores BlueStacks and its own process.
 - Does not click, type, or control Windows applications.
+- When ScamDetector reports suspicious content, draws a red warning frame (high risk) or amber frame (suspicious) around that exact foreground window. The overlay is click-through and does not take keyboard or mouse focus.
+- The Android app sends only verdict metadata (severity, score, process and window title) to the helper; captured message text is not sent back to Windows or to the cloud.
+- The warning frame disappears when the content is cleared, the foreground window changes, monitoring stops, or the Android heartbeat times out.
 - Does not capture screenshots or send text to the cloud.
 - Listens on Windows loopback only at 127.0.0.1:47655.
 - Stops scanning when ScamShield stops polling for 10 seconds.
