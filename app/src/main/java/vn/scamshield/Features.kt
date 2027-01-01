@@ -182,6 +182,65 @@ import kotlinx.coroutines.delay
     }
     Text("Trạng thái giọng đọc: " + status, fontSize = 11.sp, color = C.Sub, lineHeight = 15.sp)
 }
+
+@Composable private fun WindowsDesktopBridgeCard(c: Context) {
+    var host by remember { mutableStateOf(WindowsDesktopBridgeService.host(c)) }
+    var pairingKey by remember { mutableStateOf(WindowsDesktopBridgeService.pairingKey(c)) }
+    var enabled by remember { mutableStateOf(WindowsDesktopBridgeService.isEnabled(c)) }
+    var status by remember { mutableStateOf(WindowsDesktopBridgeService.status(c)) }
+
+    LaunchedEffect(Unit) {
+        while (true) {
+            enabled = WindowsDesktopBridgeService.isEnabled(c)
+            status = WindowsDesktopBridgeService.status(c)
+            delay(1_000L)
+        }
+    }
+
+    CardX {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            IconBadge(Icons.Rounded.DesktopWindows, C.Cyan)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text("Đọc cửa sổ Windows", color = C.Text, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                Text("Đọc văn bản từ ứng dụng Windows bên ngoài BlueStacks.", color = C.Sub, fontSize = 11.sp, lineHeight = 15.sp)
+            }
+            StatusPill(enabled && WindowsDesktopBridgeService.running)
+        }
+        Text(
+            "Cần chạy Windows Bridge trên máy tính và nhập pairing key ở đây. Khi thu nhỏ ScamShield, giám sát vẫn chạy; khi đóng tác vụ ScamShield, phiên sẽ tự dừng. Bản thử nghiệm hiện chỉ đọc văn bản mà ứng dụng Windows cung cấp qua UI Automation.",
+            color = C.Sub, fontSize = 11.sp, lineHeight = 16.sp
+        )
+        OutlinedTextField(
+            value = host,
+            onValueChange = { host = it.take(120) },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
+            label = { Text("Địa chỉ host BlueStacks") },
+            placeholder = { Text("10.0.2.2") }
+        )
+        OutlinedTextField(
+            value = pairingKey,
+            onValueChange = { pairingKey = it.trim().take(100) },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
+            label = { Text("Pairing key từ Windows Bridge") },
+            placeholder = { Text("Dán key được in trong PowerShell") }
+        )
+        Text(status, color = if (enabled && WindowsDesktopBridgeService.running) C.Mint else C.Dim, fontSize = 11.sp)
+        GoldButton(
+            if (enabled) "Tắt giám sát Windows" else "Bật giám sát Windows",
+            leading = if (enabled) Icons.Rounded.StopCircle else Icons.Rounded.DesktopWindows,
+            enabled = !enabled || (host.isNotBlank() && pairingKey.length >= 32)
+        ) {
+            if (enabled) {
+                WindowsDesktopBridgeService.disable(c)
+            } else {
+                runCatching { WindowsDesktopBridgeService.enable(c, host, pairingKey) }
+                    .onFailure { status = it.message ?: "Không bật được giám sát Windows" }
+            }
+        }
+    }
+}
 @Composable fun SettingsTab(c: Context, h: Hooks) {
     h.tick()
     var rev by remember { mutableIntStateOf(0) }
@@ -233,6 +292,7 @@ import kotlinx.coroutines.delay
                 rev++
             }
         }
+        WindowsDesktopBridgeCard(c)
         CardX {
             Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
