@@ -44,6 +44,7 @@ internal static class Program
             return;
         }
 
+        WarningOverlay.Start();
         _ = CaptureLoopAsync();
         Log($"Listening on http://127.0.0.1:{Port}/");
 
@@ -88,6 +89,7 @@ internal static class Program
                 string httpMethod = requestLine.Substring(0, firstSpace).Trim().ToUpperInvariant();
                 string rawPath = requestLine.Substring(firstSpace + 1, secondSpace - firstSpace - 1).Trim();
                 string requestPath = rawPath.Split('?', 2)[0];
+                var query = ParseQuery(rawPath);
                 var headers = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
                 string? headerLine;
                 while (!string.IsNullOrEmpty(headerLine = await reader.ReadLineAsync()))
@@ -114,6 +116,29 @@ internal static class Program
                     return;
                 }
 
+                if (requestPath.Equals("/alert", StringComparison.Ordinal) && httpMethod.Equals("POST", StringComparison.Ordinal))
+                {
+                    var isActive = query.TryGetValue("active", out var activeValue) && activeValue == "1";
+                    var level = query.TryGetValue("level", out var levelValue) && int.TryParse(levelValue, out var parsedLevel)
+                        ? Math.Clamp(parsedLevel, 0, 2) : 0;
+                    var score = query.TryGetValue("score", out var scoreValue) && int.TryParse(scoreValue, out var parsedScore)
+                        ? Math.Clamp(parsedScore, 0, 100) : 0;
+                    var processName = query.GetValueOrDefault("process", "");
+                    var windowTitle = query.GetValueOrDefault("title", "");
+                    if (isActive && level > 0 && !string.IsNullOrWhiteSpace(processName) && !string.IsNullOrWhiteSpace(windowTitle))
+                    {
+                        WarningOverlay.SetAlert(level, score, processName, windowTitle);
+                        Log($"Windows warning border enabled for {processName} (level {level}, score {score}).");
+                    }
+                    else
+                    {
+                        WarningOverlay.Clear();
+                    }
+
+                    await WriteResponseAsync(stream, 200, new { visible = isActive && level > 0 });
+                    return;
+                }
+
                 if (requestPath.Equals("/session/start", StringComparison.Ordinal) && httpMethod.Equals("POST", StringComparison.Ordinal))
                 {
                     lock (StateLock)
@@ -133,6 +158,7 @@ internal static class Program
                         _sessionActive = false;
                         _snapshot = WindowSnapshot.Empty with { Sequence = ++_sequence };
                     }
+                    WarningOverlay.Clear();
                     Log("Android client stopped the monitoring session.");
                     await WriteResponseAsync(stream, 200, new { running = false });
                     return;
@@ -218,6 +244,7 @@ internal static class Program
                     _sessionActive = false;
                     _snapshot = WindowSnapshot.Empty with { Sequence = ++_sequence };
                 }
+                WarningOverlay.Clear();
                 Log("Monitoring stopped because the Android heartbeat timed out.");
                 continue;
             }
@@ -240,6 +267,26 @@ internal static class Program
                 }
             }
         }
+    }
+
+    private static Dictionary<string, string> ParseQuery(string rawPath)
+    {
+        var result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var queryStart = rawPath.IndexOf('?');
+        if (queryStart < 0 || queryStart == rawPath.Length - 1)
+            return result;
+
+        foreach (var item in rawPath[(queryStart + 1)..].Split('&', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var separator = item.IndexOf('=');
+            var rawKey = separator >= 0 ? item[..separator] : item;
+            var rawValue = separator >= 0 ? item[(separator + 1)..] : "";
+            var key = Uri.UnescapeDataString(rawKey.Replace('+', ' '));
+            var value = Uri.UnescapeDataString(rawValue.Replace('+', ' '));
+            if (!string.IsNullOrWhiteSpace(key))
+                result[key] = value;
+        }
+        return result;
     }
 
     private static string LoadOrCreateKey()
