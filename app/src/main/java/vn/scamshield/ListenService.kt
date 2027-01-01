@@ -885,6 +885,21 @@ class ListenService : Service() {
         val text = recognized.trim()
         if (text.isBlank()) return
         val now = SystemClock.elapsedRealtime()
+        val normalizedSegment = ScamDetector.norm(text)
+            .replace(Regex("[^a-z0-9\\s]"), " ")
+            .replace(Regex("\\s+"), " ")
+            .trim()
+        val shortSegment = normalizedSegment.split(" ").filter(String::isNotBlank).size <= 2
+        val previousNormalizedSegment = ScamDetector.norm(lastFinalTranscriptSegment)
+            .replace(Regex("[^a-z0-9\\s]"), " ")
+            .replace(Regex("\\s+"), " ")
+            .trim()
+        if (shortSegment && normalizedSegment == previousNormalizedSegment &&
+            now - lastFinalTranscriptAt < CALL_SHORT_TRANSCRIPT_REPEAT_MS
+        ) {
+            Log.i(TAG, "Skipped repeated short call transcript: ${diagnosticTranscriptPreview(text)}")
+            return
+        }
         if (!speechRecognizedSinceStart) {
             speechRecognizedSinceStart = true
             if (audioInputSilenced != true) {
@@ -898,6 +913,12 @@ class ListenService : Service() {
         // Keep the same 2,000-character context window as the on-device Logistic model.
         val fullText = mergeSherpaTranscript(transcriptBuffer, text).takeLast(2_000)
         transcriptBuffer = fullText
+
+        if (isLowInformationCallTranscript(fullText)) {
+            Log.i(TAG, "Buffered short/low-information call transcript; waiting for more speech context")
+            updateForegroundNotification("Đã nghe âm thanh nhưng chưa đủ lời thoại rõ ràng để phân tích.")
+            return
+        }
         queueCallAiSegment(text)
 
         val result = try {
@@ -918,6 +939,17 @@ class ListenService : Service() {
                 "previousBest=$bestRiskLevel, reasons=${result.reasons.joinToString(" | ").take(500)}"
         )
 
+        val modelOnly = result.reasons.isNotEmpty() && result.reasons.all {
+            it.startsWith("Mô hình logistic Kotlin:") ||
+                it.startsWith("Phản hồi cá nhân ") ||
+                it.startsWith("Không áp dụng giảm điểm cá nhân")
+        }
+        val meaningfulWordCount = meaningfulCallWordCount(fullText)
+        // A short/noisy transcript cannot trigger a warning from ML probability alone.
+        // Explicit Rule Engine evidence remains eligible for the existing early warning.
+        val modelOnlyHasEnoughEvidence = result.score >= 30 && meaningfulWordCount >= 4
+        val alertLive = if (modelOnly && !modelOnlyHasEnoughEvidence) 0 else result.live
+
         val semanticRiskFingerprint = result.reasons
             .filterNot {
                 it.startsWith("Mô hình logistic Kotlin:") ||
@@ -926,30 +958,31 @@ class ListenService : Service() {
             }
             .sorted()
             .joinToString("|")
-        val riskEscalated = result.live > bestRiskLevel
+        val riskEscalated = alertLive > bestRiskLevel
         val newSemanticEvidence = semanticRiskFingerprint.isNotBlank() &&
             semanticRiskFingerprint != lastAlertReasonFingerprint
         val cooldownComplete = lastAlertAt == 0L ||
             now - lastAlertAt >= CALL_ALERT_REPEAT_COOLDOWN_MS
-        val shouldAlert = result.live >= 1 &&
+        val shouldAlert = alertLive >= 1 &&
             (riskEscalated || (newSemanticEvidence && cooldownComplete))
-        bestRiskLevel = maxOf(bestRiskLevel, result.live)
+        bestRiskLevel = maxOf(bestRiskLevel, alertLive)
 
         Log.i(
             TAG,
-            "Unified call verdict: contextChars=${fullText.length}, newEvidence=$newSemanticEvidence, " +
+            "Unified call verdict: contextChars=${fullText.length}, meaningfulWords=$meaningfulWordCount, " +
+                "modelOnly=$modelOnly, alertLive=$alertLive, newEvidence=$newSemanticEvidence, " +
                 "riskEscalated=$riskEscalated, alert=$shouldAlert"
         )
 
         if (shouldAlert) {
             lastAlertReasonFingerprint = semanticRiskFingerprint
             lastAlertAt = now
-            val title = if (result.live == 2) {
+            val title = if (alertLive == 2) {
                 "🚨 CẢNH BÁO: cuộc gọi có dấu hiệu LỪA ĐẢO"
             } else {
                 "⚠️ Cuộc gọi đáng ngờ"
             }
-            runCatching { Alerter.fire(this, result.live) }
+            runCatching { Alerter.fire(this, alertLive) }
                 .onFailure { Log.e(TAG, "Could not show call overlay/vibration alert", it) }
             val notificationShown = runCatching {
                 Notifier.show(
@@ -959,31 +992,56 @@ class ListenService : Service() {
                         ". Hãy dừng trao đổi, xác minh qua kênh chính thức và không cung cấp mã xác thực hoặc chuyển tiền.",
                     feedbackEventId = AppChatMonitor.newEventId(),
                     feedbackCategory = result.reasons.take(3).joinToString("|").ifBlank { "LIVE_CALL_TEXT" },
-                    feedbackConfidence = if (result.live >= 2) "HIGH" else "MEDIUM",
+                    feedbackConfidence = if (alertLive >= 2) "HIGH" else "MEDIUM",
                     learningText = fullText,
-                    alertLevel = result.live
+                    alertLevel = alertLive
                 )
             }.onFailure { Log.e(TAG, "Could not post call-risk notification", it) }
                 .getOrDefault(false)
 
             Store.log(
                 this,
-                if (result.live == 2) 2 else 1,
+                if (alertLive == 2) 2 else 1,
                 "Cuộc gọi đang diễn ra",
                 result.reasons.joinToString(", ")
             )
             updateForegroundNotification(
                 if (notificationShown) {
-                    "Sherpa-ONNX phát cảnh báo cuộc gọi: ${result.score}/100. ${if (result.live == 2) "Nguy cơ cao." else "Cần xác minh."}"
+                    "Sherpa-ONNX phát cảnh báo cuộc gọi: ${result.score}/100. ${if (alertLive == 2) "Nguy cơ cao." else "Cần xác minh."}"
                 } else {
                     "Đã phát hiện dấu hiệu đáng ngờ (${result.score}/100); cảnh báo có thể đã được gộp do trùng lặp."
                 }
             )
         } else {
             updateForegroundNotification(
-                "Sherpa-ONNX đã phân tích lời nói: ${result.score}/100. Chưa đủ ngưỡng cảnh báo."
+                if (modelOnly && alertLive == 0) {
+                    "Tín hiệu ML đơn lẻ chưa đủ ngữ cảnh để cảnh báo. ScamShield tiếp tục nghe."
+                } else {
+                    "Sherpa-ONNX đã phân tích lời nói: ${result.score}/100. Chưa đủ ngưỡng cảnh báo."
+                }
             )
         }
+    }
+
+    private fun meaningfulCallWordCount(text: String): Int {
+        val normalized = ScamDetector.norm(text)
+            .replace(Regex("[^a-z0-9\\s]"), " ")
+            .replace(Regex("\\s+"), " ")
+            .trim()
+        if (normalized.isBlank()) return 0
+        return normalized.split(" ")
+            .filter { it.isNotBlank() && it !in CALL_FILLER_WORDS }
+            .size
+    }
+
+    private fun isLowInformationCallTranscript(text: String): Boolean {
+        val normalized = ScamDetector.norm(text)
+            .replace(Regex("[^a-z0-9\\s]"), " ")
+            .replace(Regex("\\s+"), " ")
+            .trim()
+        if (normalized.isBlank()) return true
+        if (CALL_EXPLICIT_CREDENTIAL_REQUEST.containsMatchIn(normalized)) return false
+        return meaningfulCallWordCount(text) < 3 || normalized.length < 12
     }
 
     private fun diagnosticTranscriptPreview(text: String): String =
