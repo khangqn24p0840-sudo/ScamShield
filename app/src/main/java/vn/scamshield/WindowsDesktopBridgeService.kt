@@ -26,6 +26,9 @@ class WindowsDesktopBridgeService : Service() {
         private const val KEY_PAIRING = "pairing_key"
         private const val KEY_STATUS = "status"
         private const val PORT = 47655
+        private const val ACTION_STOP = "vn.scamshield.windowsbridge.STOP"
+        private const val CHANNEL_ID = "scamshield_windows_bridge"
+        private const val NOTIFICATION_ID = 47655
 
         @Volatile var running: Boolean = false
             private set
@@ -286,9 +289,4 @@ class WindowsDesktopBridgeService : Service() {
         MessageDigest.getInstance("SHA-256").digest(value.toByteArray(Charsets.UTF_8))
             .joinToString("") { "%02x".format(it) }
 
-    private companion object {
-        const val ACTION_STOP = "vn.scamshield.windowsbridge.STOP"
-        const val CHANNEL_ID = "scamshield_windows_bridge"
-        const val NOTIFICATION_ID = 47655
-    }
 }
