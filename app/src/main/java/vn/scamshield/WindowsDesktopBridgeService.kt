@@ -156,12 +156,12 @@ class WindowsDesktopBridgeService : Service() {
                             val text = latest.optString("text").trim()
                             if (sequence != lastSequence) {
                                 lastSequence = sequence
+                                val processName = latest.optString("processName", "Windows")
+                                val windowTitle = latest.optString("windowTitle", "Cửa sổ Windows")
                                 if (text.length >= 12) {
-                                    analyzeWindowText(
-                                        latest.optString("processName", "Windows"),
-                                        latest.optString("windowTitle", "Cửa sổ Windows"),
-                                        text
-                                    )
+                                    analyzeWindowText(processName, windowTitle, text)
+                                } else {
+                                    publishWindowAlert(false, 0, 0, processName, windowTitle)
                                 }
                             }
                         }
@@ -182,7 +182,11 @@ class WindowsDesktopBridgeService : Service() {
 
     private fun analyzeWindowText(processName: String, windowTitle: String, text: String) {
         val result = ScamDetector.analyzeConversation(text)
-        if (result.level <= 0) return
+        if (result.level <= 0) {
+            publishWindowAlert(false, 0, 0, processName, windowTitle)
+            return
+        }
+        publishWindowAlert(true, result.level, result.score, processName, windowTitle)
 
         val title = if (result.level >= 2)
             "ScamShield: cửa sổ Windows có nguy cơ lừa đảo cao"
@@ -207,6 +211,27 @@ class WindowsDesktopBridgeService : Service() {
         if (shown) {
             Store.log(this, result.level, "Cảnh báo cửa sổ Windows", "$processName · điểm ${result.score}/100")
         }
+    }
+
+    /** Send only the verdict metadata; captured desktop text is never sent back to Windows. */
+    private fun publishWindowAlert(
+        active: Boolean,
+        level: Int,
+        score: Int,
+        processName: String,
+        windowTitle: String
+    ) {
+        val encode: (String) -> String = {
+            java.net.URLEncoder.encode(it.take(180), Charsets.UTF_8.name())
+        }
+        val route = buildString {
+            append("/alert?active=").append(if (active) "1" else "0")
+            append("&level=").append(level.coerceIn(0, 2))
+            append("&score=").append(score.coerceIn(0, 100))
+            append("&process=").append(encode(processName))
+            append("&title=").append(encode(windowTitle))
+        }
+        request("POST", route)
     }
 
     private fun request(method: String, path: String): JSONObject? {
