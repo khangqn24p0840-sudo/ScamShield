@@ -32,6 +32,7 @@ jobs:
         run: |
           Copy-Item .\windows-bridge\Start-ScamShieldBridge.ps1 .\dist\WindowsBridge\
           Copy-Item .\windows-bridge\README.md .\dist\WindowsBridge\README.md
+          Copy-Item .\windows-bridge\Stop-ScamShieldBridge.ps1 .\dist\WindowsBridge\
 
       - name: Upload Windows Bridge package
         uses: actions/upload-artifact@v4
