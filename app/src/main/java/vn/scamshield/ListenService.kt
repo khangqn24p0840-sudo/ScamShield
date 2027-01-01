@@ -62,9 +62,20 @@ class ListenService : Service() {
         // Use up to four available CPU cores. The Tab A has a quad-core CPU; the
         // runtime cap keeps this bounded on other devices.
         private val SHERPA_THREAD_COUNT = Runtime.getRuntime().availableProcessors().coerceIn(2, 4)
-        // Deliberately conservative: skip only chunks that are almost digitally silent.
-        private const val SHERPA_SILENCE_MEAN_ABS_THRESHOLD = 90L
-        private const val SHERPA_SILENCE_PEAK_THRESHOLD = 600
+        // Lightweight speech activity filter for 16 kHz mono PCM.
+        private const val SHERPA_VAD_FRAME_SAMPLES = SHERPA_SAMPLE_RATE / 50 // 20 ms
+        private const val SHERPA_VAD_FRAME_RMS_THRESHOLD = 320.0
+        private const val SHERPA_VAD_FRAME_PEAK_THRESHOLD = 900
+        private const val SHERPA_VAD_MIN_ACTIVE_FRAMES = 10
+        private const val SHERPA_VAD_MIN_CONSECUTIVE_FRAMES = 3
+
+        private const val CALL_SHORT_TRANSCRIPT_REPEAT_MS = 15_000L
+        private val CALL_FILLER_WORDS = setOf(
+            "u", "um", "uh", "o", "a", "e", "da", "vang", "alo", "day", "roi", "nhe", "nha"
+        )
+        private val CALL_EXPLICIT_CREDENTIAL_REQUEST = Regex(
+            """(?:gui|doc|cung cap|nhap|noi lai|doc lai|chuyen).{0,45}(?:otp|o\s*t\s*p|ma xac thuc|ma xac minh|ma bao mat|mat khau)|(?:otp|o\s*t\s*p|ma xac thuc|ma xac minh|ma bao mat|mat khau).{0,45}(?:gui|doc|cung cap|nhap|noi lai|doc lai|chuyen)"""
+        )
 
         private const val ACTION_MANUAL_START = "vn.scamshield.action.MANUAL_LISTEN_START"
         private const val ACTION_AUTO_ARM = "vn.scamshield.action.AUTO_LISTEN_ARM"
@@ -590,8 +601,10 @@ class ListenService : Service() {
                     samplesInChunk += samples
                     if (samplesInChunk == chunk.size) {
                         val completedChunk = chunk
-                        if (isNearSilence(completedChunk)) {
-                            Log.i(TAG, "Skipped near-silent Sherpa chunk (${completedChunk.size} samples)")
+                        if (VoiceAlerter.isSpeakingOrCoolingDown()) {
+                            Log.i(TAG, "Skipped Sherpa chunk while ScamShield TTS was speaking/cooling down")
+                        } else if (!hasSpeechLikeEnergy(completedChunk)) {
+                            Log.i(TAG, "Skipped non-speech/low-energy Sherpa chunk (${completedChunk.size} samples)")
                         } else if (!queue.offer(completedChunk)) {
                             pendingChunk = completedChunk
                             samplesInChunk = 0
@@ -641,16 +654,20 @@ class ListenService : Service() {
             // Preserve a complete chunk that could not be queued, then transcribe any
             // useful final tail (at least 1.5 seconds) before the worker receives EOS.
             pendingChunk?.let { pending ->
-                if (isNearSilence(pending)) {
-                    Log.i(TAG, "Skipped near-silent pending Sherpa chunk (${pending.size} samples)")
+                if (VoiceAlerter.isSpeakingOrCoolingDown()) {
+                    Log.i(TAG, "Skipped pending Sherpa chunk captured during ScamShield TTS")
+                } else if (!hasSpeechLikeEnergy(pending)) {
+                    Log.i(TAG, "Skipped non-speech/low-energy pending Sherpa chunk (${pending.size} samples)")
                 } else {
                     enqueueSherpaChunk(queue, pending)
                 }
             }
             if (samplesInChunk >= SHERPA_MIN_FINAL_SAMPLES) {
                 val finalChunk = chunk.copyOf(samplesInChunk)
-                if (isNearSilence(finalChunk)) {
-                    Log.i(TAG, "Skipped near-silent final Sherpa chunk (${finalChunk.size} samples)")
+                if (VoiceAlerter.isSpeakingOrCoolingDown()) {
+                    Log.i(TAG, "Skipped final Sherpa chunk captured during ScamShield TTS")
+                } else if (!hasSpeechLikeEnergy(finalChunk)) {
+                    Log.i(TAG, "Skipped non-speech/low-energy final Sherpa chunk (${finalChunk.size} samples)")
                 } else {
                     enqueueSherpaChunk(queue, finalChunk)
                     Log.i(TAG, "Sherpa queued final partial chunk (${samplesInChunk} samples)")
@@ -684,21 +701,52 @@ class ListenService : Service() {
     }
 
     /**
-     * Very low-cost near-silence gate based on mean absolute PCM amplitude and peak.
-     * It drops only near-digital-silence; an audible speech peak keeps the chunk.
+     * Lightweight 20 ms speech-activity gate. It requires sustained, varying audio
+     * energy instead of accepting every audible background sound as speech.
+     * This is a pre-filter only; scam rules and model weights are unchanged.
      */
-    private fun isNearSilence(samples: ShortArray): Boolean {
-        if (samples.isEmpty()) return true
-        var absoluteSum = 0L
-        var peak = 0
-        for (sample in samples) {
-            val amplitude = kotlin.math.abs(sample.toInt())
-            absoluteSum += amplitude.toLong()
-            if (amplitude > peak) peak = amplitude
+    private fun hasSpeechLikeEnergy(samples: ShortArray): Boolean {
+        if (samples.size < SHERPA_VAD_FRAME_SAMPLES * SHERPA_VAD_MIN_ACTIVE_FRAMES) return false
+
+        var activeFrames = 0
+        var consecutiveActiveFrames = 0
+        var longestActiveRun = 0
+        var frameStart = 0
+
+        while (frameStart + SHERPA_VAD_FRAME_SAMPLES <= samples.size) {
+            var sumSquares = 0.0
+            var peak = 0
+            var zeroCrossings = 0
+            var previous = samples[frameStart].toInt()
+
+            for (offset in 0 until SHERPA_VAD_FRAME_SAMPLES) {
+                val value = samples[frameStart + offset].toInt()
+                val amplitude = kotlin.math.abs(value)
+                sumSquares += value.toDouble() * value.toDouble()
+                if (amplitude > peak) peak = amplitude
+                if ((value >= 0 && previous < 0) || (value < 0 && previous >= 0)) {
+                    zeroCrossings++
+                }
+                previous = value
+            }
+
+            val rms = kotlin.math.sqrt(sumSquares / SHERPA_VAD_FRAME_SAMPLES)
+            val speechLikeFrame = rms >= SHERPA_VAD_FRAME_RMS_THRESHOLD &&
+                peak >= SHERPA_VAD_FRAME_PEAK_THRESHOLD &&
+                zeroCrossings in 3..120
+
+            if (speechLikeFrame) {
+                activeFrames++
+                consecutiveActiveFrames++
+                longestActiveRun = maxOf(longestActiveRun, consecutiveActiveFrames)
+            } else {
+                consecutiveActiveFrames = 0
+            }
+            frameStart += SHERPA_VAD_FRAME_SAMPLES
         }
-        val meanAbsoluteAmplitude = absoluteSum / samples.size
-        return meanAbsoluteAmplitude < SHERPA_SILENCE_MEAN_ABS_THRESHOLD &&
-            peak < SHERPA_SILENCE_PEAK_THRESHOLD
+
+        return activeFrames >= SHERPA_VAD_MIN_ACTIVE_FRAMES &&
+            longestActiveRun >= SHERPA_VAD_MIN_CONSECUTIVE_FRAMES
     }
 
     private fun enqueueSherpaChunk(queue: ArrayBlockingQueue<ShortArray>, chunk: ShortArray) {
@@ -727,6 +775,10 @@ class ListenService : Service() {
                 val samples = queue.take()
                 if (samples.isEmpty()) break
                 chunkIndex += 1
+                if (VoiceAlerter.isSpeakingOrCoolingDown()) {
+                    Log.i(TAG, "Skipped queued Sherpa chunk while ScamShield TTS was speaking/cooling down")
+                    continue
+                }
                 val audioDurationMs = maxOf(1L, samples.size.toLong() * 1_000L / SHERPA_SAMPLE_RATE)
                 val stream = recognizer.createStream()
                 try {
