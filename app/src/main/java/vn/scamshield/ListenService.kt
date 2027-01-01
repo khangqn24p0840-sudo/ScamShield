@@ -74,7 +74,7 @@ class ListenService : Service() {
             "u", "um", "uh", "o", "a", "e", "da", "vang", "alo", "day", "roi", "nhe", "nha"
         )
         private val CALL_EXPLICIT_CREDENTIAL_REQUEST = Regex(
-            """(?:gui|doc|cung cap|nhap|noi lai|doc lai|chuyen).{0,45}(?:otp|o\\s*t\\s*p|ma xac thuc|ma xac minh|ma bao mat|mat khau)|(?:otp|o\\s*t\\s*p|ma xac thuc|ma xac minh|ma bao mat|mat khau).{0,45}(?:gui|doc|cung cap|nhap|noi lai|doc lai|chuyen)"""
+            """(?:gui|doc|cung cap|nhap|noi lai|doc lai|chuyen).{0,45}(?:otp|o\s*t\s*p|ma xac thuc|ma xac minh|ma bao mat|mat khau)|(?:otp|o\s*t\s*p|ma xac thuc|ma xac minh|ma bao mat|mat khau).{0,45}(?:gui|doc|cung cap|nhap|noi lai|doc lai|chuyen)"""
         )
 
         private const val ACTION_MANUAL_START = "vn.scamshield.action.MANUAL_LISTEN_START"
