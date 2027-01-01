@@ -590,7 +590,7 @@ object VoiceAlerter {
                 if (activeUtteranceId == utteranceId) {
                     Log.w(TAG, "TTS callback timed out; releasing audio focus")
                     activeUtteranceId = null
-                    speakingUntilElapsedMs = SystemClock.elapsedRealtime() + 1_200L
+                    speakingUntilElapsedMs = SystemClock.elapsedRealtime() + 5_000L
                     releaseAudioFocusLocked()
                 }
             }
@@ -610,7 +610,7 @@ object VoiceAlerter {
                     statusMessage = "Sẵn sàng đọc tiếng Việt."
                 }
                 activeUtteranceId = null
-                speakingUntilElapsedMs = SystemClock.elapsedRealtime() + 1_500L
+                speakingUntilElapsedMs = SystemClock.elapsedRealtime() + 5_000L
                 releaseAudioFocusLocked()
             }
         }
