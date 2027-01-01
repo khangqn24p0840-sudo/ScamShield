@@ -69,6 +69,13 @@ class ListenService : Service() {
         private const val SHERPA_VAD_FRAME_PEAK_THRESHOLD = 900
         private const val SHERPA_VAD_MIN_ACTIVE_FRAMES = 10
         private const val SHERPA_VAD_MIN_CONSECUTIVE_FRAMES = 3
+        private const val CALL_SHORT_TRANSCRIPT_REPEAT_MS = 15_000L
+        private val CALL_FILLER_WORDS = setOf(
+            "u", "um", "uh", "o", "a", "e", "da", "vang", "alo", "day", "roi", "nhe", "nha"
+        )
+        private val CALL_EXPLICIT_CREDENTIAL_REQUEST = Regex(
+            """(?:gui|doc|cung cap|nhap|noi lai|doc lai|chuyen).{0,45}(?:otp|o\\s*t\\s*p|ma xac thuc|ma xac minh|ma bao mat|mat khau)|(?:otp|o\\s*t\\s*p|ma xac thuc|ma xac minh|ma bao mat|mat khau).{0,45}(?:gui|doc|cung cap|nhap|noi lai|doc lai|chuyen)"""
+        )
 
         private const val ACTION_MANUAL_START = "vn.scamshield.action.MANUAL_LISTEN_START"
         private const val ACTION_AUTO_ARM = "vn.scamshield.action.AUTO_LISTEN_ARM"
@@ -594,7 +601,9 @@ class ListenService : Service() {
                     samplesInChunk += samples
                     if (samplesInChunk == chunk.size) {
                         val completedChunk = chunk
-                        if (!hasSpeechLikeEnergy(completedChunk)) {
+                        if (VoiceAlerter.isSpeakingOrCoolingDown()) {
+                            Log.i(TAG, "Skipped Sherpa chunk while ScamShield TTS was speaking/cooling down")
+                        } else if (!hasSpeechLikeEnergy(completedChunk)) {
                             Log.i(TAG, "Skipped non-speech/low-energy Sherpa chunk (${completedChunk.size} samples)")
                         } else if (!queue.offer(completedChunk)) {
                             pendingChunk = completedChunk
@@ -645,7 +654,9 @@ class ListenService : Service() {
             // Preserve a complete chunk that could not be queued, then transcribe any
             // useful final tail (at least 1.5 seconds) before the worker receives EOS.
             pendingChunk?.let { pending ->
-                if (!hasSpeechLikeEnergy(pending)) {
+                if (VoiceAlerter.isSpeakingOrCoolingDown()) {
+                    Log.i(TAG, "Skipped pending Sherpa chunk captured during ScamShield TTS")
+                } else if (!hasSpeechLikeEnergy(pending)) {
                     Log.i(TAG, "Skipped non-speech/low-energy pending Sherpa chunk (${pending.size} samples)")
                 } else {
                     enqueueSherpaChunk(queue, pending)
@@ -653,7 +664,9 @@ class ListenService : Service() {
             }
             if (samplesInChunk >= SHERPA_MIN_FINAL_SAMPLES) {
                 val finalChunk = chunk.copyOf(samplesInChunk)
-                if (!hasSpeechLikeEnergy(finalChunk)) {
+                if (VoiceAlerter.isSpeakingOrCoolingDown()) {
+                    Log.i(TAG, "Skipped final Sherpa chunk captured during ScamShield TTS")
+                } else if (!hasSpeechLikeEnergy(finalChunk)) {
                     Log.i(TAG, "Skipped non-speech/low-energy final Sherpa chunk (${finalChunk.size} samples)")
                 } else {
                     enqueueSherpaChunk(queue, finalChunk)
@@ -767,6 +780,10 @@ class ListenService : Service() {
                 val samples = queue.take()
                 if (samples.isEmpty()) break
                 chunkIndex += 1
+                if (VoiceAlerter.isSpeakingOrCoolingDown()) {
+                    Log.i(TAG, "Skipped queued Sherpa chunk while ScamShield TTS was speaking/cooling down")
+                    continue
+                }
                 val audioDurationMs = maxOf(1L, samples.size.toLong() * 1_000L / SHERPA_SAMPLE_RATE)
                 val stream = recognizer.createStream()
                 try {
@@ -873,6 +890,21 @@ class ListenService : Service() {
         val text = recognized.trim()
         if (text.isBlank()) return
         val now = SystemClock.elapsedRealtime()
+        val normalizedSegment = ScamDetector.norm(text)
+            .replace(Regex("[^a-z0-9\\s]"), " ")
+            .replace(Regex("\\s+"), " ")
+            .trim()
+        val shortSegment = normalizedSegment.split(" ").filter(String::isNotBlank).size <= 2
+        val previousNormalizedSegment = ScamDetector.norm(lastFinalTranscriptSegment)
+            .replace(Regex("[^a-z0-9\\s]"), " ")
+            .replace(Regex("\\s+"), " ")
+            .trim()
+        if (shortSegment && normalizedSegment == previousNormalizedSegment &&
+            now - lastFinalTranscriptAt < CALL_SHORT_TRANSCRIPT_REPEAT_MS
+        ) {
+            Log.i(TAG, "Skipped repeated short call transcript: ${diagnosticTranscriptPreview(text)}")
+            return
+        }
         if (!speechRecognizedSinceStart) {
             speechRecognizedSinceStart = true
             if (audioInputSilenced != true) {
@@ -886,6 +918,12 @@ class ListenService : Service() {
         // Keep the same 2,000-character context window as the on-device Logistic model.
         val fullText = mergeSherpaTranscript(transcriptBuffer, text).takeLast(2_000)
         transcriptBuffer = fullText
+
+        if (isLowInformationCallTranscript(fullText)) {
+            Log.i(TAG, "Buffered short/low-information call transcript; waiting for more speech context")
+            updateForegroundNotification("Đã nghe âm thanh nhưng chưa đủ lời thoại rõ ràng để phân tích.")
+            return
+        }
         queueCallAiSegment(text)
 
         val result = try {
@@ -906,6 +944,17 @@ class ListenService : Service() {
                 "previousBest=$bestRiskLevel, reasons=${result.reasons.joinToString(" | ").take(500)}"
         )
 
+        val modelOnly = result.reasons.isNotEmpty() && result.reasons.all {
+            it.startsWith("Mô hình logistic Kotlin:") ||
+                it.startsWith("Phản hồi cá nhân ") ||
+                it.startsWith("Không áp dụng giảm điểm cá nhân")
+        }
+        val meaningfulWordCount = meaningfulCallWordCount(fullText)
+        // A short/noisy ASR fragment must not create a live warning from ML probability alone.
+        // Explicit Rule Engine/context evidence remains eligible for the existing early warning.
+        val modelOnlyHasEnoughEvidence = result.score >= 30 && meaningfulWordCount >= 4
+        val alertLive = if (modelOnly && !modelOnlyHasEnoughEvidence) 0 else result.live
+
         val semanticRiskFingerprint = result.reasons
             .filterNot {
                 it.startsWith("Mô hình logistic Kotlin:") ||
@@ -914,30 +963,31 @@ class ListenService : Service() {
             }
             .sorted()
             .joinToString("|")
-        val riskEscalated = result.live > bestRiskLevel
+        val riskEscalated = alertLive > bestRiskLevel
         val newSemanticEvidence = semanticRiskFingerprint.isNotBlank() &&
             semanticRiskFingerprint != lastAlertReasonFingerprint
         val cooldownComplete = lastAlertAt == 0L ||
             now - lastAlertAt >= CALL_ALERT_REPEAT_COOLDOWN_MS
-        val shouldAlert = result.live >= 1 &&
+        val shouldAlert = alertLive >= 1 &&
             (riskEscalated || (newSemanticEvidence && cooldownComplete))
-        bestRiskLevel = maxOf(bestRiskLevel, result.live)
+        bestRiskLevel = maxOf(bestRiskLevel, alertLive)
 
         Log.i(
             TAG,
-            "Unified call verdict: contextChars=${fullText.length}, newEvidence=$newSemanticEvidence, " +
+            "Unified call verdict: contextChars=${fullText.length}, meaningfulWords=$meaningfulWordCount, " +
+                "modelOnly=$modelOnly, alertLive=$alertLive, newEvidence=$newSemanticEvidence, " +
                 "riskEscalated=$riskEscalated, alert=$shouldAlert"
         )
 
         if (shouldAlert) {
             lastAlertReasonFingerprint = semanticRiskFingerprint
             lastAlertAt = now
-            val title = if (result.live == 2) {
+            val title = if (alertLive == 2) {
                 "🚨 CẢNH BÁO: cuộc gọi có dấu hiệu LỪA ĐẢO"
             } else {
                 "⚠️ Cuộc gọi đáng ngờ"
             }
-            runCatching { Alerter.fire(this, result.live) }
+            runCatching { Alerter.fire(this, alertLive) }
                 .onFailure { Log.e(TAG, "Could not show call overlay/vibration alert", it) }
             val notificationShown = runCatching {
                 Notifier.show(
@@ -949,14 +999,14 @@ class ListenService : Service() {
                     feedbackCategory = result.reasons.take(3).joinToString("|").ifBlank { "LIVE_CALL_TEXT" },
                     feedbackConfidence = if (result.live >= 2) "HIGH" else "MEDIUM",
                     learningText = fullText,
-                    alertLevel = result.live
+                    alertLevel = alertLive
                 )
             }.onFailure { Log.e(TAG, "Could not post call-risk notification", it) }
                 .getOrDefault(false)
 
             Store.log(
                 this,
-                if (result.live == 2) 2 else 1,
+                if (alertLive == 2) 2 else 1,
                 "Cuộc gọi đang diễn ra",
                 result.reasons.joinToString(", ")
             )
@@ -969,9 +1019,34 @@ class ListenService : Service() {
             )
         } else {
             updateForegroundNotification(
-                "Sherpa-ONNX đã phân tích lời nói: ${result.score}/100. Chưa đủ ngưỡng cảnh báo."
+                if (modelOnly && alertLive == 0) {
+                    "Tín hiệu ML đơn lẻ chưa đủ ngữ cảnh để cảnh báo. ScamShield tiếp tục nghe."
+                } else {
+                    "Sherpa-ONNX đã phân tích lời nói: ${result.score}/100. Chưa đủ ngưỡng cảnh báo."
+                }
             )
         }
+    }
+
+    private fun meaningfulCallWordCount(text: String): Int {
+        val normalized = ScamDetector.norm(text)
+            .replace(Regex("[^a-z0-9\\s]"), " ")
+            .replace(Regex("\\s+"), " ")
+            .trim()
+        if (normalized.isBlank()) return 0
+        return normalized.split(" ")
+            .filter { it.isNotBlank() && it !in CALL_FILLER_WORDS }
+            .size
+    }
+
+    private fun isLowInformationCallTranscript(text: String): Boolean {
+        val normalized = ScamDetector.norm(text)
+            .replace(Regex("[^a-z0-9\\s]"), " ")
+            .replace(Regex("\\s+"), " ")
+            .trim()
+        if (normalized.isBlank()) return true
+        if (CALL_EXPLICIT_CREDENTIAL_REQUEST.containsMatchIn(normalized)) return false
+        return meaningfulCallWordCount(text) < 3 || normalized.length < 12
     }
 
     private fun diagnosticTranscriptPreview(text: String): String =
