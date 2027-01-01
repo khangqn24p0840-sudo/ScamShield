@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.IO;
 using System.Net;
 using System.Net.Sockets;
 using System.Runtime.InteropServices;
@@ -84,8 +85,9 @@ internal static class Program
                     return;
                 }
 
-                var method = requestLine[..firstSpace].Trim().ToUpperInvariant();
-                var rawPath = requestLine[(firstSpace + 1)..secondSpace].Trim();
+                string httpMethod = requestLine.Substring(0, firstSpace).Trim().ToUpperInvariant();
+                string rawPath = requestLine.Substring(firstSpace + 1, secondSpace - firstSpace - 1).Trim();
+                string requestPath = rawPath.Split('?', 2)[0];
                 var headers = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
                 string? headerLine;
                 while (!string.IsNullOrEmpty(headerLine = await reader.ReadLineAsync()))
@@ -95,8 +97,9 @@ internal static class Program
                         headers[headerLine[..colon].Trim()] = headerLine[(colon + 1)..].Trim();
                 }
 
-                var uri = new Uri("http://127.0.0.1" + rawPath);
-                if (uri.AbsolutePath == "/health" && method == "GET")
+                // Only compare the local route path; never use query parameters for routing.
+                
+                if (requestPath.Equals("/health", StringComparison.Ordinal) && httpMethod.Equals("GET", StringComparison.Ordinal))
                 {
                     await WriteResponseAsync(stream, 200, new { ok = true, service = "ScamShield Windows Bridge", version = 1 });
                     return;
@@ -111,7 +114,7 @@ internal static class Program
                     return;
                 }
 
-                if (uri.AbsolutePath == "/session/start" && method == "POST")
+                if (requestPath.Equals("/session/start", StringComparison.Ordinal) && httpMethod.Equals("POST", StringComparison.Ordinal))
                 {
                     lock (StateLock)
                     {
@@ -123,7 +126,7 @@ internal static class Program
                     return;
                 }
 
-                if (uri.AbsolutePath == "/session/stop" && method == "POST")
+                if (requestPath.Equals("/session/stop", StringComparison.Ordinal) && httpMethod.Equals("POST", StringComparison.Ordinal))
                 {
                     lock (StateLock)
                     {
@@ -135,7 +138,7 @@ internal static class Program
                     return;
                 }
 
-                if (uri.AbsolutePath == "/latest" && method == "GET")
+                if (requestPath.Equals("/latest", StringComparison.Ordinal) && httpMethod.Equals("GET", StringComparison.Ordinal))
                 {
                     WindowSnapshot snapshot;
                     bool active;
