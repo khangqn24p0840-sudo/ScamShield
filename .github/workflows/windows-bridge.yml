@@ -1,0 +1,42 @@
+name: Build Windows Host Bridge
+
+on:
+  push:
+    branches: [feature/windows-desktop-screen-reader-experiment-2027-01-01]
+    paths:
+      - "windows-bridge/**"
+      - ".github/workflows/windows-bridge.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-windows-bridge:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+
+      - name: Publish self-contained bridge
+        shell: pwsh
+        run: dotnet publish .\windows-bridge\ScamShield.WindowsBridge\ScamShield.WindowsBridge.csproj --configuration Release --runtime win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true --output .\dist\WindowsBridge\publish
+
+      - name: Add launcher and guide
+        shell: pwsh
+        run: |
+          Copy-Item .\windows-bridge\Start-ScamShieldBridge.ps1 .\dist\WindowsBridge\
+          Copy-Item .\windows-bridge\README.md .\dist\WindowsBridge\README.md
+
+      - name: Upload Windows Bridge package
+        uses: actions/upload-artifact@v4
+        with:
+          name: ScamShield-Windows-Bridge-prototype
+          path: dist/WindowsBridge/**
+          if-no-files-found: error
+          retention-days: 30
