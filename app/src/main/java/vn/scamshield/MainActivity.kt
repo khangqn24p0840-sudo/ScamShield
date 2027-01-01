@@ -5,8 +5,11 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
 import android.view.WindowManager
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
@@ -27,6 +30,46 @@ class MainActivity : ComponentActivity() {
     private var continueSetupAfterLegacyCallPerms = false
     private var pendingAutoListenStart = false
     private var pendingRobotStartAfterOverlay = false
+    private var pendingManualListenAfterAccessibility = false
+    private var accessibilityListenWaitAttempts = 0
+    private val accessibilityListenHandler = Handler(Looper.getMainLooper())
+    private val accessibilityListenCheck = object : Runnable {
+        override fun run() {
+            if (!pendingManualListenAfterAccessibility) return
+
+            if (!ChatAccessibilityService.isServiceEnabled(this@MainActivity)) {
+                pendingManualListenAfterAccessibility = false
+                Toast.makeText(
+                    this@MainActivity,
+                    "Bạn chưa bật ScamShield – Theo dõi chat trong Trợ năng.",
+                    Toast.LENGTH_LONG
+                ).show()
+                tick++
+                return
+            }
+
+            if (ChatAccessibilityService.isServiceConnected()) {
+                pendingManualListenAfterAccessibility = false
+                accessibilityListenWaitAttempts = 0
+                tick++
+                requestManualListenStart()
+                return
+            }
+
+            accessibilityListenWaitAttempts++
+            if (accessibilityListenWaitAttempts < 15) {
+                accessibilityListenHandler.postDelayed(this, 400L)
+            } else {
+                pendingManualListenAfterAccessibility = false
+                Toast.makeText(
+                    this@MainActivity,
+                    "Android ghi nhận quyền Trợ năng đã bật nhưng dịch vụ chưa kết nối. Hãy vào Trợ năng, tắt rồi bật lại ScamShield – Theo dõi chat, sau đó quay lại ứng dụng.",
+                    Toast.LENGTH_LONG
+                ).show()
+                tick++
+            }
+        }
+    }
     private val roleL = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         tick++
         if (continueSetupAfterRole) {
@@ -172,14 +215,7 @@ class MainActivity : ComponentActivity() {
                     ListenService.stopAll(this)
                     tick++
                 } else {
-                    val missing = listOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.READ_PHONE_STATE)
-                        .filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
-                    if (missing.isEmpty()) {
-                        startListen()
-                    } else {
-                        pendingAutoListenStart = false
-                        recL.launch(missing.toTypedArray())
-                    }
+                    requestManualListenStart()
                 }
             },
             autoListenOn = { ListenService.isAutoCallModeEnabled(this) },
@@ -241,6 +277,11 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         tick++
+        if (pendingManualListenAfterAccessibility) {
+            accessibilityListenHandler.removeCallbacks(accessibilityListenCheck)
+            accessibilityListenWaitAttempts = 0
+            accessibilityListenHandler.postDelayed(accessibilityListenCheck, 250L)
+        }
         // Nếu Android đã thu hồi tiến trình nhưng vẫn còn lựa chọn tự động,
         // khôi phục dịch vụ từ Activity đang hiển thị (không tự khởi động micro từ nền).
         if (ListenService.isAutoCallModeEnabled(this) &&
@@ -272,12 +313,10 @@ class MainActivity : ComponentActivity() {
             } else {
                 android.widget.Toast.makeText(this, "Cần cấp quyền micro và trạng thái cuộc gọi để bật tự động nghe.", android.widget.Toast.LENGTH_LONG).show()
             }
-        } else if (audioGranted &&
-            checkSelfPermission(Manifest.permission.READ_PHONE_STATE) == PackageManager.PERMISSION_GRANTED
-        ) {
-            startListen()
-        } else if (!pendingAutoListenStart) {
-            android.widget.Toast.makeText(this, "Cần cấp quyền micro và trạng thái cuộc gọi để tự dừng khi cuộc gọi kết thúc.", android.widget.Toast.LENGTH_LONG).show()
+        } else if (audioGranted) {
+            requestManualListenStart()
+        } else {
+            android.widget.Toast.makeText(this, "Cần cấp quyền micro để nghe cuộc gọi thủ công.", android.widget.Toast.LENGTH_LONG).show()
         }
     }
 
@@ -308,7 +347,43 @@ class MainActivity : ComponentActivity() {
         robotCaptureL.launch(manager.createScreenCaptureIntent())
     }
 
+    private fun requestManualListenStart() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
+            !ChatAccessibilityService.isServiceReady(this)
+        ) {
+            pendingManualListenAfterAccessibility = true
+            accessibilityListenWaitAttempts = 0
+            val detail = if (ChatAccessibilityService.isServiceEnabled(this)) {
+                "Quyền đã bật trong Cài đặt nhưng dịch vụ Trợ năng chưa kết nối. Hãy kiểm tra ScamShield – Theo dõi chat."
+            } else {
+                "Để nghe cuộc gọi Messenger/Zalo, hãy bật ScamShield – Theo dõi chat trong Trợ năng."
+            }
+            android.widget.Toast.makeText(this, detail, android.widget.Toast.LENGTH_LONG).show()
+            startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+            return
+        }
+
+        val missing = listOf(Manifest.permission.RECORD_AUDIO)
+            .filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
+        if (missing.isNotEmpty()) {
+            pendingAutoListenStart = false
+            recL.launch(missing.toTypedArray())
+            return
+        }
+        startListen()
+    }
+
     private fun startListen() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
+            !ChatAccessibilityService.isServiceReady(this)
+        ) {
+            android.widget.Toast.makeText(
+                this,
+                "Dịch vụ Trợ năng chưa kết nối; chưa thể bắt đầu nghe cuộc gọi mạng xã hội.",
+                android.widget.Toast.LENGTH_LONG
+            ).show()
+            return
+        }
         try {
             ListenService.startManual(this)
             tick++
@@ -357,6 +432,12 @@ class MainActivity : ComponentActivity() {
     }
 
     /** Chỉ xin các quyền còn thiếu; Android 13+ xin thêm quyền hiển thị thông báo. */
+    override fun onDestroy() {
+        pendingManualListenAfterAccessibility = false
+        accessibilityListenHandler.removeCallbacks(accessibilityListenCheck)
+        super.onDestroy()
+    }
+
     private fun requestSmsPermissions() {
         val missing = mutableListOf<String>()
         if (checkSelfPermission(Manifest.permission.RECEIVE_SMS) != PackageManager.PERMISSION_GRANTED) {

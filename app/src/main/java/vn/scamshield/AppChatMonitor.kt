@@ -6,9 +6,9 @@ import org.json.JSONObject
 import java.util.UUID
 
 /**
- * Một lựa chọn bật/tắt chung cho các ứng dụng chat được hỗ trợ.
- * Việc cấp quyền Trợ năng của Android và việc đồng ý gửi nội dung lên máy chủ
- * là hai lựa chọn riêng; phần gửi AI do ConversationAiMonitor kiểm soát.
+ * Công tắc đồng ý quét nội dung đang hiển thị trên ứng dụng nền trước.
+ * Dịch vụ Trợ năng Android và quyền hiển thị thông báo là các quyền riêng; mọi OCR
+ * của màn hình được xử lý cục bộ, còn chia sẻ URL lên VirusTotal vẫn là lựa chọn riêng.
  */
 object AppChatMonitor {
     private const val PREFS = "app_chat_monitor_v1"
@@ -29,10 +29,37 @@ object AppChatMonitor {
         "com.google.android.apps.messaging"
     )
 
+    private val excludedSystemPackages = setOf(
+        "com.android.systemui",
+        "com.android.settings",
+        "com.android.permissioncontroller",
+        "com.google.android.permissioncontroller",
+        "com.google.android.packageinstaller",
+        "com.android.launcher3",
+        "com.google.android.apps.nexuslauncher",
+        "com.sec.android.app.launcher",
+        "com.google.android.inputmethod.latin",
+        "com.samsung.android.honeyboard",
+        "com.touchtype.swiftkey",
+        "com.microsoft.swiftkey"
+    )
+
     fun supportedPackages(): Set<String> = supported
 
-    fun isEnabled(context: Context, packageName: String): Boolean =
-        packageName in supported && prefs(context).getBoolean(ENABLED_ALL, false)
+    /**
+     * The explicit opt-in enables screen-wide scanning for the foreground app.
+     * Keep system surfaces, keyboards, this app, banking apps and VNeID out of scope.
+     */
+    fun isEnabled(context: Context, packageName: String): Boolean {
+        if (!isAllEnabled(context) || packageName.isBlank() || packageName == context.packageName) {
+            return false
+        }
+        if (packageName in excludedSystemPackages) return false
+        if (packageName in Habit.bankApps) return false
+        val normalized = packageName.lowercase()
+        if (normalized.contains("vneid") || normalized.contains("vnid")) return false
+        return true
+    }
 
     /** API tương thích với các màn hình/phiên bản cũ; bật một package đồng nghĩa bật chế độ chung. */
     fun setEnabled(context: Context, packageName: String, enabled: Boolean) {

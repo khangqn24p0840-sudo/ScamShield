@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
+import android.os.Build
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
@@ -152,6 +153,25 @@ import kotlinx.coroutines.delay
         StatusPill(on)
     }
 
+@Composable private fun FeedbackLearningStatus(c: Context) {
+    var stats by remember { mutableStateOf(LocalFeedbackLearner.stats(c)) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            stats = LocalFeedbackLearner.stats(c)
+            delay(1_500L)
+        }
+    }
+    val stateText = if (stats.isActive) {
+        "Mô hình logistic Kotlin đã cập nhật trọng số trên thiết bị: ${stats.scamExamples} mẫu nghi vấn, ${stats.normalExamples} mẫu bình thường. delta_w/delta_bias được lưu riêng."
+    } else {
+        "Chưa có phản hồi được áp dụng vào trọng số cá nhân. Chọn Đúng/Không đúng trên cảnh báo văn bản để mô hình học ngay."
+    }
+    Text(stateText, color = C.Sub, fontSize = 11.sp, lineHeight = 15.sp)
+    if (stats.pendingExamples > 0) {
+        Text("Còn ${stats.pendingExamples} cảnh báo đang chờ bạn đánh giá.", color = C.Dim, fontSize = 10.5.sp)
+    }
+}
+
 @Composable private fun VoiceStatusLine() {
     var status by remember { mutableStateOf(VoiceAlerter.statusText()) }
     LaunchedEffect(Unit) {
@@ -221,6 +241,25 @@ import kotlinx.coroutines.delay
                 }
                 Switch(Store.blockForeign(c), { Store.setBlockForeign(c, it); rev++ })
             }
+        }
+        CardX {
+            Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text("Giọng cảnh báo", color = C.Text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    Text("Tắt giọng đọc tiếng Việt khi cảnh báo nhầm; rung và viền cảnh báo vẫn hoạt động.",
+                        color = C.Dim, fontSize = 11.5.sp, lineHeight = 15.sp)
+                }
+                Switch(
+                    checked = VoiceAlerter.isEnabled(c),
+                    onCheckedChange = { VoiceAlerter.setEnabled(c, it); rev++ }
+                )
+            }
+        }
+        CardX {
+            Text("Nhận xét cảnh báo và học cá nhân", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = C.Text)
+            Text("Khi bạn chọn Đúng / Không đúng trên thông báo có văn bản, ScamShield lưu đặc trưng đã băm ngay trên thiết bị; không tải nội dung gốc lên máy chủ.",
+                color = C.Sub, fontSize = 11.5.sp, lineHeight = 16.sp)
+            FeedbackLearningStatus(c)
         }
         CardX {
             Text("Thử cảnh báo", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = C.Text)
@@ -476,14 +515,27 @@ fun linkCheck(u: String): Result {
     var pulse by remember { mutableIntStateOf(0) }
     val isLoggedIn = Store.str(c, "token").isNotBlank()
     var cloudAiEnabled by remember(c) { mutableStateOf(ListenService.isCloudAiEnabled(c)) }
+    val modelSupported = remember(c) { SherpaModelManager.isSupportedDevice() }
+    var modelReady by remember(c) { mutableStateOf(modelSupported && SherpaModelManager.isInstalled(c)) }
+    var modelDownloading by remember { mutableStateOf(SherpaModelManager.isDownloading()) }
+    var modelProgress by remember { mutableFloatStateOf(0f) }
+    var modelStatus by remember { mutableStateOf("") }
     LaunchedEffect(Unit) {
         while (true) {
             kotlinx.coroutines.delay(1000)
+            modelReady = modelSupported && SherpaModelManager.isInstalled(c)
+            modelDownloading = SherpaModelManager.isDownloading()
             pulse++
         }
     }
     val autoEnabled = h.autoListenOn()
     val listening = ListenService.running
+    val recognitionLoading = ListenService.recognitionLoading
+    val socialCallNotificationsEnabled = SocialListener.enabled(c)
+    val accessibilityEnabled = Build.VERSION.SDK_INT < Build.VERSION_CODES.Q ||
+        ChatAccessibilityService.isServiceEnabled(c)
+    val accessibilityConnected = Build.VERSION.SDK_INT < Build.VERSION_CODES.Q ||
+        ChatAccessibilityService.isServiceConnected()
     // pulse buộc giao diện cập nhật khi receiver phát hiện cuộc gọi mà Activity không nhận sự kiện.
     pulse
     Page("Nghe cuộc gọi", back) {
@@ -496,13 +548,62 @@ fun linkCheck(u: String): Result {
                 }
             }
             Text(
-                "ScamShield dùng micro để nhận dạng lời nói. Để nghe rõ người gọi, bạn cần bật loa ngoài trong ứng dụng Điện thoại.",
+                "ScamShield dùng Sherpa-ONNX với mô hình Zipformer tiếng Việt INT8 khoảng 70 MB. Mô hình tải một lần, sau đó chạy offline. Âm thanh được nhận dạng theo từng đoạn khoảng 4 giây có chồng lấn 0,5 giây.",
                 fontSize = 13.sp, color = C.Sub, lineHeight = 18.sp
             )
             Text(
-                "Android 12 trở lên sẽ dùng bộ nhận dạng trên thiết bị nếu máy hỗ trợ. Android 9–11 hoặc máy thiếu bộ nhận dạng ngoại tuyến chỉ có thể yêu cầu ưu tiên offline; dịch vụ nhận dạng có thể bỏ qua yêu cầu này.",
+                "Nguồn âm thanh vẫn là micro điện thoại. Với cuộc gọi mạng xã hội, hãy bật loa ngoài; Android có thể ưu tiên micro cho ứng dụng gọi nên ScamShield không đảm bảo thu được tiếng người ở đầu bên kia.",
                 fontSize = 10.5.sp, color = C.Dim, lineHeight = 15.sp
             )
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text("Mô hình STT tiếng Việt (Zipformer INT8 ~70 MB)", color = C.Text, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                    Text(
+                        if (modelReady) "Đã cài trong bộ nhớ ứng dụng. Có thể nhận dạng offline."
+                        else if (!modelSupported) "Bản Sherpa-ONNX hiện yêu cầu thiết bị arm64-v8a."
+                        else "Cần Internet để tải gói mô hình khoảng 60,2 MB một lần; sau giải nén chiếm khoảng 74 MB. Sau đó có thể dùng offline.",
+                        color = C.Sub, fontSize = 11.sp, lineHeight = 15.sp
+                    )
+                }
+                StatusPill(modelReady, onText = "Sẵn sàng", offText = "Chưa cài")
+            }
+            if (modelSupported && !modelReady) {
+                GoldButton(
+                    if (modelDownloading) "Đang tải mô hình…" else "Tải Zipformer tiếng Việt INT8 (~60,2 MB)",
+                    enabled = !modelDownloading,
+                    leading = Icons.Rounded.Download
+                ) {
+                    modelDownloading = true
+                    modelProgress = 0f
+                    modelStatus = "Đang chuẩn bị tải mô hình…"
+                    SherpaModelManager.install(
+                        c,
+                        onProgress = { progress, status ->
+                            modelProgress = progress / 100f
+                            modelStatus = status
+                            modelDownloading = SherpaModelManager.isDownloading()
+                        },
+                        onComplete = { success, error ->
+                            modelDownloading = false
+                            modelReady = success
+                            modelProgress = if (success) 1f else modelProgress
+                            modelStatus = if (success) {
+                                "Đã cài đặt. Sherpa-ONNX Zipformer nhận dạng tiếng Việt offline."
+                            } else {
+                                error ?: "Không thể cài mô hình Zipformer tiếng Việt."
+                            }
+                        }
+                    )
+                }
+                if (modelDownloading) {
+                    LinearProgressIndicator(progress = modelProgress, modifier = Modifier.fillMaxWidth())
+                }
+                if (modelStatus.isNotBlank()) {
+                    Text(modelStatus, color = if (modelReady) C.Mint else C.Dim, fontSize = 10.5.sp, lineHeight = 15.sp)
+                }
+            } else if (!modelSupported) {
+                Text("Sherpa-ONNX chưa thể chạy trên thiết bị này vì gói native yêu cầu arm64-v8a.", color = C.Warn, fontSize = 10.5.sp, lineHeight = 15.sp)
+            }
             Divider(color = C.Stroke)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -527,37 +628,98 @@ fun linkCheck(u: String): Result {
             Divider(color = C.Stroke)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Text("Tự động nghe khi có cuộc gọi", color = C.Text, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                    Text("Tự động nghe cuộc gọi SIM", color = C.Text, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
                     Text(
-                        "Bật một lần khi ScamShield đang mở. Dịch vụ sẽ chờ cuộc gọi và chỉ mở micro khi cuộc gọi kết nối.",
+                        "Chỉ áp dụng cho cuộc gọi qua SIM. Bật một lần khi ScamShield đang mở; dịch vụ chờ cuộc gọi và chỉ mở micro khi bạn bắt máy.",
                         color = C.Sub, fontSize = 11.sp, lineHeight = 15.sp
                     )
                 }
-                Switch(checked = autoEnabled, onCheckedChange = { h.toggleAutoListen() })
+                Switch(
+                    checked = autoEnabled,
+                    enabled = modelReady || autoEnabled,
+                    onCheckedChange = { h.toggleAutoListen() }
+                )
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Box(Modifier.size(9.dp).background(if (listening) C.Bad else if (autoEnabled) C.Mint else C.Faint, CircleShape))
+                Box(Modifier.size(9.dp).background(if (recognitionLoading) C.Warn else if (listening) C.Bad else if (autoEnabled) C.Mint else C.Faint, CircleShape))
                 Text(
                     when {
+                        recognitionLoading -> "Đang nạp mô hình Sherpa-ONNX…"
                         listening && autoEnabled -> "Đang nghe cuộc gọi tự động"
                         autoEnabled -> "Đã bật — đang chờ cuộc gọi"
                         listening -> "Đang nghe thủ công"
                         else -> "Chưa bật nghe"
                     },
                     fontSize = 12.sp,
-                    color = if (listening) C.Bad else if (autoEnabled) C.Mint else C.Sub,
+                    color = if (recognitionLoading) C.Warn else if (listening) C.Bad else if (autoEnabled) C.Mint else C.Sub,
                     fontWeight = FontWeight.SemiBold
+                )
+            }
+            if (recognitionLoading) {
+                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                Text(
+                    "Đang nạp mô hình vào bộ nhớ. Micro chỉ bắt đầu thu sau khi nạp xong; hãy chờ trạng thái chuyển sang đang nghe.",
+                    color = C.Warn, fontSize = 11.sp, lineHeight = 15.sp
+                )
+            }
+            Divider(color = C.Stroke)
+            Text("Tự động phát hiện cuộc gọi mạng xã hội", color = C.Text, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+            Text(
+                if (socialCallNotificationsEnabled) {
+                    "Đã bật quyền thông báo. Khi Messenger, Zalo, WhatsApp hoặc ứng dụng được hỗ trợ có cuộc gọi đến, ScamShield sẽ hỏi trước khi phân tích."
+                } else {
+                    "Cần bật quyền truy cập thông báo để nhận biết cuộc gọi đến từ Messenger, Zalo và một số ứng dụng chat. ScamShield không tự bật micro."
+                },
+                color = C.Sub, fontSize = 11.sp, lineHeight = 15.sp
+            )
+            if (!socialCallNotificationsEnabled) {
+                GhostButton("Bật quyền phát hiện cuộc gọi", leading = Icons.Rounded.Notifications) {
+                    h.openSocial()
+                }
+            }
+            Divider(color = C.Stroke)
+            Text("Nghe cuộc gọi Zalo / Messenger / WhatsApp", color = C.Text, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+            Text(
+                "ScamShield không đọc luồng âm thanh nội bộ của Messenger/Zalo/WhatsApp; tính năng này chỉ nhận âm thanh từ micro. Trên Android 10 trở lên, hãy bật “ScamShield – Theo dõi chat” trong Trợ năng để Android cho phép thử thu micro đồng thời với ứng dụng gọi. Bật loa ngoài nếu muốn micro thu được tiếng người ở đầu bên kia. Android vẫn có thể tắt tiếng đầu vào trên một số thiết bị; thông báo trạng thái sẽ cho biết khi điều đó xảy ra.",
+                color = C.Sub, fontSize = 11.sp, lineHeight = 15.sp
+            )
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                Text(
+                    when {
+                        !accessibilityEnabled ->
+                            "Trợ năng: Chưa bật ScamShield – Theo dõi chat. Cần bật để Android cho phép thử thu micro đồng thời với ứng dụng gọi."
+                        !accessibilityConnected ->
+                            "Trợ năng: Android đã lưu trạng thái bật nhưng dịch vụ chưa kết nối với ScamShield. Không nên bắt đầu nghe cho đến khi dịch vụ kết nối; nếu kẹt, tắt rồi bật lại mục ScamShield – Theo dõi chat."
+                        else ->
+                            "Trợ năng: Đã bật và dịch vụ đang kết nối. ScamShield có thể thử thu micro đồng thời; Android vẫn có thể áp dụng chính sách tắt tiếng."
+                    },
+                    color = if (!accessibilityEnabled || !accessibilityConnected) C.Warn else C.Mint,
+                    fontSize = 10.5.sp,
+                    lineHeight = 15.sp
                 )
             }
             if (autoEnabled) {
                 Text(
-                    "ScamShield sẽ tự ngừng nhận dạng khi cuộc gọi kết thúc. Thông báo thường trực cho biết chế độ tự động đang bật; chạm công tắc để tắt hoàn toàn.",
-                    color = C.Sub, fontSize = 10.5.sp, lineHeight = 15.sp
+                    "Bạn đang bật chế độ tự động cho cuộc gọi SIM. Hãy tắt chế độ này trước khi bắt đầu nghe cuộc gọi mạng xã hội.",
+                    color = C.Warn, fontSize = 10.5.sp, lineHeight = 15.sp
                 )
             } else if (listening) {
-                DangerButton("Dừng nghe", leading = Icons.Rounded.Stop) { h.toggleListen() }
+                DangerButton("Dừng nghe thủ công", leading = Icons.Rounded.Stop) { h.toggleListen() }
             } else {
-                GoldButton("Bắt đầu nghe thủ công", leading = Icons.Rounded.Mic) { h.toggleListen() }
+                GoldButton(
+                    "Thử nghe cuộc gọi mạng xã hội",
+                    enabled = modelReady && !modelDownloading,
+                    leading = Icons.Rounded.Mic
+                ) { h.toggleListen() }
+                if (!modelReady && modelSupported) {
+                    Text("Cài mô hình Zipformer tiếng Việt trước khi bắt đầu nghe cuộc gọi.", color = C.Warn, fontSize = 10.5.sp)
+                }
+            }
+            if (autoEnabled) {
+                Text(
+                    "ScamShield sẽ tự ngừng nhận dạng khi cuộc gọi SIM kết thúc. Chạm công tắc tự động để tắt chế độ này.",
+                    color = C.Sub, fontSize = 10.5.sp, lineHeight = 15.sp
+                )
             }
         }
         TipBanner("Nếu người gọi yêu cầu cài ứng dụng, cung cấp mã xác thực hoặc chuyển tiền — hãy dừng lại và xác minh qua kênh chính thức.")

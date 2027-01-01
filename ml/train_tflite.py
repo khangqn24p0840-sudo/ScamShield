@@ -15,7 +15,7 @@ import tensorflow as tf
 from sklearn.model_selection import train_test_split
 
 import seed_data
-from build_starter_model import load_csv, metrics
+from build_starter_model import load_csv, metrics, write_android_params
 from features import DIM, featurize_many
 
 OUT = Path(__file__).resolve().parent.parent / "app" / "src" / "main" / "assets" / "scam_text.tflite"
@@ -48,4 +48,6 @@ model.fit(X, y, epochs=a.epochs, batch_size=32, verbose=0)           # bản cu�
 blob = tf.lite.TFLiteConverter.from_keras_model(model).convert()
 OUT.parent.mkdir(parents=True, exist_ok=True)
 OUT.write_bytes(blob)
+kernel, dense_bias = model.layers[-1].get_weights()
+write_android_params(kernel.reshape(-1), dense_bias)
 print(f"Đã ghi {OUT} ({len(blob)} byte)")

@@ -4,7 +4,9 @@ import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.AccessibilityServiceInfo
 import android.content.ComponentName
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.Rect
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -12,7 +14,14 @@ import android.provider.Settings
 import android.util.Log
 import org.json.JSONObject
 import android.view.accessibility.AccessibilityEvent
+import android.view.Display
 import android.view.accessibility.AccessibilityNodeInfo
+import com.google.android.gms.tasks.Tasks
+import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.text.TextRecognition
+import com.google.mlkit.vision.text.latin.TextRecognizerOptions
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import java.text.Normalizer
 import java.util.ArrayDeque
 import java.util.LinkedHashMap
@@ -20,9 +29,11 @@ import java.util.Locale
 import java.util.concurrent.Executors
 
 /**
- * Reads visible message text only after explicit in-app consent and Android Accessibility approval.
- * It never takes screenshots, reads editable/password nodes, or accesses hidden app databases.
- * Cloud AI upload is a separate opt-in and is queued only for a chat with a recognizable title.
+ * Uses Accessibility events as triggers for rate-limited, on-device screen scanning.
+ * Android 11+ captures the visible display and runs ML Kit OCR across the foreground app.
+ * Android 7-10 use visible, non-editable Accessibility text nodes as a compatibility fallback.
+ * Editable/password regions and selected system/financial apps are excluded. Screen images and
+ * OCR text stay on-device; URL reputation checks remain a separate user opt-in.
  */
 class ChatAccessibilityService : AccessibilityService() {
     companion object {
@@ -51,6 +62,12 @@ class ChatAccessibilityService : AccessibilityService() {
             return enabledServices.split(':').any { it.equals(expected, ignoreCase = true) }
         }
 
+        /** Android Settings can say "enabled" before the service is actually bound. */
+        fun isServiceConnected(): Boolean = activeService != null
+
+        fun isServiceReady(c: Context): Boolean =
+            isServiceEnabled(c) && isServiceConnected()
+
         fun refreshPackageFilter(c: Context) {
             activeService?.updatePackageFilter()
         }
@@ -73,7 +90,12 @@ class ChatAccessibilityService : AccessibilityService() {
     private val recentlyScannedLinks = LinkedHashMap<String, Long>()
     private val recentlyAlerted = LinkedHashMap<String, Long>()
     private val recentlyReminded = LinkedHashMap<String, Long>()
-    @Volatile private var allowedPackages: Set<String> = emptySet()
+    private val screenshotInFlight = AtomicBoolean(false)
+    private var lastScreenshotAt = 0L
+    private var pendingScreenshotPackage: String? = null
+    private var pendingScreenshotTask: Runnable? = null
+    private val textRecognizerDelegate = lazy { TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS) }
+    private val textRecognizer by textRecognizerDelegate
     @Volatile private var activeVisitPackage: String? = null
     @Volatile private var activeVisitConversationKey: String? = null
     private var pendingScan: Runnable? = null
@@ -85,8 +107,6 @@ class ChatAccessibilityService : AccessibilityService() {
     }
 
     fun updatePackageFilter() {
-        val packages = AppChatMonitor.enabledPackages(this).toList()
-        allowedPackages = packages.toSet()
         val info = serviceInfo
         info.eventTypes = AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED or
             AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED or
@@ -95,8 +115,10 @@ class ChatAccessibilityService : AccessibilityService() {
         info.notificationTimeout = 400
         info.flags = AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS or
             AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
-        // Empty packageNames can mean "all packages" on some implementations; use a non-app sentinel.
-        info.packageNames = if (packages.isEmpty()) arrayOf(EMPTY_PACKAGE_SENTINEL) else packages.toTypedArray()
+        // Khi người dùng bật, đăng ký toàn bộ package để theo dõi màn hình ứng dụng đang mở.
+        // Khi tắt, chỉ đăng ký package sentinel, tránh nhận nội dung ứng dụng khác.
+        info.packageNames = if (AppChatMonitor.isAllEnabled(this)) null
+            else arrayOf(EMPTY_PACKAGE_SENTINEL)
         serviceInfo = info
     }
 
@@ -107,15 +129,11 @@ class ChatAccessibilityService : AccessibilityService() {
             if (currentEvent.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
                 activeVisitPackage = null
                 activeVisitConversationKey = null
-            }
-            return
-        }
-        if (pkg !in allowedPackages) {
-            // Leaving a monitored chat app ends the current visit. The short reminder
-            // cooldown below prevents system-window transitions from speaking repeatedly.
-            if (currentEvent.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
-                activeVisitPackage = null
-                activeVisitConversationKey = null
+                pendingScan?.let(mainHandler::removeCallbacks)
+                pendingScan = null
+                pendingScreenshotTask?.let(mainHandler::removeCallbacks)
+                pendingScreenshotTask = null
+                pendingScreenshotPackage = null
             }
             return
         }
@@ -134,127 +152,356 @@ class ChatAccessibilityService : AccessibilityService() {
         pendingScan?.let(mainHandler::removeCallbacks)
         val task = Runnable {
             pendingScan = null
-            scanSelectedConversation(pkg)
+            scanCurrentScreen(pkg)
         }
         pendingScan = task
         mainHandler.postDelayed(task, 350L)
     }
 
-    private fun scanSelectedConversation(packageName: String) {
-        if (!AppChatMonitor.isEnabled(this, packageName)) return
+    private fun scanCurrentScreen(packageName: String) {
+        if (!AppChatMonitor.isEnabled(this, packageName) || activeVisitPackage != packageName) return
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            captureScreenScreenshot(packageName)
+        } else {
+            // API 24-29 do not expose AccessibilityService.takeScreenshot().
+            scanCurrentScreenTree(packageName)
+        }
+    }
+
+    /**
+     * Android 11+: Accessibility events only trigger one rate-limited screenshot.
+     * OCR and scam analysis run on the worker thread; screenshots are never uploaded.
+     */
+    private fun captureScreenScreenshot(packageName: String) {
+        if (!AppChatMonitor.isEnabled(this, packageName) ||
+            activeVisitPackage != packageName ||
+            Build.VERSION.SDK_INT < Build.VERSION_CODES.R
+        ) return
+        if (!screenshotInFlight.compareAndSet(false, true)) {
+            // Keep the latest event; a new message may arrive while OCR is processing.
+            pendingScreenshotPackage = packageName
+            return
+        }
+
+        val now = SystemClock.elapsedRealtime()
+        val waitMs = 1_000L - (now - lastScreenshotAt)
+        if (waitMs > 0L) {
+            screenshotInFlight.set(false)
+            schedulePendingScreenshot(packageName, waitMs)
+            return
+        }
+        lastScreenshotAt = now
+
+        try {
+            takeScreenshot(
+                Display.DEFAULT_DISPLAY,
+                { command -> mainHandler.post(command) },
+                object : AccessibilityService.TakeScreenshotCallback {
+                    override fun onSuccess(screenshot: AccessibilityService.ScreenshotResult) {
+                        var hardwareBitmap: Bitmap? = null
+                        var bitmap: Bitmap? = null
+                        try {
+                            val buffer = screenshot.hardwareBuffer
+                            try {
+                                hardwareBitmap = Bitmap.wrapHardwareBuffer(buffer, screenshot.colorSpace)
+                                bitmap = hardwareBitmap?.copy(Bitmap.Config.ARGB_8888, false)
+                            } finally {
+                                buffer.close()
+                            }
+                        } catch (error: Exception) {
+                            Log.w(TAG, "Could not materialize Accessibility screenshot", error)
+                        } finally {
+                            hardwareBitmap?.recycle()
+                        }
+
+                        val captured = bitmap
+                        if (captured == null) {
+                            finishScreenshotCapture()
+                            return
+                        }
+                        try {
+                            // Collect only editable/password field geometry on the service callback thread.
+                            val editableBounds = runCatching { collectEditableBounds(packageName) }
+                                .getOrDefault(emptyList())
+                            scanner.execute {
+                                try {
+                                    if (AppChatMonitor.isEnabled(this@ChatAccessibilityService, packageName) &&
+                                        activeVisitPackage == packageName
+                                    ) {
+                                        analyzeFullScreenScreenshot(packageName, captured, editableBounds)
+                                    }
+                                } catch (error: Exception) {
+                                    Log.e(TAG, "Screenshot chat analysis failed for package=$packageName", error)
+                                } finally {
+                                    captured.recycle()
+                                    mainHandler.post { finishScreenshotCapture() }
+                                }
+                            }
+                        } catch (error: Exception) {
+                            captured.recycle()
+                            finishScreenshotCapture()
+                            Log.w(TAG, "Could not queue screenshot OCR", error)
+                        }
+                    }
+
+                    override fun onFailure(errorCode: Int) {
+                        finishScreenshotCapture()
+                        Log.w(TAG, "Accessibility screenshot failed: code=$errorCode")
+                    }
+                }
+            )
+        } catch (error: Exception) {
+            finishScreenshotCapture()
+            Log.w(TAG, "Could not request Accessibility screenshot", error)
+        }
+    }
+
+    private fun schedulePendingScreenshot(packageName: String, delayMs: Long) {
+        pendingScreenshotPackage = packageName
+        pendingScreenshotTask?.let(mainHandler::removeCallbacks)
+        val task = Runnable {
+            pendingScreenshotTask = null
+            val nextPackage = pendingScreenshotPackage
+            pendingScreenshotPackage = null
+            if (nextPackage != null) captureScreenScreenshot(nextPackage)
+        }
+        pendingScreenshotTask = task
+        mainHandler.postDelayed(task, delayMs.coerceAtLeast(100L))
+    }
+
+    private fun finishScreenshotCapture() {
+        screenshotInFlight.set(false)
+        val pending = pendingScreenshotPackage ?: return
+        pendingScreenshotPackage = null
+        schedulePendingScreenshot(pending, 1_000L)
+    }
+
+    private data class OcrLine(val value: String, val bounds: Rect)
+
+    /**
+     * OCR the whole visible screen, not just chat bubbles. Images and recognized text stay
+     * on-device; editable/password regions are excluded using Accessibility bounds only.
+     */
+    private fun analyzeFullScreenScreenshot(
+        packageName: String,
+        bitmap: Bitmap,
+        editableBounds: List<Rect>
+    ) {
+        val recognized = try {
+            Tasks.await(
+                textRecognizer.process(InputImage.fromBitmap(bitmap, 0)),
+                8,
+                TimeUnit.SECONDS
+            )
+        } catch (error: Exception) {
+            Log.w(TAG, "ML Kit could not recognize screen for package=" + packageName, error)
+            return
+        }
+
+        val height = bitmap.height.coerceAtLeast(1)
+        val visibleLines = recognized.textBlocks
+            .flatMap { it.lines }
+            .mapNotNull { line ->
+                val bounds = line.boundingBox ?: return@mapNotNull null
+                val value = line.text.trim()
+                if (value.isBlank()) null else OcrLine(value, Rect(bounds))
+            }
+            .filter { line ->
+                val overlapsInput = editableBounds.any { input ->
+                    line.bounds.left < input.right && line.bounds.right > input.left &&
+                        line.bounds.top < input.bottom && line.bounds.bottom > input.top
+                }
+                line.value.length in 2..1_200 &&
+                    line.bounds.top >= 0 && line.bounds.bottom <= height &&
+                    !overlapsInput &&
+                    !isCommonUiText(line.value) &&
+                    !MonitorStore.isScreenUiArtifact(line.value)
+            }
+            .sortedBy { it.bounds.top }
+            .distinctBy { normalize(it.value) }
+            .map { it.value }
+            .takeLast(40)
+
+        if (visibleLines.isEmpty()) {
+            Log.d(TAG, "Full-screen OCR found no usable text package=" + packageName)
+            return
+        }
+
+        val transcript = visibleLines.joinToString(" ").takeLast(5_000)
+        if (transcript.length < 8) return
+        val fingerprint = normalize(packageName + "|" + transcript)
+        if (!markIfNew(
+                recentlyCaptured,
+                "full-screen|" + fingerprint,
+                SystemClock.elapsedRealtime(),
+                20_000L
+            )
+        ) return
+
+        // URLs are checked locally; external VirusTotal checks remain a separate opt-in.
+        scanVisibleLinks(packageName, visibleLines)
+
+        val risk = ScamDetector.analyzeConversation(transcript)
+        if (risk.level < 1) return
+
+        val appName = SocialListener.apps[packageName] ?: runCatching {
+            packageManager.getApplicationInfo(packageName, 0).let {
+                packageManager.getApplicationLabel(it).toString()
+            }
+        }.getOrDefault(packageName)
+        val warning = ScamWarningCopy.fromReasons(risk.reasons)
+        val title = warning.title
+        val detail = ("Nội dung đang hiển thị trên " + appName + ": " + warning.message).take(700)
+        val eventId = AppChatMonitor.newEventId()
+        val dedupeKey = "full-screen|" + packageName + "|" + fingerprint.hashCode()
+        val shown = Notifier.show(
+            this,
+            title,
+            detail,
+            speechText = warning.message,
+            feedbackEventId = eventId,
+            feedbackCategory = risk.reasons.take(3).joinToString("|"),
+            feedbackConfidence = if (risk.level >= 2) "HIGH" else "MEDIUM",
+            learningText = transcript,
+            dedupeKey = dedupeKey,
+            alertLevel = risk.level
+        )
+        if (shown) {
+            Store.log(this, if (risk.level >= 2) 2 else 1, title, detail)
+            Store.putStr(this, "last_chat_review_event", eventId)
+            Alerter.fire(this, risk.level)
+        }
+        Log.i(TAG, "Full-screen OCR package=" + packageName +
+            " score=" + risk.score + " lines=" + visibleLines.size)
+    }
+
+    /** Read only input geometry, never the text or labels inside editable/password fields. */
+    private fun collectEditableBounds(packageName: String): List<Rect> {
+        val root = findAppWindowRoot(packageName) ?: return emptyList()
+        val result = mutableListOf<Rect>()
+        val pending = ArrayDeque<AccessibilityNodeInfo>()
+        pending.addLast(root)
+        var visited = 0
+        while (pending.isNotEmpty() && visited < 1_200) {
+            val node = pending.removeLast()
+            visited++
+            try {
+                val className = node.className?.toString().orEmpty()
+                val isInput = node.isEditable || node.isPassword ||
+                    className.contains("EditText", ignoreCase = true) ||
+                    className.contains("AutoCompleteTextView", ignoreCase = true)
+                if (node.isVisibleToUser && isInput) {
+                    val bounds = Rect()
+                    node.getBoundsInScreen(bounds)
+                    if (!bounds.isEmpty) result += bounds
+                }
+                for (index in 0 until node.childCount) {
+                    val child = runCatching { node.getChild(index) }.getOrNull()
+                    if (child != null) pending.addLast(child)
+                }
+            } catch (_: Exception) {
+                // The app view tree may change while the screen is captured.
+            } finally {
+                runCatching { node.recycle() }
+            }
+        }
+        while (pending.isNotEmpty()) runCatching { pending.removeLast().recycle() }
+        return result
+    }
+
+    /** Fallback for Android 7-10, where Accessibility screenshot APIs are unavailable. */
+    private fun scanCurrentScreenTree(packageName: String) {
+        if (!AppChatMonitor.isEnabled(this, packageName) || activeVisitPackage != packageName) return
         val root = findAppWindowRoot(packageName)
         if (root == null) {
-            Log.w(TAG, "No accessibility root for package=$packageName")
+            Log.w(TAG, "No Accessibility root for screen package=" + packageName)
             return
         }
         if (root.packageName?.toString() != packageName) {
-            Log.w(TAG, "Accessibility root package mismatch for package=$packageName")
+            Log.w(TAG, "Accessibility root package mismatch for package=" + packageName)
             runCatching { root.recycle() }
             return
         }
 
         val snapshot = collectVisibleText(root)
-        Log.d(TAG, "Snapshot package=$packageName nodes=${snapshot.nodes.size} composer=${snapshot.hasComposer}")
         analyzeAppVisibleSnapshot(packageName, snapshot)
     }
 
-    /**
-     * App-level mode analyzes only currently visible, non-editable text nodes in supported packages.
-     * When cloud AI is separately enabled, newly visible text is stored in a per-thread local queue.
-     */
+    /** Analyze all visible non-editable text nodes on older Android versions. */
     private fun analyzeAppVisibleSnapshot(packageName: String, snapshot: ScreenSnapshot) {
         if (!AppChatMonitor.isEnabled(this, packageName)) return
-        val contentBottom = snapshot.composerTop ?: (snapshot.screenHeight * 0.97f).toInt()
-        val visibleNodes = snapshot.nodes.asSequence()
+
+        val visibleLines = snapshot.nodes.asSequence()
             .filter { node ->
-                node.value.length in 3..1200 &&
-                    node.bounds.top >= (snapshot.screenHeight * 0.08f).toInt() &&
-                    node.bounds.bottom <= contentBottom &&
+                node.value.length in 2..1_200 &&
+                    node.bounds.top >= 0 &&
+                    node.bounds.bottom <= snapshot.screenHeight &&
                     !isCommonUiText(node.value) &&
                     !MonitorStore.isScreenUiArtifact(node.value)
             }
             .sortedBy { it.bounds.top }
             .distinctBy { normalize(it.value) }
+            .map { it.value.trim() }
             .toList()
-        if (visibleNodes.isEmpty()) return
-        val visible = visibleNodes.map { it.value.trim() }
+            .takeLast(40)
+        if (visibleLines.isEmpty()) return
 
-        val fingerprint = normalize(visible.joinToString("|").takeLast(2400))
-        if (!markIfNew(recentlyCaptured, packageName + "|" + fingerprint,
-                SystemClock.elapsedRealtime(), 90_000L)) return
-        val transcriptMessages = visibleNodes.takeLast(8)
-        val incomingRuleMessages = transcriptMessages.filterNot {
-            it.senderRole == "SELF" && it.senderConfidence >= 0.70
-        }
-        val transcript = incomingRuleMessages.joinToString("\n") { it.value.trim() }
-        runCatching {
-            scanner.execute {
-                if (!AppChatMonitor.isEnabled(this, packageName)) return@execute
+        val transcript = visibleLines.joinToString(" ").takeLast(5_000)
+        if (transcript.length < 8) return
+        val fingerprint = normalize(packageName + "|" + transcript)
+        if (!markIfNew(
+                recentlyCaptured,
+                "full-screen-tree|" + fingerprint,
+                SystemClock.elapsedRealtime(),
+                20_000L
+            )
+        ) return
 
-                // Quét URL ngay khi xuất hiện trong vùng chat đang hiển thị; không cần người dùng mở liên kết.
-                scanVisibleLinks(packageName, visible)
+        scanVisibleLinks(packageName, visibleLines)
+        val risk = ScamDetector.analyzeConversation(transcript)
+        if (risk.level < 1) return
 
-                // AI cloud is separately opt-in from Android Accessibility permission.
-                // Only send when the user enabled automatic AI analysis and is signed in.
-                if (ConversationAiMonitor.isEnabled(this) && Store.str(this, "token").isNotBlank()) {
-                    val conversationTitle = findConversationTitle(snapshot, packageName)
-                    if (!conversationTitle.isNullOrBlank()) {
-                        val aiMessages = transcriptMessages
-                            .filterNot { normalize(it.value) == normalize(conversationTitle) }
-                            .map { node ->
-                                AccessibilityConversationMessage(
-                                    text = node.value.trim(),
-                                    senderRole = node.senderRole,
-                                    senderConfidence = node.senderConfidence
-                                )
-                            }
-                        MonitorStore.captureAccessibilitySnapshot(
-                            this,
-                            packageName,
-                            conversationTitle,
-                            aiMessages
-                        )
-                    } else {
-                        Log.d(TAG, "Skip Accessibility AI: no stable chat title detected for package=$packageName")
-                    }
-                }
-
-                // Keep the existing on-device rules + TFLite assessment and immediate warning.
-                if (transcript.isBlank()) return@execute
-                val risk = ScamDetector.analyzeConversation(transcript)
-                if (risk.level < 1) return@execute
-                val eventId = AppChatMonitor.newEventId()
-                val appName = SocialListener.apps[packageName] ?: "ứng dụng nhắn tin"
-                val warning = ScamWarningCopy.fromReasons(risk.reasons)
-                val titleText = warning.title
-                val senderName = findLikelySenderName(snapshot)
-                val detail = ("Trên " + appName + ": " + warning.message).take(700)
-                Store.log(this, if (risk.level >= 2) 2 else 1, titleText, detail)
-                Store.putStr(this, "last_chat_review_event", eventId)
-                Notifier.show(
-                    this,
-                    titleText,
-                    detail,
-                    feedbackEventId = eventId,
-                    feedbackCategory = risk.reasons.take(3).joinToString("|"),
-                    feedbackConfidence = if (risk.level >= 2) "HIGH" else "MEDIUM",
-                    chatAlert = true,
-                    chatSenderName = senderName,
-                    chatRiskLevel = risk.level,
-                    chatAnnouncement = warning.message
-                )
-                Alerter.fire(this, risk.level)
+        val appName = SocialListener.apps[packageName] ?: runCatching {
+            packageManager.getApplicationInfo(packageName, 0).let {
+                packageManager.getApplicationLabel(it).toString()
             }
+        }.getOrDefault(packageName)
+        val warning = ScamWarningCopy.fromReasons(risk.reasons)
+        val title = warning.title
+        val detail = ("Nội dung đang hiển thị trên " + appName + ": " + warning.message).take(700)
+        val eventId = AppChatMonitor.newEventId()
+        val dedupeKey = "full-screen|" + packageName + "|" + fingerprint.hashCode()
+        val shown = Notifier.show(
+            this,
+            title,
+            detail,
+            speechText = warning.message,
+            feedbackEventId = eventId,
+            feedbackCategory = risk.reasons.take(3).joinToString("|"),
+            feedbackConfidence = if (risk.level >= 2) "HIGH" else "MEDIUM",
+            learningText = transcript,
+            dedupeKey = dedupeKey,
+            alertLevel = risk.level
+        )
+        if (shown) {
+            Store.log(this, if (risk.level >= 2) 2 else 1, title, detail)
+            Store.putStr(this, "last_chat_review_event", eventId)
+            Alerter.fire(this, risk.level)
         }
+        Log.i(TAG, "Full-screen tree package=" + packageName +
+            " score=" + risk.score + " lines=" + visibleLines.size)
     }
-
 
     /**
      * Quét các URL đang hiển thị trong chat bằng bộ kiểm tra cục bộ.
      * Không mở URL, không gửi query/token của URL sang bên thứ ba.
      * Việc phân tích hội thoại lên AI server vẫn tuân theo lựa chọn đồng ý riêng.
      */
-    private fun scanVisibleLinks(packageName: String, visibleLines: List<String>) {
+    private fun scanVisibleLinks(
+        packageName: String,
+        visibleLines: List<String>,
+        alertContextKey: String? = null
+    ) {
         val urlPattern = Regex("""(?i)\b(?:https?://|www\.)[^\s<>{}\[\]"']+""")
         val urls = visibleLines.flatMap { line -> urlPattern.findAll(line).map { it.value }.toList() }
             .map { it.trim().trimEnd('.', ',', ';', ':', '!', '?', ')', ']', '}') }
@@ -275,6 +522,8 @@ class ChatAccessibilityService : AccessibilityService() {
 
             val host = url.substringAfter("://", url)
                 .substringBefore('/').substringBefore('?').substringBefore('#').take(100)
+            val alertKey = alertContextKey?.takeIf { it.isNotBlank() }
+                ?: "visible-url|$packageName|${url.lowercase(Locale.ROOT)}"
 
             // On-device heuristics always run locally and do not upload the URL.
             val linkRisk = runCatching { linkCheck(url) }.getOrNull()
@@ -289,9 +538,15 @@ class ChatAccessibilityService : AccessibilityService() {
                         "Dấu hiệu: $reasons. Không mở liên kết hoặc nhập OTP, mật khẩu hay thông tin ngân hàng."
                     ).take(700)
 
-                Store.log(this, level, title, detail)
-                Notifier.show(this, title, detail)
-                Alerter.fire(this, level)
+                val shown = Notifier.show(
+                    this, title, detail,
+                    dedupeKey = alertKey,
+                    alertLevel = level
+                )
+                if (shown) {
+                    Store.log(this, level, title, detail)
+                    Alerter.fire(this, level)
+                }
                 Log.i(TAG, "Visible URL flagged locally: package=$packageName host=$host score=${linkRisk.score}")
             }
 
@@ -311,15 +566,27 @@ class ChatAccessibilityService : AccessibilityService() {
                     if (verdict == "malicious" || malicious > 0) {
                         val title = "Cảnh báo: VirusTotal phát hiện liên kết độc hại"
                         val detail = "$appName đang hiển thị liên kết $host. VirusTotal ghi nhận $malicious nguồn phát hiện độc hại và $suspicious nguồn nghi ngờ. Không mở liên kết.".take(700)
-                        Store.log(this, 2, title, detail)
-                        Notifier.show(this, title, detail)
-                        Alerter.fire(this, 2)
+                        val shown = Notifier.show(
+                            this, title, detail,
+                            dedupeKey = alertKey,
+                            alertLevel = 2
+                        )
+                        if (shown) {
+                            Store.log(this, 2, title, detail)
+                            Alerter.fire(this, 2)
+                        }
                     } else if (verdict == "suspicious" || suspicious > 0) {
                         val title = "VirusTotal đánh dấu liên kết cần kiểm tra"
                         val detail = "$appName đang hiển thị liên kết $host. VirusTotal ghi nhận $suspicious nguồn nghi ngờ. Hãy xác minh qua kênh chính thức.".take(700)
-                        Store.log(this, 1, title, detail)
-                        Notifier.show(this, title, detail)
-                        Alerter.fire(this, 1)
+                        val shown = Notifier.show(
+                            this, title, detail,
+                            dedupeKey = alertKey,
+                            alertLevel = 1
+                        )
+                        if (shown) {
+                            Store.log(this, 1, title, detail)
+                            Alerter.fire(this, 1)
+                        }
                     } else if (verdict == "pending") {
                         Log.i(TAG, "VirusTotal scan submitted: package=$packageName host=$host")
                     } else {
@@ -461,8 +728,14 @@ class ChatAccessibilityService : AccessibilityService() {
             depth++
         }
 
+        val leftRatio = textBounds.left.toFloat() / safeWidth
+        val rightRatio = textBounds.right.toFloat() / safeWidth
         val centerRatio = textBounds.centerX().toFloat() / safeWidth
         return when {
+            // Long incoming Messenger bubbles can reach the screen center even though
+            // their left edge is clearly aligned with the incoming-message column.
+            leftRatio <= 0.22f && centerRatio <= 0.60f -> "OTHER" to 0.58
+            rightRatio >= 0.78f && centerRatio >= 0.40f -> "SELF" to 0.58
             centerRatio >= 0.70f -> "SELF" to 0.62
             centerRatio <= 0.30f -> "OTHER" to 0.62
             else -> "UNKNOWN" to 0.0
@@ -603,10 +876,21 @@ class ChatAccessibilityService : AccessibilityService() {
 
     override fun onInterrupt() = Unit
 
+    override fun onUnbind(intent: android.content.Intent?): Boolean {
+        if (activeService === this) activeService = null
+        return super.onUnbind(intent)
+    }
+
     override fun onDestroy() {
         pendingScan?.let(mainHandler::removeCallbacks)
+        pendingScreenshotTask?.let(mainHandler::removeCallbacks)
+        pendingScreenshotTask = null
+        pendingScreenshotPackage = null
         if (activeService === this) activeService = null
         scanner.shutdownNow()
+        if (textRecognizerDelegate.isInitialized()) {
+            runCatching { textRecognizer.close() }
+        }
         super.onDestroy()
     }
 }
