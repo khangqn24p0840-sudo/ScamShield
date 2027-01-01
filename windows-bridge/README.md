@@ -36,7 +36,9 @@ The authenticated session endpoints are intended for the Android companion only.
 
 Open `ScamShield.WindowsBridge.csproj` with .NET 8 SDK on Windows, or run:
 ```powershell
-dotnet publish .\ScamShield.WindowsBridge.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o .\publish
+dotnet publish .\windows-bridge\ScamShield.WindowsBridge\ScamShield.WindowsBridge.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o .\windows-bridge\publish
 ```
+
+Run `Stop-ScamShieldBridge.ps1` to close the idle helper manually. ScamShield can stop the capture session, but the helper process remains idle until stopped or Windows shuts down.
 
 This is an experimental host-side helper, not a signed production installer. The current prototype is not yet validated against all BlueStacks network modes or all Windows applications.
